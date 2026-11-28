@@ -11,6 +11,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
 | Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
+| Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
 | Inventory operations dashboard | [`dashboard/`](dashboard/) | One page across inventory operations: stock on hand, cycle count accuracy, pick and putaway accuracy, open inventory differences, HU consolidation, overdue actions and tasks confirmed. It adds up what the other tools hold and links each part to its tool. |
@@ -50,7 +51,7 @@ All tools use one Firebase project, **`ceva-tools`** (console: [console.firebase
 
 Admins can still add people by hand from **Settings → People**: Firebase console → **Authentication → Users → Add user**, copy the User UID, then paste it in with a name, company and role. That is the way to set up TV screens, which don't request access themselves.
 
-**Network:** screens and phones need to reach `gstatic.com`, `googleapis.com` and `firebaseapp.com`. The transactions dashboard and the inventory differences tool also need `cdnjs.cloudflare.com`.
+**Network:** screens and phones need to reach `gstatic.com`, `googleapis.com` and `firebaseapp.com`. The transactions dashboard, the inventory differences tool and the part number lookup also need `cdnjs.cloudflare.com`.
 
 ---
 
@@ -338,6 +339,25 @@ Shows, SKU by SKU, how to get the stock onto as few handling units (HUs) as poss
 **Columns used:** `Storage Bin`, `Handling Unit`, `Product`, `Quantity`, `Product Short Description`, `Stock Type`, `Storage Type` and `Goods Receipt Date`.
 
 **Data.** `hucons/current` holds the SKUs on two or more HUs from the newest stock export (each load replaces it), `huconsst/{product|stock type}` the status of each SKU and any full quantity set by hand. The rules for both did not change when the tool moved from locations to SKUs.
+
+## Part number lookup
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/parts/`
+
+A searchable cross reference of part numbers, fed by the customer part number report exported from Lenovo's parts system (one line per Lenovo part number). It answers "what is this number?" from whichever number is on the label or the paperwork.
+
+- **Search:** type or scan a Lenovo part number, a customer part number, a FRU or a manufacturer part number, or words from the part name. Numbers match with or without the dashes. An exact number comes first, then numbers that start with it. Enter (what a scanner sends) opens the part when one number matches and selects the box for the next scan.
+- **Filters:** state (Released, In work or changing, Obsolete), kind of part, and only parts that have a customer part number.
+- **One part:** select a row for the full details: every number it goes by, revision, state, kind, the other Lenovo part numbers under the same customer part number, where it is used, and the parts in the report that go into it. Numbers that are in the report are links.
+- **Look up a list:** paste many numbers at once; each is matched exactly and the ones that are not in the report are flagged.
+- **Export to Excel:** the list as filtered, or the result of a list lookup.
+- **Link to a search:** the address keeps the search (`parts/#q=...`), so a link can be sent to someone.
+
+**Loading the report.** Someone whose user group has Edit on this tool uses **Load part number report** or drags the Excel file onto the page. Each load replaces the one before. The file is not the SAP export, so it is not loaded on the Data upload page.
+
+**Columns used:** `Lpart Number`, `Customer PN` and `Part Name` (needed), plus `FRU Part`, `MPart Number`, `Basic Name`, `Revision`, `State`, `Part Soft Type`, `Where Used` and `Last Modified On`. The other columns, including people's names and email addresses, are not saved. Customer part numbers that are fillers in the report (`NA`, `MSF-XXXXXX`, a spreadsheet formula) are shown in grey and are not searchable as customer part numbers.
+
+**Data.** This repository is public, so the report is never committed. `partsmeta/current` says what is loaded (file, when, who, how many parts) and `partsdata/{gen-i}` holds the parts as gzipped JSON cut into pieces of up to 720 KB (about 23,000 parts fit in two pieces). A load writes new pieces, points `partsmeta/current` at them and then removes the old ones.
 
 ## Inventory operations dashboard
 
