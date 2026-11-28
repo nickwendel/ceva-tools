@@ -31,6 +31,7 @@ const TOOLS=[
   {key:"putaway",name:"Putaway audit",href:"putaway-audit/",view:"View putaways and errors",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"picking",name:"Picking audit",href:"picking-audit/",view:"View picks and variances",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"consolidation",name:"HU consolidation",href:"consolidation/",view:"View the SKUs to consolidate",edit:"Print sheets and set status",full:"Set status, remove the loaded data"},
+  {key:"parts",name:"Part number lookup",href:"parts/",view:"Search the part numbers",edit:"Search, and load a new part number report",full:"Search, load and remove the part number report"},
   {key:"tracker",name:"Inventory action tracker",href:"action-tracker/",view:"View actions and export Excel",edit:"Add and update actions, import Excel",full:"Update, import, delete, set the site name"},
   {key:"training",name:"Training documents",href:"training-docs/",view:"Open and download documents",edit:"Add documents and upload new versions",full:"Add, update, archive, delete, set categories"},
   {key:"rewards",name:"Rewards board",href:"rewards/",view:"View the board",edit:"Log who took part in an activity",full:"Log and remove entries, set the activities, points and names"},
@@ -45,7 +46,7 @@ const all=l=>{const o={};TOOLS.forEach(t=>o[t.key]=l);return o};
 const DEFAULT_GROUPS=[
   {id:"lenovo",name:"Lenovo",order:1,tools:Object.assign(all("none"),{dock:"view",transactions:"view"})},
   {id:"ceva-white",name:"CEVA White Collar",order:2,tools:all("edit")},
-  {id:"ceva-blue",name:"CEVA Blue Collar",order:3,tools:Object.assign(all("none"),{dock:"view",consolidation:"view",training:"view",rewards:"view"})}
+  {id:"ceva-blue",name:"CEVA Blue Collar",order:3,tools:Object.assign(all("none"),{dock:"view",consolidation:"view",parts:"view",training:"view",rewards:"view"})}
 ];
 const NO_ACCESS="Your user group does not have access to this tool. Ask an admin if you need it.";
 
