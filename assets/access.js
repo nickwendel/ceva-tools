@@ -31,6 +31,7 @@ const TOOLS=[
   {key:"putaway",name:"Putaway audit",href:"putaway-audit/",view:"View putaways and errors",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"picking",name:"Picking audit",href:"picking-audit/",view:"View picks and variances",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"consolidation",name:"HU consolidation",href:"consolidation/",view:"View the SKUs to consolidate",edit:"Print sheets and set status",full:"Set status, remove the loaded data"},
+  {key:"invview",name:"Inventory view",href:"inventory-view/",view:"View the locations, the map and the opportunities",edit:"View, and export to Excel",full:"View, export, remove the loaded data"},
   {key:"parts",name:"Part number lookup",href:"parts/",view:"Search the part numbers",edit:"Search, and load a new part number report",full:"Search, load and remove the part number report"},
   {key:"tracker",name:"Inventory action tracker",href:"action-tracker/",view:"View actions and export Excel",edit:"Add and update actions, import Excel",full:"Update, import, delete, set the site name"},
   {key:"training",name:"Training documents",href:"training-docs/",view:"Open and download documents",edit:"Add documents and upload new versions",full:"Add, update, archive, delete, set categories"},

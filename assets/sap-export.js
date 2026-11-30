@@ -10,6 +10,9 @@
      Inventory dashboard      the same document's "snap": stock on hand added up by stock type, storage type, age and product
    The SAP physical inventory (cycle count) export is a third file, told apart the same way:
      Inventory dashboard      ccount/current (the final count of every bin, product and stock type counted; each load replaces it)
+   The SAP storage bin export (one line per storage bin: empty or not, number of handling units, blocks, last movement) is a fourth:
+     Inventory view           invview/bins (every storage bin; each load replaces it). The stock export also saves invview/stock
+                              (every stock line), so the view can show what is in each bin.
    To feed a new tool from the export, add its parse and save step here and one entry to loadAll's result.
    Needs SheetJS (window.XLSX) loaded first. */
 (function(){
@@ -209,6 +212,8 @@ function parseStock(sheets,name){
   const a=stockSheet(sheets);if(!a)throw new Error("This file is missing these columns: "+STOCK_COLS.filter(n=>!heads(sheets[0]||[]).includes(n)).join(", ")+". Load the SAP stock export.");
   const h=heads(a),c=n=>h.indexOf(n),v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim();
   const hus=new Map(),bins=new Set(),desc={};let lines=0;
+  /* every stock line for the inventory view: [bin, product number in the list, stock type, handling unit, quantity, goods receipt day] */
+  const vw={v:1,prods:[],st:{},lines:[]},pIdx=new Map();
   /* the whole-warehouse picture for the inventory dashboard, added up from every line (with or without a handling unit) */
   const today=Math.floor(wallNow()/86400),AGE=[[30,"0 to 30 days"],[90,"31 to 90 days"],[180,"91 to 180 days"],[365,"181 to 365 days"],[Infinity,"Over 365 days"]];
   const sn={units:0,noHu:0,exp:0,exp90:0,st:new Map(),sty:new Map(),age:AGE.map(x=>[x[1],0,0]),noDate:0,pr:new Map()},r3=x=>Math.round(x*1000)/1000;
@@ -220,6 +225,9 @@ function parseStock(sheets,name){
     if(gr<0)sn.noDate++;else{const ag=sn.age[AGE.findIndex(x=>today-gr<=x[0])];ag[1]++;ag[2]+=q}
     let o3=sn.pr.get(p);if(!o3){o3={q:0,l:0,b:new Set()};sn.pr.set(p,o3)}o3.q+=q;o3.l++;o3.b.add(b);
     if(!desc[p])desc[p]=g(r,"Product Short Description").slice(0,60);
+    let pi=pIdx.get(p);if(pi==null){pi=vw.prods.length;pIdx.set(p,pi);vw.prods.push([p.slice(0,40),desc[p]])}
+    if(skc&&!vw.st[skc])vw.st[skc]=o1[1];
+    vw.lines.push([b.slice(0,24),pi,skc.slice(0,6),hu.slice(0,24),r3(q),gr]);
     if(!hu)continue;
     let o=hus.get(hu);if(!o){o={hu,b,st:g(r,"Storage Type"),q:0,gr:-1,p:new Set(),sk:new Set()};hus.set(hu,o)}
     o.q+=q;o.p.add(p);o.sk.add(skc);if(gr>=0&&(o.gr<0||gr<o.gr))o.gr=gr;
@@ -235,7 +243,8 @@ function parseStock(sheets,name){
     sty:[...sn.sty].map(([k,o])=>[k.slice(0,20),o.l,o.b.size,r3(o.q)]).sort((x,y)=>y[1]-x[1]).slice(0,20),
     age:sn.age.map(x=>[x[0],x[1],r3(x[2])]),
     top:[...sn.pr].map(([k,o])=>[k.slice(0,40),desc[k]||"",o.l,o.b.size,r3(o.q)]).sort((x,y)=>y[2]-x[2]).slice(0,8)};
-  return {file:fileName(name),lines,bins:bins.size,hus:hus.size,mixed,skuAll:m.size,skus,snap}}
+  vw.day=today;
+  return {file:fileName(name),lines,bins:bins.size,hus:hus.size,mixed,skuAll:m.size,skus,snap,view:vw}}
 /* The quantity a full handling unit of a SKU holds is not in the export, so it is worked out from the stock: the quantity that most
    of the SKU's units sit at (the most common handling unit quantity, weighted by quantity, so a few picked-down leftovers do not win). */
 function fullQty(h){const m=new Map();for(const x of h)m.set(x[3],(m.get(x[3])||0)+x[3]);
@@ -255,6 +264,33 @@ async function saveStock(ctx,d){
   let found=0,free=0;for(const s of d.skus){const f=planSku(s.h,0).freed;if(f){found++;free+=f}}
   await Fs.setDoc(Fs.doc(fs,"hucons","current"),{n:found,free,bins:d.bins,hus:d.hus,lines:d.lines,snap:JSON.stringify(d.snap),rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
   return {lines:d.lines,bins:d.bins,hus:d.hus,found,free}}
+
+/* ---------- Inventory view ----------
+   The stock lines of the stock export, kept whole so the inventory view can show what is in each storage bin. */
+async function saveStockView(ctx,d){
+  const {Fs,fs}=ctx,rows=JSON.stringify(d.view);if(rows.length>900000)throw new Error("too-big");
+  await Fs.setDoc(Fs.doc(fs,"invview","stock"),{n:d.lines,bins:d.bins,hus:d.hus,prods:d.view.prods.length,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+  return {lines:d.lines}}
+/* Reads the SAP storage bin export: one line per storage bin, with or without stock. Each bin is kept as
+   [bin, storage type, handling units, flags, day of last movement, day of first putaway, weight used], where flags adds up
+   1 for a bin SAP marks empty, 2 for a putaway block and 4 for a stock removal block. Days are -1 when SAP has no date. */
+const BIN_COLS=["Storage Bin","Storage Type","No. of HUs","Empty Storage Bin"];
+const binSheet=sheets=>sheets.find(x=>{const h=heads(x);return BIN_COLS.every(n=>h.includes(n))&&!h.includes("Product")});
+function parseBins(sheets,name){
+  const a=binSheet(sheets);if(!a)throw new Error("This file is missing these columns: "+BIN_COLS.filter(n=>!heads(sheets[0]||[]).includes(n)).join(", ")+". Load the SAP storage bin export.");
+  const h=heads(a),c=n=>h.indexOf(n),v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim(),X=(r,n)=>g(r,n).toUpperCase()==="X";
+  const bins=[],seen=new Set();let empty=0,hus=0,blocked=0;
+  for(let i=1;i<a.length;i++){const r=a[i],b=g(r,"Storage Bin");if(!b||seen.has(b))continue;seen.add(b);
+    const n=Math.max(0,Math.round(+v(r,"No. of HUs")||0)),e=X(r,"Empty Storage Bin"),pb=X(r,"Putaway Block"),rb=X(r,"Stock Removal Block");
+    if(e)empty++;hus+=n;if(pb||rb)blocked++;
+    bins.push([b.slice(0,24),g(r,"Storage Type").slice(0,8),n,(e?1:0)+(pb?2:0)+(rb?4:0),toDayNum(v(r,"Date of Last Movement")),toDayNum(v(r,"Date of First Putaway")),Math.round((+v(r,"Weight Used")||0)*100)/100])}
+  if(!bins.length)throw new Error("No storage bins were found in this file.");
+  return {file:fileName(name),n:bins.length,empty,hus,blocked,day:Math.floor(wallNow()/86400),bins}}
+/* Each load replaces the one before: the export is a picture of the storage bins at one moment. */
+async function saveBins(ctx,d){
+  const {Fs,fs}=ctx,rows=JSON.stringify({v:1,day:d.day,bins:d.bins});if(rows.length>900000)throw new Error("too-big");
+  await Fs.setDoc(Fs.doc(fs,"invview","bins"),{n:d.n,empty:d.empty,hus:d.hus,blocked:d.blocked,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+  return {n:d.n,empty:d.empty,hus:d.hus,blocked:d.blocked}}
 
 /* ---------- Cycle counts ----------
    Reads the SAP physical inventory export: one line per count of a product in a storage bin. Status COUN is a count, RECO a count that
@@ -294,12 +330,15 @@ async function saveCounts(ctx,d){
    Throws when the file is neither export. For the warehouse task export returns
      {file, tasks, diffs, putaways, picks}  each one the saved result, {skipped:"why"} or {error:"what went wrong"}.
    For the stock export returns the same shape with every task tool skipped, plus {stock}: the saved result or {error}.
-   For the physical inventory export the same again, with {counts} in place of {stock}. */
+   For the physical inventory export the same again, with {counts} in place of {stock}, and for the storage bin export with {bins}.
+   The stock export also carries {view}: the saved stock lines for the inventory view, or {error}. */
 function failText(e,what){
   if(e&&e.message==="too-big")return what==="tasks"?"One day in this file has too many task lines to save. Split the export into smaller date ranges and load them one at a time."
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
+    :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
+    :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
     :what==="counts"?"This export has too many counts to save in one piece. Load a shorter date range."
     :"One day in this file has too many differences to save. Tell the tool owner.";
   return "The file could not be saved"+(e&&e.code==="permission-denied"?" because Firebase refused it. Either your account is not a supervisor or admin, or the latest security rules have not been published yet.":". Check the connection and load it again.")}
@@ -308,6 +347,11 @@ async function loadAll(ctx,buf,name,say){
   if(stockSheet(sheets)){const s=parseStock(sheets,name),why="This file is the SAP stock export, so it was read for HU consolidation only. Load the SAP warehouse task export to update this tool.";
     const o={file:s.file,stock:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
     say("Saving "+nf(s.skus.length)+" SKUs…");try{o.stock=await saveStock(ctx,s)}catch(e){o.stock={error:failText(e,"stock")}}
+    say("Saving "+nf(s.lines)+" stock lines…");try{o.view=await saveStockView(ctx,s)}catch(e){o.view={error:failText(e,"view")}}
+    return o}
+  if(binSheet(sheets)){const s=parseBins(sheets,name),why="This file is the SAP storage bin export, so it was read for the inventory view only. Load the SAP warehouse task export to update this tool.";
+    const o={file:s.file,bins:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
+    say("Saving "+nf(s.n)+" storage bins…");try{o.bins=await saveBins(ctx,s)}catch(e){o.bins={error:failText(e,"bins")}}
     return o}
   if(countSheet(sheets)){const s=parseCounts(sheets,name),why="This file is the SAP physical inventory export, so it was read for cycle counts only. Load the SAP warehouse task export to update this tool.";
     const o={file:s.file,counts:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
@@ -330,8 +374,12 @@ async function loadAll(ctx,buf,name,say){
 /* What happened, in words, one entry per tool: [{tool, ok, text}]. */
 function describe(r){
   const out=[],t=r.tasks,x=r.diffs,w=r.putaways,k=r.picks,s=r.stock;
-  if(s)return [s.error?{tool:"HU consolidation",ok:false,text:s.error}
-    :{tool:"HU consolidation",ok:true,text:"Read "+nf(s.bins)+" locations with stock and "+nf(s.hus)+" handling units. "+(s.found?nf(s.found)+(s.found===1?" SKU":" SKUs")+" can go onto fewer handling units, which would free "+nf(s.free)+(s.free===1?" handling unit.":" handling units."):"No SKU can go onto fewer handling units.")}];
+  if(s){const vw=r.view;return [s.error?{tool:"HU consolidation",ok:false,text:s.error}
+    :{tool:"HU consolidation",ok:true,text:"Read "+nf(s.bins)+" locations with stock and "+nf(s.hus)+" handling units. "+(s.found?nf(s.found)+(s.found===1?" SKU":" SKUs")+" can go onto fewer handling units, which would free "+nf(s.free)+(s.free===1?" handling unit.":" handling units."):"No SKU can go onto fewer handling units.")}]
+    .concat(vw?[vw.error?{tool:"Inventory view",ok:false,text:vw.error}:{tool:"Inventory view",ok:true,text:"Saved "+nf(vw.lines)+" stock lines, so the view shows what is in each location."}]:[])}
+  const bn=r.bins;
+  if(bn)return [bn.error?{tool:"Inventory view",ok:false,text:bn.error}
+    :{tool:"Inventory view",ok:true,text:"Read "+nf(bn.n)+" storage bins: "+nf(bn.n-bn.empty)+" with stock, "+nf(bn.empty)+" empty and "+nf(bn.blocked)+" blocked, holding "+nf(bn.hus)+" handling units."}];
   const cc=r.counts;
   if(cc)return [cc.error?{tool:"Cycle counts",ok:false,text:cc.error}
     :{tool:"Cycle counts",ok:true,text:"Read "+nf(cc.lines)+" count lines: "+nf(cc.items)+(cc.items===1?" item":" items")+" counted, "+nf(cc.ok)+" with no variance"+(cc.items?" ("+(cc.ok/cc.items*100).toFixed(1)+"%)":"")+", and "+nf(cc.open)+" open count "+(cc.open===1?"document":"documents")+" not counted yet."}];
@@ -354,5 +402,5 @@ function describe(r){
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,mdyDay};
+window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay};
 })();
