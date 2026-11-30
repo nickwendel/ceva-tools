@@ -11,6 +11,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
 | Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
+| Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
@@ -339,6 +340,30 @@ Shows, SKU by SKU, how to get the stock onto as few handling units (HUs) as poss
 **Columns used:** `Storage Bin`, `Handling Unit`, `Product`, `Quantity`, `Product Short Description`, `Stock Type`, `Storage Type` and `Goods Receipt Date`.
 
 **Data.** `hucons/current` holds the SKUs on two or more HUs from the newest stock export (each load replaces it), `huconsst/{product|stock type}` the status of each SKU and any full quantity set by hand. The rules for both did not change when the tool moved from locations to SKUs.
+
+## Inventory view
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/inventory-view/`
+
+Shows what is in stock right now and where the opportunities are. It is a view of stock on hand only; it does not use transactions.
+
+It is fed by two SAP exports, both read by the shared loader (use **Load export** on the page, or the Data upload page):
+
+- **SAP storage bin export** (needed): one line per storage bin, with or without stock. Columns used: `Storage Bin`, `Storage Type`, `No. of HUs`, `Empty Storage Bin`, `Putaway Block`, `Stock Removal Block`, `Date of Last Movement`, `Date of First Putaway` and `Weight Used`.
+- **SAP stock export** (optional, the file HU consolidation uses): adds the products, handling units and quantities in each location, and the search by product.
+
+The four views:
+
+- **Overview:** how full each storage type, rack level and aisle is, and how long stock has been sitting (days since the last movement, and since the first putaway).
+- **Warehouse map:** one block per aisle with a square per location, bays left to right and levels bottom to top. Colour by what is in it (one handling unit, two or more, stock with no handling unit, empty, blocked) or by days since the last movement. Find a product, handling unit or location and the rest of the map dims. Select a square for the detail. Floor, staging and work locations are listed under the map.
+- **Opportunities:** each with a count, why it matters and the list behind it: empty locations ready to use, aisles less than half full, rack locations with more than one handling unit (links to HU consolidation), handling units outside the racks, stock not moved in more than 30, 60, 90 or 180 days, blocked locations, locations with stock but no handling unit, rack locations holding more than one product (needs the stock export) and rack locations never used.
+- **Locations:** every location, with search, filters and sorting.
+
+**Export to Excel** gives storage types, aisles, one tab per opportunity and every location.
+
+**How it reads the file.** A location has stock when SAP does not mark it empty. A rack location is one named aisle-bay-level and position (`06-08-E1`, `HVP1-02-A2`); everything else is a floor, staging or work location. Days are counted to the day the storage bin export was loaded. The storage bin export carries no capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is.
+
+**Data.** `invview/bins` holds the storage bins and `invview/stock` the stock lines; each load replaces the one before. Access follows the `invview` level in a user group; loading follows Data upload.
 
 ## Part number lookup
 
