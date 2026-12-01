@@ -325,12 +325,51 @@ async function saveCounts(ctx,d){
   await Fs.setDoc(Fs.doc(fs,"ccount","current"),{n:d.items.length,ok,open:d.open,lines:d.lines,from:d.minDay,to:d.maxDay,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
   return {lines:d.lines,items:d.items.length,ok,open:d.open,minDay:d.minDay,maxDay:d.maxDay}}
 
+/* ---------- Cycle count resolution ----------
+   The same SAP physical inventory export, kept whole for the cycle count resolution tool, which follows every count, recount and
+   deleted document. Per line: [document, bin, product index, stock type, counter index, book, counted, difference, status,
+   time of the count in seconds or -1]. prods is [product, description] and counters the counter names those indexes point at. */
+function parseCountLines(sheets,name){
+  const a=countSheet(sheets);if(!a)throw new Error("This file is missing these columns: "+COUNT_COLS.filter(n=>!heads(sheets[0]||[]).includes(n)).join(", ")+". Load the SAP physical inventory export.");
+  const h=heads(a),c=n=>h.indexOf(n),v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim(),num=(r,n)=>+v(r,n)||0;
+  const prods=[],pi=new Map(),counters=[],ci=new Map(),lines=[],ix=(m,l,k,x)=>{let i=m.get(k);if(i==null){i=l.length;m.set(k,i);l.push(x)}return i};
+  let counted=0,min=Infinity,max=-1;
+  for(let i=1;i<a.length;i++){const r=a[i],doc=g(r,"Physical Inventory Document");if(!doc)continue;
+    const p=g(r,"Product"),ct=g(r,"Counter").slice(0,40),d=toDayNum(v(r,"Count Date"));
+    if(d>=0&&ct){counted++;if(d<min)min=d;if(d>max)max=d}
+    lines.push([+doc||doc,g(r,"Storage Bin").slice(0,24),ix(pi,prods,p,[p,g(r,"Product Short Description").slice(0,50)]),g(r,"Stock Type").slice(0,4),ix(ci,counters,ct,ct),
+      num(r,"Book Quantity"),num(r,"Counted Quantity"),num(r,"Difference Quantity"),g(r,"Physical Inventory Status").toUpperCase().slice(0,6),d<0?-1:d*86400+Math.max(0,toSec(v(r,"Count Time")))])}
+  if(!lines.length)throw new Error("No count lines were found in this file.");
+  return {file:fileName(name),prods,counters,lines,counted,minDay:counted?min:-1,maxDay:max}}
+/* Each load replaces the one before. The lines are gzipped and cut into pieces small enough for one document each:
+   cchist/current says what is loaded and which pieces (gen, n) hold it, cchist/{gen-i} is one piece. */
+const CC_PIECE=700000,CC_MAX=8;
+async function gz(u8,T){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T("gzip"))).arrayBuffer())}
+async function saveCountLines(ctx,d){
+  const {Fs,fs}=ctx;let u8=new TextEncoder().encode(JSON.stringify({v:1,prods:d.prods,counters:d.counters,lines:d.lines})),z=false;
+  if(typeof CompressionStream!=="undefined"){u8=await gz(u8,CompressionStream);z=true}
+  const n=Math.max(1,Math.ceil(u8.length/CC_PIECE));if(n>CC_MAX)throw new Error("too-big");
+  const at=Date.now(),gen="g"+at.toString(36)+Math.random().toString(36).slice(2,6);let old=null;
+  try{const o=await Fs.getDoc(Fs.doc(fs,"cchist","current"));old=o.exists()?o.data():null}catch(_){}
+  for(let i=0;i<n;i++)await Fs.setDoc(Fs.doc(fs,"cchist",gen+"-"+i),{gen,i,by:ctx.uid,d:Fs.Bytes.fromUint8Array(u8.subarray(i*CC_PIECE,(i+1)*CC_PIECE))});
+  await Fs.setDoc(Fs.doc(fs,"cchist","current"),{gen,n,z,sz:u8.length,lines:d.lines.length,counted:d.counted,from:d.minDay,to:d.maxDay,file:d.file,by:ctx.uid,byName:ctx.byName,at});
+  if(old&&old.gen&&old.gen!==gen)for(let i=0;i<Math.min(+old.n||0,CC_MAX);i++)Fs.deleteDoc(Fs.doc(fs,"cchist",old.gen+"-"+i)).catch(()=>{});
+  return {lines:d.lines.length,counted:d.counted,minDay:d.minDay,maxDay:d.maxDay}}
+/* Reads back what saveCountLines stored. meta is cchist/current. Returns {file, at, prods, counters, lines}. */
+async function readCountLines(ctx,meta){
+  const {Fs,fs}=ctx,n=Math.min(+meta.n||0,CC_MAX),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"cchist",meta.gen+"-"+i))));
+  const parts=docs.map(x=>{if(!x.exists())throw new Error("missing-piece");return x.data().d.toUint8Array()});
+  let u8=new Uint8Array(parts.reduce((t,x)=>t+x.length,0)),o=0;for(const x of parts){u8.set(x,o);o+=x.length}
+  if(meta.z)u8=await gz(u8,DecompressionStream);
+  const j=JSON.parse(new TextDecoder().decode(u8));return {file:meta.file||"",at:meta.at||0,prods:j.prods||[],counters:j.counters||[],lines:j.lines||[]}}
+
 /* ---------- one load for every tool ----------
    ctx: {Fs, fs, uid, byName}. buf: the file as a Uint8Array. say: called with short progress text.
    Throws when the file is neither export. For the warehouse task export returns
      {file, tasks, diffs, putaways, picks}  each one the saved result, {skipped:"why"} or {error:"what went wrong"}.
    For the stock export returns the same shape with every task tool skipped, plus {stock}: the saved result or {error}.
-   For the physical inventory export the same again, with {counts} in place of {stock}, and for the storage bin export with {bins}.
+   For the physical inventory export the same again, with {counts} in place of {stock} plus {history}: every line kept for the
+   cycle count resolution tool. For the storage bin export it carries {bins}.
    The stock export also carries {view}: the saved stock lines for the inventory view, or {error}. */
 function failText(e,what){
   if(e&&e.message==="too-big")return what==="tasks"?"One day in this file has too many task lines to save. Split the export into smaller date ranges and load them one at a time."
@@ -339,7 +378,8 @@ function failText(e,what){
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
     :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
-    :what==="counts"?"This export has too many counts to save in one piece. Load a shorter date range."
+    :what==="counts"?"This export has too many counts to save in one piece for the dashboard. Load a shorter date range."
+    :what==="history"?"This export has too many count lines to save. Load a shorter date range."
     :"One day in this file has too many differences to save. Tell the tool owner.";
   return "The file could not be saved"+(e&&e.code==="permission-denied"?" because Firebase refused it. Either your account is not a supervisor or admin, or the latest security rules have not been published yet.":". Check the connection and load it again.")}
 async function loadAll(ctx,buf,name,say){
@@ -356,6 +396,7 @@ async function loadAll(ctx,buf,name,say){
   if(countSheet(sheets)){const s=parseCounts(sheets,name),why="This file is the SAP physical inventory export, so it was read for cycle counts only. Load the SAP warehouse task export to update this tool.";
     const o={file:s.file,counts:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
     say("Saving "+nf(s.items.length)+" counts…");try{o.counts=await saveCounts(ctx,s)}catch(e){o.counts={error:failText(e,"counts")}}
+    try{const hd=parseCountLines(sheets,name);say("Saving "+nf(hd.lines.length)+" count lines…");o.history=await saveCountLines(ctx,hd)}catch(e){o.history={error:failText(e,"history")}}
     return o}
   const d=parseTasks(sheets,name),out={file:d.file,tasks:null,diffs:null,putaways:null,picks:null};let x=null;
   try{x=parseDiffs(sheets,name)}catch(_){out.diffs={skipped:"This layout of the export has no difference quantity column, so no differences were read from it."}}
@@ -382,7 +423,8 @@ function describe(r){
     :{tool:"Inventory view",ok:true,text:"Read "+nf(bn.n)+" storage bins: "+nf(bn.n-bn.empty)+" with stock, "+nf(bn.empty)+" empty and "+nf(bn.blocked)+" blocked, holding "+nf(bn.hus)+" handling units."}];
   const cc=r.counts;
   if(cc)return [cc.error?{tool:"Cycle counts",ok:false,text:cc.error}
-    :{tool:"Cycle counts",ok:true,text:"Read "+nf(cc.lines)+" count lines: "+nf(cc.items)+(cc.items===1?" item":" items")+" counted, "+nf(cc.ok)+" with no variance"+(cc.items?" ("+(cc.ok/cc.items*100).toFixed(1)+"%)":"")+", and "+nf(cc.open)+" open count "+(cc.open===1?"document":"documents")+" not counted yet."}];
+    :{tool:"Cycle counts",ok:true,text:"Read "+nf(cc.lines)+" count lines: "+nf(cc.items)+(cc.items===1?" item":" items")+" counted, "+nf(cc.ok)+" with no variance"+(cc.items?" ("+(cc.ok/cc.items*100).toFixed(1)+"%)":"")+", and "+nf(cc.open)+" open count "+(cc.open===1?"document":"documents")+" not counted yet."}]
+    .concat(r.history?[r.history.error?{tool:"Cycle count resolution",ok:false,text:r.history.error}:{tool:"Cycle count resolution",ok:true,text:"Saved "+nf(r.history.lines)+" count lines, "+nf(r.history.counted)+" of them counted"+(r.history.counted?", from "+mdyDay(r.history.minDay)+" to "+mdyDay(r.history.maxDay):"")+"."}]:[]);
   if(t.error)out.push({tool:"Warehouse transactions",ok:false,text:t.error});
   else{const dup=t.dup.same+t.dup.legs;
     out.push({tool:"Warehouse transactions",ok:true,text:(t.dates.length?"Loaded "+(t.dates.length===1?mdy(t.dates[0]):t.dates.length+" days, "+mdy(t.dates[0])+" to "+mdy(t.dates[t.dates.length-1]))
@@ -402,5 +444,5 @@ function describe(r){
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay};
+window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,readCountLines};
 })();

@@ -19,7 +19,7 @@ rules_version = '2';
 //   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
-// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, parts, tracker,
+// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, parts, tracker,
 // training, rewards, data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
@@ -345,6 +345,35 @@ service cloud.firestore {
         && request.resource.data.rows.size() < 1000000
         && request.resource.data.size() <= 12;
       allow delete: if canFull('dashboard');
+    }
+
+    // ───────── Cycle count resolution ─────────
+
+    // cchist/current says which SAP physical inventory (cycle count) export is loaded for the cycle
+    // count resolution tool: file name, when, who, how many lines, and the id (gen) and number of
+    // the pieces that hold it. cchist/{gen-i} is one piece: every line of the export as gzipped
+    // JSON, up to 700 KB a piece. Pieces are written once and never edited; a load writes new
+    // pieces, points cchist/current at them, then removes the old ones. Groups with view on the
+    // tool read; groups with edit on Data upload load; full access on the tool removes the data.
+    match /cchist/{docId} {
+      allow read: if canView('cyclecount') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 8
+        && request.resource.data.lines is int
+        && request.resource.data.file is string && request.resource.data.file.size() <= 120
+        && request.resource.data.size() <= 12;
+      allow create: if canEdit('data')
+        && docId != 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 8
+        && docId == request.resource.data.gen + '-' + string(request.resource.data.i)
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
+        && request.resource.data.size() <= 4;
+      allow delete: if canFull('cyclecount') || (canEdit('data') && docId != 'current');
     }
 
     // ───────── Inventory action tracker ─────────
