@@ -333,35 +333,73 @@ function parseCountLines(sheets,name){
   const a=countSheet(sheets);if(!a)throw new Error("This file is missing these columns: "+COUNT_COLS.filter(n=>!heads(sheets[0]||[]).includes(n)).join(", ")+". Load the SAP physical inventory export.");
   const h=heads(a),c=n=>h.indexOf(n),v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim(),num=(r,n)=>+v(r,n)||0;
   const prods=[],pi=new Map(),counters=[],ci=new Map(),lines=[],ix=(m,l,k,x)=>{let i=m.get(k);if(i==null){i=l.length;m.set(k,i);l.push(x)}return i};
-  let counted=0,min=Infinity,max=-1;
+  let counted=0,min=Infinity,max=-1,dup=0;const seen=new Set();
   for(let i=1;i<a.length;i++){const r=a[i],doc=g(r,"Physical Inventory Document");if(!doc)continue;
+    /* a line repeated in every column is the same line twice, so it is kept once */
+    const whole=r.map(x=>x instanceof Date?x.getTime():String(x??"").trim()).join("\u0001");if(seen.has(whole)){dup++;continue}seen.add(whole);
     const p=g(r,"Product"),ct=g(r,"Counter").slice(0,40),d=toDayNum(v(r,"Count Date"));
     if(d>=0&&ct){counted++;if(d<min)min=d;if(d>max)max=d}
     lines.push([+doc||doc,g(r,"Storage Bin").slice(0,24),ix(pi,prods,p,[p,g(r,"Product Short Description").slice(0,50)]),g(r,"Stock Type").slice(0,4),ix(ci,counters,ct,ct),
       num(r,"Book Quantity"),num(r,"Counted Quantity"),num(r,"Difference Quantity"),g(r,"Physical Inventory Status").toUpperCase().slice(0,6),d<0?-1:d*86400+Math.max(0,toSec(v(r,"Count Time")))])}
   if(!lines.length)throw new Error("No count lines were found in this file.");
-  return {file:fileName(name),prods,counters,lines,counted,minDay:counted?min:-1,maxDay:max}}
-/* Each load replaces the one before. The lines are gzipped and cut into pieces small enough for one document each:
-   cchist/current says what is loaded and which pieces (gen, n) hold it, cchist/{gen-i} is one piece. */
+  return {file:fileName(name),prods,counters,lines,counted,dup,minDay:counted?min:-1,maxDay:max}}
+/* Every load is added to what is already saved, so the counts build up over the year and the same count is never kept twice.
+   A count is known by its document, storage bin, product and stock type (one or more lines, one per handling unit). When a file
+   brings a count that is already saved, the lines from the file take its place: unchanged lines stay as they were and a count
+   whose status moved on in SAP (open to counted, counted to recount or deleted) is brought up to date. The saved lines are only
+   kept over the file when they are further along, which happens when an older export is loaded after a newer one.
+   old is what readCountLines returned or null, d what parseCountLines returned. Returns the merged {prods, counters, lines,
+   loads} with the numbers for the message: added, updated, same and older in lines of the file. */
+const CC_LOADS=60,ccRank=s=>!s||s==="ACTI"?0:s==="COUN"?1:2;
+function mergeCountLines(old,d,load){
+  const prods=[],pi=new Map(),counters=[],ci=new Map(),lines=[],ix=(m,l,k,x)=>{let i=m.get(k);if(i==null){i=l.length;m.set(k,i);l.push(x)}return i};
+  const groups=src=>{const m=new Map();for(const l of src.lines){const k=l[0]+"|"+l[1]+"|"+((src.prods[l[2]]||[""])[0])+"|"+l[3];(m.get(k)||m.set(k,[]).get(k)).push(l)}return m};
+  const put=(src,g)=>{for(const l of g){const p=src.prods[l[2]]||["",""],c=src.counters[l[4]]||"",x=l.slice();
+    const i=ix(pi,prods,p[0],[p[0],p[1]]);if(p[1]&&src===d)prods[i][1]=p[1];x[2]=i;x[4]=ix(ci,counters,c,c);lines.push(x)}};
+  const sig=(src,g)=>g.map(l=>[src.counters[l[4]]||"",l[5],l[6],l[7],l[8],l[9]].join("|")).sort().join("\n");
+  const score=g=>{let t=-1,r=0;for(const l of g){if(l[9]>t)t=l[9];r+=ccRank(l[8])}return [t,r/g.length]};
+  const N=groups(d);let added=0,updated=0,same=0,older=0;
+  if(old){const O=groups(old);
+    for(const [k,g] of O){const n=N.get(k);
+      if(!n){put(old,g);continue}
+      if(sig(old,g)===sig(d,n)){same+=n.length;put(d,n)}
+      else{const a=score(g),b=score(n);
+        if(a[0]>b[0]||(a[0]===b[0]&&a[1]>b[1])){older+=n.length;put(old,g)}else{updated+=n.length;put(d,n)}}
+      N.delete(k)}}
+  for(const g of N.values()){added+=g.length;put(d,g)}
+  let counted=0,min=Infinity,max=-1;for(const l of lines)if(l[9]>=0&&counters[l[4]]){counted++;const day=Math.floor(l[9]/86400);if(day<min)min=day;if(day>max)max=day}
+  const loads=((old&&old.loads)||[]).concat([Object.assign({file:d.file,lines:d.lines.length,added,updated,same,older},load||{})]).slice(-CC_LOADS);
+  return {prods,counters,lines,loads,counted,minDay:counted?min:-1,maxDay:max,added,updated,same,older}}
+/* The lines are gzipped and cut into pieces small enough for one document each:
+   cchist/current says what is saved and which pieces (gen, n) hold it, cchist/{gen-i} is one piece. A load reads what is
+   saved, adds the file to it (mergeCountLines), writes new pieces, points cchist/current at them, then removes the old ones.
+   A year of counts is about 26,000 lines and fills one piece, so 8 pieces hold several years. */
 const CC_PIECE=700000,CC_MAX=8;
 async function gz(u8,T){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T("gzip"))).arrayBuffer())}
 async function saveCountLines(ctx,d){
-  const {Fs,fs}=ctx;let u8=new TextEncoder().encode(JSON.stringify({v:1,prods:d.prods,counters:d.counters,lines:d.lines})),z=false;
+  const {Fs,fs}=ctx,at=Date.now();let old=null,had=null;
+  const o=await Fs.getDoc(Fs.doc(fs,"cchist","current"));old=o.exists()?o.data():null;
+  /* never write over saved counts that could not be read: that would lose every load before this one */
+  if(old&&old.gen){try{had=await readCountLines(ctx,old)}catch(_){throw new Error("old-unreadable")}
+    if(!had.loads.length)had.loads=[{file:old.file||"",at:old.at||0,by:old.byName||"",lines:had.lines.length,added:had.lines.length,updated:0,same:0,older:0}]}
+  const m=mergeCountLines(had,d,{at,by:ctx.byName||""});
+  let u8=new TextEncoder().encode(JSON.stringify({v:2,prods:m.prods,counters:m.counters,lines:m.lines,loads:m.loads})),z=false;
   if(typeof CompressionStream!=="undefined"){u8=await gz(u8,CompressionStream);z=true}
   const n=Math.max(1,Math.ceil(u8.length/CC_PIECE));if(n>CC_MAX)throw new Error("too-big");
-  const at=Date.now(),gen="g"+at.toString(36)+Math.random().toString(36).slice(2,6);let old=null;
-  try{const o=await Fs.getDoc(Fs.doc(fs,"cchist","current"));old=o.exists()?o.data():null}catch(_){}
+  const gen="g"+at.toString(36)+Math.random().toString(36).slice(2,6);
   for(let i=0;i<n;i++)await Fs.setDoc(Fs.doc(fs,"cchist",gen+"-"+i),{gen,i,by:ctx.uid,d:Fs.Bytes.fromUint8Array(u8.subarray(i*CC_PIECE,(i+1)*CC_PIECE))});
-  await Fs.setDoc(Fs.doc(fs,"cchist","current"),{gen,n,z,sz:u8.length,lines:d.lines.length,counted:d.counted,from:d.minDay,to:d.maxDay,file:d.file,by:ctx.uid,byName:ctx.byName,at});
+  await Fs.setDoc(Fs.doc(fs,"cchist","current"),{gen,n,z,sz:u8.length,lines:m.lines.length,counted:m.counted,from:m.minDay,to:m.maxDay,file:d.file,by:ctx.uid,byName:ctx.byName,at});
   if(old&&old.gen&&old.gen!==gen)for(let i=0;i<Math.min(+old.n||0,CC_MAX);i++)Fs.deleteDoc(Fs.doc(fs,"cchist",old.gen+"-"+i)).catch(()=>{});
-  return {lines:d.lines.length,counted:d.counted,minDay:d.minDay,maxDay:d.maxDay}}
-/* Reads back what saveCountLines stored. meta is cchist/current. Returns {file, at, prods, counters, lines}. */
+  return {lines:d.lines.length,counted:d.counted,minDay:d.minDay,maxDay:d.maxDay,dup:d.dup||0,first:!had,added:m.added,updated:m.updated,same:m.same,older:m.older,
+    total:m.lines.length,loads:m.loads.length,allMin:m.minDay,allMax:m.maxDay}}
+/* Reads back what saveCountLines stored. meta is cchist/current. Returns {file, at, prods, counters, lines, loads}: file is the
+   newest file and loads one entry per load that was added, oldest first. */
 async function readCountLines(ctx,meta){
   const {Fs,fs}=ctx,n=Math.min(+meta.n||0,CC_MAX),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"cchist",meta.gen+"-"+i))));
   const parts=docs.map(x=>{if(!x.exists())throw new Error("missing-piece");return x.data().d.toUint8Array()});
   let u8=new Uint8Array(parts.reduce((t,x)=>t+x.length,0)),o=0;for(const x of parts){u8.set(x,o);o+=x.length}
   if(meta.z)u8=await gz(u8,DecompressionStream);
-  const j=JSON.parse(new TextDecoder().decode(u8));return {file:meta.file||"",at:meta.at||0,prods:j.prods||[],counters:j.counters||[],lines:j.lines||[]}}
+  const j=JSON.parse(new TextDecoder().decode(u8));return {file:meta.file||"",at:meta.at||0,prods:j.prods||[],counters:j.counters||[],lines:j.lines||[],loads:j.loads||[]}}
 
 /* ---------- one load for every tool ----------
    ctx: {Fs, fs, uid, byName}. buf: the file as a Uint8Array. say: called with short progress text.
@@ -379,8 +417,9 @@ function failText(e,what){
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
     :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
     :what==="counts"?"This export has too many counts to save in one piece for the dashboard. Load a shorter date range."
-    :what==="history"?"This export has too many count lines to save. Load a shorter date range."
+    :what==="history"?"The saved cycle counts are full, so this file could not be added to them. Tell the tool owner."
     :"One day in this file has too many differences to save. Tell the tool owner.";
+  if(e&&e.message==="old-unreadable")return "The counts already saved could not be read, so this file was not added to them and nothing was changed. Check the connection and load it again.";
   return "The file could not be saved"+(e&&e.code==="permission-denied"?" because Firebase refused it. Either your account is not a supervisor or admin, or the latest security rules have not been published yet.":". Check the connection and load it again.")}
 async function loadAll(ctx,buf,name,say){
   say=say||(()=>{});const sheets=readSheets(buf);
@@ -412,6 +451,14 @@ async function loadAll(ctx,buf,name,say){
   if(!pk.rows.length)out.picks={found:0,added:0,days:0};
   else{say("Saving "+nf(pk.rows.length)+" picks…");try{out.picks=await savePicks(ctx,pk,say)}catch(e){out.picks={error:failText(e,"picks")}}}
   return out}
+const historyText=h=>{const ln=n=>nf(n)+(n===1?" line":" lines"),was=n=>n===1?" was":" were";
+  return "Read "+ln(h.lines)+" from this file, "+nf(h.counted)+" counted"+(h.counted?", from "+mdyDay(h.minDay)+" to "+mdyDay(h.maxDay):"")+"."
+    +(h.dup?" "+ln(h.dup)+was(h.dup)+" in the file twice and "+(h.dup===1?"was":"were")+" kept once.":"")
+    +(h.first?" These are the first counts saved.":(h.added?" "+ln(h.added)+was(h.added)+" new and "+(h.added===1?"was":"were")+" added.":" None of them were new.")
+      +(h.updated?" "+ln(h.updated)+was(h.updated)+" already saved and "+(h.updated===1?"was":"were")+" brought up to date.":"")
+      +(h.same?" "+ln(h.same)+was(h.same)+" already saved and "+(h.same===1?"was":"were")+" not added again.":"")
+      +(h.older?" "+ln(h.older)+was(h.older)+" older than what is saved and "+(h.older===1?"was":"were")+" left out.":"")
+      +" The tool now holds "+ln(h.total)+(h.allMin>=0?", counts from "+mdyDay(h.allMin)+" to "+mdyDay(h.allMax):"")+".")};
 /* What happened, in words, one entry per tool: [{tool, ok, text}]. */
 function describe(r){
   const out=[],t=r.tasks,x=r.diffs,w=r.putaways,k=r.picks,s=r.stock;
@@ -424,7 +471,7 @@ function describe(r){
   const cc=r.counts;
   if(cc)return [cc.error?{tool:"Cycle counts",ok:false,text:cc.error}
     :{tool:"Cycle counts",ok:true,text:"Read "+nf(cc.lines)+" count lines: "+nf(cc.items)+(cc.items===1?" item":" items")+" counted, "+nf(cc.ok)+" with no variance"+(cc.items?" ("+(cc.ok/cc.items*100).toFixed(1)+"%)":"")+", and "+nf(cc.open)+" open count "+(cc.open===1?"document":"documents")+" not counted yet."}]
-    .concat(r.history?[r.history.error?{tool:"Cycle count resolution",ok:false,text:r.history.error}:{tool:"Cycle count resolution",ok:true,text:"Saved "+nf(r.history.lines)+" count lines, "+nf(r.history.counted)+" of them counted"+(r.history.counted?", from "+mdyDay(r.history.minDay)+" to "+mdyDay(r.history.maxDay):"")+"."}]:[]);
+    .concat(r.history?[r.history.error?{tool:"Cycle count resolution",ok:false,text:r.history.error}:{tool:"Cycle count resolution",ok:true,text:historyText(r.history)}]:[]);
   if(t.error)out.push({tool:"Warehouse transactions",ok:false,text:t.error});
   else{const dup=t.dup.same+t.dup.legs;
     out.push({tool:"Warehouse transactions",ok:true,text:(t.dates.length?"Loaded "+(t.dates.length===1?mdy(t.dates[0]):t.dates.length+" days, "+mdy(t.dates[0])+" to "+mdy(t.dates[t.dates.length-1]))
@@ -444,5 +491,5 @@ function describe(r){
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,readCountLines};
+window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines};
 })();
