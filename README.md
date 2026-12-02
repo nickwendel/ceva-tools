@@ -389,7 +389,7 @@ A shared queue of requests for cycle counts. Anyone whose user group has access 
 
 **Count sheets.** **Count sheet** on a request (or **Count sheets** for every open request on screen) makes one sheet per request with a table for each line listing its locations, plus a row for anything else found. It is a blind count, so system quantities are not printed. Needs edit access.
 
-**Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. People with edit access tick the CEVA box; people in the user group that asked tick the Lenovo box; full access ticks either. The list shows how many lines each side has ticked.
+**Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. People with edit access tick the CEVA box; only people in the Lenovo user group tick the Lenovo box (the page and the rules both check the group, so CEVA and admin accounts cannot set it). The list shows how many lines each side has ticked.
 
 **Copy results** on a request copies the result as plain text, system against physical for each part number and location, for an email or a message.
 

@@ -419,14 +419,17 @@ service cloud.firestore {
         && request.resource.data.by == resource.data.by
         && request.resource.data.grp == resource.data.grp
         && request.resource.data.upBy == request.auth.uid
+        // the Lenovo complete ticks change only in the hands of the Lenovo user group
+        && (grp() == 'lenovo' || request.resource.data.get('okL', {}) == resource.data.get('okL', {}))
         && (canEdit('countreq')
           || (canView('countreq')
             && resource.data.by == request.auth.uid
             && resource.data.status == 'Requested'
             && request.resource.data.status == 'Cancelled'
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'hist', 'upAt', 'upBy']))
-          // anyone in the requesting group ticks its own completion boxes, and nothing else
+          // the Lenovo user group ticks Lenovo complete on its own requests, and nothing else
           || (canView('countreq')
+            && grp() == 'lenovo'
             && resource.data.grp == grp()
             && resource.data.status != 'Cancelled'
             && request.resource.data.okL is map && request.resource.data.okL.size() <= 60

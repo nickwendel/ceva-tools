@@ -424,6 +424,8 @@ const lineDone=l=>hasRes(l)&&l.flag!=="reco"&&!(l.nleft>0);
 const openDays=r=>Math.max(0,Math.floor((Date.now()-(r.at||Date.now()))/864e5));
 const whoAsked=r=>r.forWho||r.byName||"";
 /* completion ticks, one per line for each side: okC (CEVA) and okL (the customer) are maps of line number -> {t, w} */
+/* the Lenovo complete tick belongs to the Lenovo user group alone (the id of that group on the Access page); firestore.rules holds the same line */
+const LENOVO="lenovo";
 const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
@@ -634,7 +636,7 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
 /* ---------- one request ---------- */
 function openReq(id){
   const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;
-  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&(S.isAdmin||(!ed&&r.grp===S.group));
+  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&S.group===LENOVO&&(ed||r.grp===S.group);
   $("dTitle").innerHTML=`Request ${esc(num(r))} ${pill(r.status)}`;
   const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
   if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
