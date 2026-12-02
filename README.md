@@ -377,21 +377,23 @@ A shared queue of requests for cycle counts. Anyone whose user group has access 
 
 **Statuses.** Requested → Scheduled → Counted → Closed, or Cancelled. Setting a planned count date or the person it is assigned to makes a request Scheduled. It becomes Counted when every line has a result. Closing needs how it was resolved (no difference, recounted with no difference, stock found or moved, adjusted in SAP, could not count, other), and a reply can be left for the requester. The list shows how long each open request has been open.
 
-**Results.** The tool reads the counts saved by the [Cycle count resolution](#cycle-count-resolution) tool. For each open request it takes the counts of the line's bin (and part number, when the line names one) made after the request was sent, or made in the SAP count document entered on the request, and writes the system quantity, physical count, difference, count date and SAP document onto the line. The newest count of each bin, part number and stock type is the result, so a recount replaces the count before it; a count sent for recount shows as "Recount in progress" and a count deleted in SAP is marked. This happens when someone with edit access, who can also read the saved counts, has the page open. Results can also be typed in by hand, and a typed result is never overwritten. Counter names are never copied onto a request.
+**Locations and counts.** Every line of a request carries its locations. The tool reads the newest SAP stock export (the Inventory view's copy): a part number line gets a row for every bin holding that part number, a bin line a row for every part number in that bin, each with its system quantity. Someone with edit access opens the request, types the count for each location and saves; the difference shows as it is typed. Another bin (or part number) found during the count can be added on the line. A request is Counted when every location has a count.
 
-**Part number requests.** For a line with a part number and no bin, the tool reads the newest SAP stock export (the Inventory view's copy) and lists every bin holding that part number with its system quantity, so the counter knows where to go. The result is shown bin by bin, and the line is finished only when every one of those bins has been counted.
+**Recounts.** A location whose count does not match the system quantity is marked "Recount needed". **Recount sheet** on the request (or **Recount sheets** for every open request on screen) prints only those locations. The recount is typed in beside the first count and becomes the physical quantity; a difference that is still there after the recount stands as the result.
 
-**Warehouse locations.** The tool also reads the SAP storage bin export (the Inventory view's copy). The new request form says when a bin is not a warehouse location, when the stock export does not show the part number in that bin, or when the part number is not in stock at all, and count sheets carry each bin's storage type and whether it is blocked.
+**Saved counts.** Counts saved by the [Cycle count resolution](#cycle-count-resolution) tool for the same bin and part number, made after the request was sent, also fill a location (the newest count wins), unless that location was typed by hand. Counter names are never copied onto a request. The SAP count document number is not asked for or shown; it is left for a later SAP integration.
 
-**Count sheets.** **Print count sheet** on a request (or **Print count sheets** for every open request on screen) makes one sheet per request with a table for each line: a part number line lists every bin the stock export shows it in, a bin line lists the part numbers the stock export shows in that bin, plus a row for anything else found. It is a blind count, so system quantities are not printed. Needs edit access.
+**Warehouse locations.** The tool also reads the SAP storage bin export (the Inventory view's copy). The new request form says when a bin is not a warehouse location, when the stock export does not show the part number in that bin, or when the part number is not in stock at all, and sheets carry each bin's storage type and whether it is blocked.
+
+**Count sheets.** **Count sheet** on a request (or **Count sheets** for every open request on screen) makes one sheet per request with a table for each line listing its locations, plus a row for anything else found. It is a blind count, so system quantities are not printed. Needs edit access.
 
 **Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. People with edit access tick the CEVA box; people in the user group that asked tick the Lenovo box; full access ticks either. The list shows how many lines each side has ticked.
 
-**Copy results** on a request copies the result as plain text, system against physical for each part number and bin, for an email or a message.
+**Copy results** on a request copies the result as plain text, system against physical for each part number and location, for an email or a message.
 
 **Who sees what.** Follows the `countreq` level in a user group. **View**: ask for counts, see the requests from your own user group, cancel your own request while it is still Requested. **Edit**: see and work every request. **Full**: also delete requests and set the list of reasons. So the customer's group gets view, and sees its own requests and their results but not CEVA's internal ones.
 
-**Export Excel** downloads the requests on screen, one row per line.
+**Export Excel** downloads the requests on screen, one row per location, with the count, the recount and the difference.
 
 **Data.** `ccreq/{id}` is one request, `ccreqcfg/counter` the last number given out and `ccreqcfg/settings` the reasons.
 
