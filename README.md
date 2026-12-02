@@ -13,6 +13,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
 | Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
 | Cycle count resolution | [`cycle-counts/`](cycle-counts/) | How cycle counts really end, from the SAP physical inventory export: first pass accuracy, recounts and what happened to every variance, by SKU, counter and aisle for any dates. Builds the CEVA workbook to share with the customer. |
+| Cycle count requests | [`count-requests/`](count-requests/) | Ask for a cycle count of a product, a storage bin, or both, with a reason, priority and needed by date. Inventory control schedules, the result fills in from the saved cycle counts, and the request is closed with how it was resolved. |
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
@@ -365,6 +366,24 @@ The four views:
 **How it reads the file.** A location has stock when SAP does not mark it empty. A rack location is one named aisle-bay-level and position (`06-08-E1`, `HVP1-02-A2`); everything else is a floor, staging or work location. Days are counted to the day the storage bin export was loaded. The storage bin export carries no capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is.
 
 **Data.** `invview/bins` holds the storage bins and `invview/stock` the stock lines; each load replaces the one before. Access follows the `invview` level in a user group; loading follows Data upload.
+
+## Cycle count requests
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/count-requests/`
+
+A shared queue of requests for cycle counts. Anyone whose user group has access asks for a count; inventory control works the queue.
+
+**Asking.** **New request** takes a reason, a priority (Standard, High, Urgent), an optional needed by date, a note, and up to 60 lines to count. A line is a product, a storage bin, or both; a product with no bin means every bin it is in. Rows copied from Excel can be pasted into the lines. Each request gets a number: `CR-1001`, `CR-1002`, and so on.
+
+**Statuses.** Requested → Scheduled → Counted → Closed, or Cancelled. Setting a planned count date or the person it is assigned to makes a request Scheduled. It becomes Counted when every line has a result. Closing needs how it was resolved (no difference, recounted with no difference, stock found or moved, adjusted in SAP, could not count, other), and a reply can be left for the requester.
+
+**Results.** The tool reads the counts saved by the [Cycle count resolution](#cycle-count-resolution) tool. For each open request it takes the counts of the line's bin (and product, when the line names one) made after the request was sent, or made in the SAP count document entered on the request, and writes book, counted, difference, count date and SAP document onto the line. The newest count of each bin, product and stock type is the result, so a recount replaces the count before it; a count sent for recount shows as "Recount in progress" and a count deleted in SAP is marked. This happens when someone with edit access, who can also read the saved counts, has the page open. Results can also be typed in by hand, and a typed result is never overwritten. Counter names are never copied onto a request.
+
+**Who sees what.** Follows the `countreq` level in a user group. **View**: ask for counts, see the requests from your own user group, cancel your own request while it is still Requested. **Edit**: see and work every request. **Full**: also delete requests and set the list of reasons. So the customer's group gets view, and sees its own requests and their results but not CEVA's internal ones.
+
+**Export Excel** downloads the requests on screen, one row per line.
+
+**Data.** `ccreq/{id}` is one request, `ccreqcfg/counter` the last number given out and `ccreqcfg/settings` the reasons.
 
 ## Cycle count resolution
 
