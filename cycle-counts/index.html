@@ -360,7 +360,7 @@ function model(){
   M={C,E,lines:L.length,counted,delNo,open,mons,min:Math.min(...C.map(c=>c.f.ts)),max:Math.max(...C.map(c=>c.l.ts))};MK=D.at;return M}
 const iso=t=>new Date(t*1000).toISOString().slice(0,10);
 function inRange(m){return S.from||S.to?m.C.filter(c=>(!S.from||c.day>=S.from)&&(!S.to||c.day<=S.to)):m.C}
-const rangeText=m=>S.from||S.to?(S.from?S.from.replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"):dt(m.min))+" to "+(S.to?S.to.replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"):dt(m.max)):"Whole file, "+dt(m.min)+" to "+dt(m.max);
+const rangeText=m=>S.from||S.to?(S.from?S.from.replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"):dt(m.min))+" to "+(S.to?S.to.replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"):dt(m.max)):"All saved counts, "+dt(m.min)+" to "+dt(m.max);
 function stats(m){
   const C=inRange(m),V=C.filter(c=>!c.ok),by=(L)=>{const o={};for(const k of OUT)o[k]=0;for(const c of L)o[c.out]++;return o};
   const R=V.filter(c=>c.n>1),N=V.filter(c=>c.n===1);
@@ -392,7 +392,8 @@ function drawSum(m,s){
     +`<div class="cap" style="margin-top:.9em"><span><b>${nf(s.events-s.C.length)}</b> recounts in total</span><span><b>${nf(s.swept)}</b> cycles matched on the first count and were recounted anyway</span><span><b>${nf(s.turned)}</b> of those ended with a variance</span></div>`));
   P.push(panel("Where every count cycle ended","All "+nf(s.C.length)+" cycles, by their last count.",stack(s.all,s.C.length)+legend(OUT.map(k=>[OC[k],k+": "+nf(s.all[k])+" ("+pct(s.all[k],s.C.length,1)+")"]))
     +`<div class="cap" style="margin-top:.9em"><span><b>${nf(s.delOk)}</b> of the matching cycles sit on a deleted document</span></div>`));
-  if(!S.from&&!S.to)P.push(panel("What is in the file","",`<dl class="kv">${[["Lines in the export",m.lines],["Lines with a count",m.counted],["Deleted before anyone counted",m.delNo],["Open, not counted yet",m.open],["Counts after adding up handling units",m.E.length],["Count cycles",m.C.length]].map(x=>`<div><dt>${x[0]}</dt><dd>${nf(x[1])}</dd></div>`).join("")}</dl>`));
+  if(!S.from&&!S.to)P.push(panel("What is saved","",`<dl class="kv">${[["Lines saved",m.lines],["Lines with a count",m.counted],["Deleted before anyone counted",m.delNo],["Open, not counted yet",m.open],["Counts after adding up handling units",m.E.length],["Count cycles",m.C.length]].map(x=>`<div><dt>${x[0]}</dt><dd>${nf(x[1])}</dd></div>`).join("")}</dl>`));
+  if(!S.from&&!S.to&&S.D.loads.length)P.push(panel("Loads saved","Every load is added to the counts already saved. A count that is already saved is not added again, and one whose status changed in SAP is brought up to date.",`<div class="scroll"><table><thead><tr><th class="t">File</th><th class="t">Loaded</th><th class="t">By</th><th>Lines in the file</th><th>New</th><th>Brought up to date</th><th>Already saved</th></tr></thead><tbody>${S.D.loads.slice().reverse().map(x=>`<tr><td class="t">${esc(x.file)}</td><td class="t">${esc(stamp(x.at))}</td><td class="t">${esc(x.by||"")}</td><td>${nf(x.lines)}</td><td>${nf(x.added)}</td><td>${nf(x.updated)}</td><td>${nf((x.same||0)+(x.older||0))}</td></tr>`).join("")}</tbody></table></div>`,true));
   $("view").innerHTML=`<div class="dgrid">${P.join("")}</div>`}
 
 const VHEAD=["Location","Product","Description","Stock type","First counted","First counter","Book","First count","First difference","Times counted","Last counted","Last counter","Last count","Last difference","Outcome","Counted again later"];
@@ -439,14 +440,14 @@ function drawLoc(m,s){const num=a=>/^\d+$/.test(a)?[0,+a]:[1,0],G=group(s,c=>c.a
 
 function draw(){
   const m=model(),D=S.D;
-  $("status").innerHTML=`<span><span class="dot ${m?"ok":""}"></span>${esc(S.who)}</span>`+(D&&S.meta?`<span><b>Counts:</b> ${esc(D.file)}, loaded ${esc(stamp(S.meta.at))}${S.meta.byName?" by "+esc(S.meta.byName):""}${m?", counts from "+dt(m.min)+" to "+dt(m.max):""}</span>`:"");
+  $("status").innerHTML=`<span><span class="dot ${m?"ok":""}"></span>${esc(S.who)}</span>`+(D&&S.meta?`<span><b>Counts:</b> ${D.loads.length>1?nf(D.loads.length)+" loads saved, newest ":""}${esc(D.file)}, loaded ${esc(stamp(S.meta.at))}${S.meta.byName?" by "+esc(S.meta.byName):""}${m?", counts from "+dt(m.min)+" to "+dt(m.max):""}</span>`:"");
   $("loadBtn").hidden=!S.canLoad;
   $("views").innerHTML=TABS.map(t=>`<button type="button" class="view" role="tab" data-tab="${t[0]}" aria-selected="${S.tab===t[0]}">${t[1]}</button>`).join("");
   $("views").hidden=!m;$("perWrap").hidden=!m;$("xlsBtn").hidden=$("lenBtn").hidden=!m||!canExport();$("note").hidden=!m;
   if(!m){$("hero").innerHTML="";$("view").innerHTML=`<div class="empty"><strong>${D===undefined?"Loading…":D===null?"The counts could not be read":"No count export loaded yet"}</strong><span>${D===undefined?"":D===null?"Either your user group cannot see this tool or the latest security rules have not been published yet.":S.canLoad?"Use Load count export above, or drag the SAP physical inventory export onto this page. The same file can be loaded on the Data upload page.":"Someone with access to Data upload needs to load the SAP physical inventory export."}</span></div>`;return}
-  $("per").innerHTML=[["","The whole file"],["d7","Last 7 days in the file"],["d30","Last 30 days in the file"],["d90","Last 90 days in the file"]].concat(m.mons.map(k=>[k,MON[+k.slice(5)-1]+" "+k.slice(0,4)])).concat(S.per==="x"?[["x","Custom dates"]]:[]).map(x=>`<option value="${x[0]}"${x[0]===S.per?" selected":""}>${x[1]}</option>`).join("");
+  $("per").innerHTML=[["","All saved counts"],["d7","Last 7 days of counts"],["d30","Last 30 days of counts"],["d90","Last 90 days of counts"]].concat(m.mons.map(k=>[k,MON[+k.slice(5)-1]+" "+k.slice(0,4)])).concat(S.per==="x"?[["x","Custom dates"]]:[]).map(x=>`<option value="${x[0]}"${x[0]===S.per?" selected":""}>${x[1]}</option>`).join("");
   $("dFrom").value=S.from;$("dTo").value=S.to;$("dFrom").min=$("dTo").min=iso(m.min);$("dFrom").max=$("dTo").max=iso(m.max);$("dFrom").classList.toggle("on",!!S.from);$("dTo").classList.toggle("on",!!S.to);
-  if(!inRange(m).length){$("hero").innerHTML="";$("view").innerHTML='<div class="empty"><strong>No counts in these dates</strong><span>Choose other dates or pick the whole file.</span></div>';return}
+  if(!inRange(m).length){$("hero").innerHTML="";$("view").innerHTML='<div class="empty"><strong>No counts in these dates</strong><span>Choose other dates or pick all saved counts.</span></div>';return}
   const s=stats(m),nV=s.V.length,un=nV-s.v[OUT[0]];
   const T=[["","Count cycles",nf(s.C.length),nf(s.events)+" counts with recounts","sum"],
     [s.ok/s.C.length>=.9?"good":"warn","First pass accuracy",pct(s.ok,s.C.length,1),nf(s.ok)+" matched book on the first count","sum"],
@@ -461,9 +462,9 @@ function draw(){
     <li><b>First pass accuracy.</b> Count cycles whose first count equals the book quantity, out of all count cycles.</li>
     <li><b>Cleared by recount.</b> The first count showed a difference and the last count of the cycle equals book.</li>
     <li><b>Variance stands.</b> The last count still differs from book and the document is counted (COUN). Nothing in this export is posted, so these are waiting for a decision.</li>
-    <li><b>Recount not done.</b> SAP marks the last count as sent to recount, and no later count is in the file.</li>
+    <li><b>Recount not done.</b> SAP marks the last count as sent to recount, and no later count has been loaded.</li>
     <li><b>Deleted with variance.</b> The last count differs from book and its document was deleted (DELE), so the difference was neither recounted nor posted in that cycle.</li>
-    <li><b>Counted again later.</b> For a variance that was not resolved, whether the same item has a newer count cycle in the file and how that one ended.</li>
+    <li><b>Counted again later.</b> For a variance that was not resolved, whether the same item has a newer count cycle loaded and how that one ended.</li>
     <li><b>Empty bin counts.</b> A line with no product is a location counted as empty. It counts as a match.</li></ul>`}
 
 /* ---------- one cycle ---------- */
@@ -485,7 +486,7 @@ function pick(v){const m=model();S.per=v;if(!v){S.from=S.to=""}else if(/^d\d+$/.
 document.addEventListener("change",e=>{const id=e.target.id;if(id==="per"){pick(e.target.value);S.show=PAGE;draw()}else if(id==="dFrom"||id==="dTo"){S[id==="dFrom"?"from":"to"]=e.target.value;if(S.from&&S.to&&S.from>S.to){const t=S.from;S.from=S.to;S.to=t}S.per=S.from||S.to?"x":"";S.show=PAGE;draw()}else if(id==="out"){S.out=e.target.value;S.show=PAGE;draw()}});
 
 /* ---------- data ----------
-   cchist/current says which SAP physical inventory export is loaded and cchist/{gen-i} hold its lines, gzipped (see saveCountLines in
+   cchist/current says what is saved from the SAP physical inventory exports and cchist/{gen-i} hold the lines of every load, gzipped (see saveCountLines in
    ../assets/sap-export.js). S.D is undefined while loading, null when it could not be read and false when nothing is loaded yet. */
 function startData(){const {Fs,fs}=S.fb;let seq=0;
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),async snap=>{const me=++seq;
@@ -505,7 +506,7 @@ function load(f){
     try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.history;
       if(!x){fail("That file is not the SAP physical inventory export, so this tool did not change. The other tools were updated from it: "+SapExport.summary(r));return}
       if(x.error){fail(x.error);return}
-      toast(SapExport.summary(r),15000)}
+      toast(SapExport.summary(r),30000)}
     catch(e){fail(e.message)}
     finally{S.busy=false;$("loadBtn").classList.remove("busy")}
   };rd.readAsArrayBuffer(f)}
@@ -525,7 +526,7 @@ $("xlsBtn").addEventListener("click",()=>{
   sheet("By counter",GH("Counter"),group(s,c=>c.f.by).sort((x,y)=>y.n-x.n).map(grow));
   sheet("By aisle",GH("Aisle"),group(s,c=>c.aisle).sort((x,y)=>x.k<y.k?-1:1).map(grow));
   sheet("All count cycles",VHEAD,s.C.map(vrow));
-  const name="CEVA Cycle Count Resolution "+(S.from||S.to?(S.from||iso(m.min))+" to "+(S.to||iso(m.max)):"whole file to "+iso(m.max))+".xlsx";
+  const name="CEVA Cycle Count Resolution "+(S.from||S.to?(S.from||iso(m.min))+" to "+(S.to||iso(m.max)):"all counts to "+iso(m.max))+".xlsx";
   XLSX.writeFile(wb,name)});
 
 /* ---------- the CEVA branded workbook for the customer ----------
