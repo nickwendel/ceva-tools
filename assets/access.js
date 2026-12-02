@@ -100,5 +100,19 @@ function watch(Fs,fs,uid,key,onSnap,onErr){
   return ()=>{dead=true;stopG();try{rUn()}catch(_){}};
 }
 
+/* The CEVA logo on every page that loads this file goes back to the tools page. The link is added here, not in each page, so a
+   new tool gets it without doing anything. Printed sheets use the other logo file (ceva-logo.svg) and are left alone. */
+const HOME=(()=>{try{return new URL("../",document.currentScript.src).href}catch(_){return "../"}})();
+function linkLogos(){
+  document.querySelectorAll('img[src*="ceva-logo-whitered"],#logoImg').forEach(img=>{
+    if(img.closest("a"))return;
+    const a=document.createElement("a");
+    a.href=HOME;a.title="All tools";a.setAttribute("aria-label","CEVA Logistics, all tools");
+    a.style.cssText="display:flex;align-items:center;height:100%;flex:none";
+    img.parentNode.insertBefore(a,img);a.appendChild(img);
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",linkLogos);else linkLogos();
+
 window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
 })();
