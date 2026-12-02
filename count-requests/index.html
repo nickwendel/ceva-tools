@@ -1,0 +1,826 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Cycle Count Requests</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, KPI tiles, section tabs, filters, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats dd{font-size:1.8em}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+/* cycle count requests */
+.tools{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0 .8em}
+.tools .inp{max-width:20rem;min-height:2.4rem}
+.tools select.inp{max-width:14rem;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+select.inp{appearance:auto}
+#tReq td{white-space:normal;text-align:left;vertical-align:top}
+#tReq th{text-align:left}
+#tReq td.c,#tReq th.c{text-align:center;white-space:nowrap}
+#tReq td.what{min-width:12em;max-width:22em}
+#tReq td.what b{display:block;font-weight:700}
+#tReq td.what span,#tReq td.who span{display:block;color:var(--muted);font-size:.9em;margin-top:.15em}
+#tReq td.res{min-width:10em}
+tr.done td{opacity:.6}
+td.late{color:#ff6b61;font-weight:700}td.soon{color:var(--warn);font-weight:700}
+.good{color:var(--good);font-weight:700}.bad{color:#ff6b61;font-weight:700}.wait{color:var(--faint)}
+.pill.st-rq{color:var(--fg)}
+.pill.st-sc{background:rgba(61,159,232,.16);color:var(--info);border-color:rgba(61,159,232,.5)}
+.pill.st-cn{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.st-cl{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.45)}
+.pill.st-ca{color:var(--faint)}
+.pri-Urgent{color:#ff6b61;font-weight:700}.pri-High{color:var(--warn);font-weight:700}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(860px,calc(100% - 32px));max-height:calc(100% - 32px);box-shadow:0 12px 48px rgba(0,0,0,.6)}
+dialog.sm{width:min(520px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(5,12,24,.7)}
+.dlg{padding:1.4rem 1.5rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}
+.dlg h2{margin:0;font:700 1.15em/1.25 var(--f);display:flex;flex-wrap:wrap;gap:.6em;align-items:center}
+.dlg h3{margin:.3em 0 0;font:700 .78em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.dlg textarea.inp{min-height:4.2rem;resize:vertical;font-family:var(--f)}
+.dlg .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.8em}
+.dlg .row{display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap}
+.dlg .segm{flex-wrap:wrap}
+.dlg .who{font-size:.85em;color:var(--faint)}
+.dlg .hist{border-top:1px solid var(--line);padding-top:.7em;display:flex;flex-direction:column;gap:.4em;max-height:9em;overflow:auto}
+.dlg .hist div{font-size:.9em}.dlg .hist b{color:var(--muted);font-weight:600;margin-right:.5em}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:.7em 1em;margin:0}
+.facts div{min-width:0}
+.facts dt{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.facts dd{margin:.3em 0 0;font-weight:600;overflow-wrap:anywhere;white-space:pre-line}
+.facts .wide{grid-column:1/-1}
+.ln{display:grid;grid-template-columns:1fr 1fr auto;gap:.5em;align-items:center}
+.ln .btn{min-height:2.6rem;padding:0 .7rem}
+#nLines{display:flex;flex-direction:column;gap:.45em;max-height:17em;overflow:auto;padding-right:2px}
+#dLines td,#dLines th{text-align:right;white-space:nowrap}
+#dLines td.t,#dLines th.t{text-align:left}
+#dLines .inp{width:5.5em;min-height:2.2rem;padding:.3rem .5rem;text-align:right}
+.tag{font:600 .78em/1 var(--f);color:var(--faint)}
+.tag.w{color:var(--warn)}
+#dLines tr.sub td{border-bottom:0;padding-top:.15em;padding-bottom:.15em;color:var(--muted);font-size:.93em}
+#dLines tr.sub td.t:nth-child(2){padding-left:1.6em}
+#dLines tr.sub.last td{border-bottom:1px solid var(--line);padding-bottom:.5em}
+.dup{border:1px solid rgba(232,163,61,.5);color:var(--warn);border-radius:8px;padding:.6rem .8rem;font-weight:600;font-size:12.5px;line-height:1.5;white-space:pre-line}
+#nMsg{min-height:5.2rem}
+.cust{height:1.7em;width:auto;border-radius:3px;display:block;flex:none}
+#dLines td.ck,#dLines th.ck{text-align:center}
+#dLines input[type=checkbox],.okbox{width:1.25rem;height:1.25rem;accent-color:var(--good);cursor:pointer}
+#dLines input[type=checkbox]:disabled{cursor:default;opacity:.55}
+td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-weight:700}
+/* count sheet: a white page shown over the tool, and the only thing that prints */
+#sheet{position:fixed;inset:0;z-index:50;overflow:auto;background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;color-scheme:light}
+#sheet .bar{position:sticky;top:0;display:flex;gap:.6rem;align-items:center;padding:.6rem 1rem;background:#021D49;color:#fff;z-index:1}
+#sheet .bar span{margin-right:auto;font-weight:700}
+#sheet .bar .btn{background:#fff;color:#021D49;border-color:#fff}#sheet .bar .btn.primary{background:#e2231a;color:#fff;border-color:#e2231a}
+.sh{max-width:10.2in;margin:0 auto;padding:.35in .4in .5in;page-break-after:always;break-after:page}
+.sh:last-child{page-break-after:auto;break-after:auto}
+.sh-top{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.sh-top img{height:.42in;width:auto}.sh-top img.c{height:.5in}
+.sh h1{margin:.18in 0 0;font:700 17pt/1.1 Arial,Helvetica,sans-serif;color:#FF0000;text-transform:uppercase;letter-spacing:.3px}
+.sh .band{height:4px;margin:.07in 0 .14in;background:linear-gradient(90deg,#FF0000 0 66.6%,#021D49 66.6%)}
+.sh dl{display:grid;grid-template-columns:repeat(4,1fr);gap:.06in .2in;margin:0 0 .12in}
+.sh dt{font:700 7.5pt/1.2 Arial;text-transform:uppercase;color:#666;letter-spacing:.4px}.sh dd{margin:1px 0 0;font-weight:700;font-size:10.5pt;overflow-wrap:anywhere}
+.sh dl .wide{grid-column:1/-1}.sh dl .wide dd{font-weight:400;white-space:pre-line}
+.sh h2{margin:.16in 0 .05in;font:700 11pt/1.2 Arial;color:#021D49;display:flex;justify-content:space-between;gap:1rem;align-items:baseline;page-break-after:avoid}
+.sh h2 small{font:400 9pt Arial;color:#000;white-space:nowrap}
+.sh table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sh th,.sh td{border:1px solid #666;padding:.07in .08in;text-align:left;color:#000;font:10pt/1.25 Arial;white-space:normal;background:#fff}
+.sh th{background:#021D49;color:#fff;font:700 8pt/1.2 Arial;text-transform:uppercase;letter-spacing:.3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sh td.w{width:1.05in}.sh td.nt{width:1.9in}.sh td.b{font-weight:700;white-space:nowrap}.sh td small{display:block;color:#444;font-size:8pt}
+.sh tr{page-break-inside:avoid}
+.sh tbody tr:last-child td{border-bottom:1px solid #666}
+.sh .bx{display:inline-block;width:.16in;height:.16in;border:1.5px solid #000;vertical-align:-.03in;margin:0 .05in 0 .18in}
+.sh .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:.3in;margin-top:.35in;page-break-inside:avoid}
+.sh .sign div{border-top:1px solid #000;padding-top:3px;font:8pt Arial;color:#444}
+.sh .foot{margin-top:.15in;font:8pt Arial;color:#666}
+@media print{
+  @page{size:letter portrait;margin:.35in}
+  body{background:#fff!important}
+  body>*:not(#sheet){display:none!important}
+  #sheet{position:static;overflow:visible}#sheet .bar{display:none}
+  .sh{padding:0;max-width:none}
+}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Cycle count requests</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>count-requests/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Cycle count requests</h1><div class="status-line" id="status"></div></div>
+      <img class="cust" src="../assets/lenovo-logo.png" alt="Lenovo">
+    </div>
+    <div class="controls">
+      <button type="button" class="btn" id="rsBtn" hidden>Reasons</button>
+      <button type="button" class="btn" id="prAll" hidden>Print count sheets</button>
+      <button type="button" class="btn" id="xlsBtn">Export Excel</button>
+      <button type="button" class="btn primary" id="newBtn">New request</button>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <dl class="b-stats" id="stats"></dl>
+  <div class="msg" id="msg" hidden style="margin-top:1em"></div>
+  <div class="tools">
+    <input class="inp" id="q" type="search" placeholder="Search request, part number, bin, person" aria-label="Search">
+    <div class="chips" id="stChips" role="group" aria-label="Status"></div>
+    <select class="inp" id="fReason" aria-label="Reason"></select>
+    <select class="inp" id="fGrp" aria-label="Requested by group" hidden></select>
+  </div>
+  <section class="b-panel"><header class="p-head"><h2>Requests</h2><span class="p-count" id="cReq"></span><span class="p-page" id="reqHint"></span></header>
+    <div class="p-body scroll"><table id="tReq"></table><div id="noReq" class="empty" hidden></div></div></section>
+  <div class="note" id="note"></div>
+</div>
+
+<dialog id="nw" aria-labelledby="nTitle"><form method="dialog" class="dlg">
+  <h2 id="nTitle">New cycle count request</h2>
+  <div class="g">
+    <div class="fld"><label for="nReason">Reason</label><select class="inp" id="nReason"></select></div>
+    <div class="fld"><label for="nNeed">Needed by (optional)</label><input class="inp" id="nNeed" type="date"></div>
+  </div>
+  <div class="fld"><label>Priority</label><div class="segm" id="nPri" role="group" aria-label="Priority"></div></div>
+  <div class="fld"><label for="nMsg">Paste the message or a list of part numbers (optional)</label>
+    <textarea class="inp" id="nMsg" maxlength="4000" placeholder="Optional shortcut: paste a message or a list here, then select Pull out the part numbers"></textarea>
+    <div><button class="btn" type="button" id="nPull">Pull out the part numbers</button></div></div>
+  <div class="fld" id="nForFld" hidden><label for="nFor">Who asked for it (if you are entering it for someone else)</label><input class="inp" id="nFor" maxlength="80" autocomplete="off"></div>
+  <div class="fld"><label>What to count</label>
+    <p class="gate-p">One line per count. Give the part number, the storage bin, or both. A part number with no bin means every bin it is in. Rows copied from Excel can be pasted into any box.</p>
+    <div id="nLines"></div>
+    <div><button class="btn" type="button" id="nAdd">Add a line</button></div>
+    <div class="dup" id="nDup" role="status" hidden></div>
+  </div>
+  <div class="fld"><label for="nNote">Note (optional)</label><textarea class="inp" id="nNote" maxlength="1000" placeholder="What you saw, the order or delivery it relates to, anything the counter should know"></textarea></div>
+  <div class="err" id="nErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="nSave">Send request</button></div>
+</form></dialog>
+
+<dialog id="dlg" aria-labelledby="dTitle"><form method="dialog" class="dlg">
+  <h2 id="dTitle"></h2>
+  <dl class="facts" id="dFacts"></dl>
+  <h3>What to count</h3>
+  <div class="scroll"><table id="dLines"></table></div>
+  <div id="dWork" hidden>
+    <h3 style="margin-bottom:.8em">Work the request</h3>
+    <div style="display:flex;flex-direction:column;gap:.9rem">
+      <div class="fld"><label>Status</label><div class="segm" id="dStatus" role="group" aria-label="Status"></div></div>
+      <div class="g">
+        <div class="fld"><label for="dPlan">Planned count date</label><input class="inp" id="dPlan" type="date"></div>
+        <div class="fld"><label for="dWho">Assigned to</label><input class="inp" id="dWho" maxlength="40" autocomplete="off"></div>
+        <div class="fld"><label for="dDoc">SAP count document</label><input class="inp" id="dDoc" maxlength="20" autocomplete="off" inputmode="numeric"></div>
+        <div class="fld"><label for="dPri">Priority</label><select class="inp" id="dPri"></select></div>
+        <div class="fld"><label for="dRes">How it was resolved</label><select class="inp" id="dRes"></select></div>
+      </div>
+      <div class="fld"><label for="dReply">Reply to the requester</label><textarea class="inp" id="dReply" maxlength="1000"></textarea></div>
+    </div>
+  </div>
+  <div class="hist" id="dHist" hidden></div>
+  <div class="err" id="dErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" type="button" id="dDel" hidden style="margin-right:auto">Delete</button><button class="btn" type="button" id="dCancel" hidden>Cancel this request</button><button class="btn" type="button" id="dPrint" hidden>Print count sheet</button><button class="btn" type="button" id="dCopy">Copy results</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close window</button><button class="btn primary" type="button" id="dSave" hidden>Save</button></div>
+</form></dialog>
+
+<dialog id="rs" class="sm" aria-labelledby="rTitle"><form method="dialog" class="dlg">
+  <h2 id="rTitle">Reasons</h2>
+  <p class="gate-p">The reasons people pick from when they ask for a count. One per line.</p>
+  <div class="fld"><label for="rList">Reasons</label><textarea class="inp" id="rList" style="min-height:11rem"></textarea></div>
+  <div class="err" id="rErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="rSave">Save</button></div>
+</form></dialog>
+<div id="sheet" hidden><div class="bar"><span id="shTitle"></span><button type="button" class="btn primary" id="shPrint">Print</button><button type="button" class="btn" id="shBack">Back to the requests</button></div><div id="shBody"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../assets/sap-export.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const STATUS=[["Requested","rq"],["Scheduled","sc"],["Counted","cn"],["Closed","cl"],["Cancelled","ca"]],ST_CLS=Object.fromEntries(STATUS);
+const PRI=["Standard","High","Urgent"];
+const RESOLVED=["No difference","Recounted, no difference","Stock found or moved","Adjusted in SAP","Could not count","Other"];
+const REASONS=["Customer request","Pick short or over","Inventory difference","Damage or quality hold","Audit finding","Empty bin check","Other"];
+const MAX_LINES=60,MAX_BINS=40,HIST=40;
+const S={reqs:null,reasons:REASONS,counts:undefined,cmeta:null,stock:undefined,smeta:null,wh:undefined,canStock:false,q:"",st:"Open",reason:"",grp:"",sort:"",dir:1,
+  fb:null,authUser:null,role:null,level:"",myName:"",group:"",groupName:"",canEdit:false,isAdmin:false,canCounts:false,pendingReq:null,unsubs:[],cur:null,dStatus:"",dTouched:false,nl:[],nPri:"Standard",tried:new Set()};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const norm=s=>String(s==null?"":s).toLowerCase().replace(/\s+/g," ").trim();
+const up=s=>String(s==null?"":s).trim().toUpperCase();
+const todayIso=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+const isIso=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||"");
+const dayNo=s=>Math.round(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5);
+const mdy=s=>isIso(s)?s.slice(5,7)+"/"+s.slice(8,10)+"/"+s.slice(0,4):"";
+const msIso=ms=>{if(!ms)return "";const d=new Date(ms);return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+/* SAP count times have no time zone, so they are kept as wall clock seconds. wall() puts a moment on the same scale. */
+const wall=ms=>Math.floor((ms-new Date(ms).getTimezoneOffset()*60000)/1000);
+const ctIso=s=>s>=0?new Date(s*1000).toISOString().slice(0,10):"";
+const r3=n=>Math.round(n*1000)/1000;
+const nf=n=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:3});
+const sgn=n=>(n>0?"+":n<0?"−":"")+nf(Math.abs(n));
+const cnt=(n,w)=>n+" "+w+(n===1?"":"s");
+const num=r=>"CR-"+(r.n||"");
+const isOpen=r=>r.status==="Requested"||r.status==="Scheduled"||r.status==="Counted";
+const isLate=r=>isIso(r.need)&&(r.status==="Requested"||r.status==="Scheduled")&&dayNo(r.need)<dayNo(todayIso());
+const lines=r=>Array.isArray(r.lines)?r.lines:[];
+const hasRes=l=>!!l.src;
+/* a part number line is finished when every bin the stock export shows it in has been counted */
+const lineDone=l=>hasRes(l)&&l.flag!=="reco"&&!(l.nleft>0);
+const openDays=r=>Math.max(0,Math.floor((Date.now()-(r.at||Date.now()))/864e5));
+const whoAsked=r=>r.forWho||r.byName||"";
+/* completion ticks, one per line for each side: okC (CEVA) and okL (the customer) are maps of line number -> {t, w} */
+const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
+const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">${esc(first)}</option>`)+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("")+(cur&&!list.includes(cur)?`<option selected>${esc(cur)}</option>`:"")}
+
+/* ---------- shared data ----------
+   ccreq/{id}         one request: number, who asked and their user group, reason, priority, needed by date, note, the lines to
+                      count (product, storage bin and, once counted, book, counted, difference, count date and SAP document),
+                      status, planned count date, who it is assigned to, the SAP count document, the reply, how it was resolved
+                      and a short history.
+   ccreqcfg/counter   the last request number given out
+   ccreqcfg/settings  the list of reasons (full access)
+   Groups with view ask for counts and see the requests from their own group. Groups with edit see and work every request.
+   cchist/*           the counts saved by the Cycle count resolution tool. People who can read them fill the results in here.
+   invview/stock      the newest SAP stock export (the Inventory view's copy): which bins hold each part number, so a request
+                      for a part number lists every bin to count. */
+function startData(){
+  const {Fs,fs}=S.fb,col=Fs.collection(fs,"ccreq");
+  S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},()=>{S.reqs=S.reqs||[];S.loadErr=true;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccreqcfg","settings"),snap=>{const l=snap.exists()&&Array.isArray(snap.data().reasons)?snap.data().reasons.map(x=>str(x,60)).filter(Boolean):[];S.reasons=l.length?l:REASONS;render()},()=>{}));
+  if(S.canEdit&&S.canCounts){let seq=0;
+    S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),async snap=>{const me=++seq,meta=snap.exists()?snap.data():null;
+      if(!meta||!meta.gen){S.cmeta=null;S.counts=false;render();return}
+      try{const d=await SapExport.readCountLines({Fs,fs},meta);if(me!==seq)return;S.cmeta=meta;S.counts=indexCounts(d)}catch(_){if(me!==seq)return;S.cmeta=meta;S.counts=null}
+      render();autoMatch()},()=>{S.counts=null;render()}))}
+  if(S.canEdit&&S.canStock)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{const d=snap.exists()?snap.data():null;S.smeta=d;S.stock=d?indexStock(d):false;render();autoMatch()},()=>{S.stock=null;render();autoMatch()}));
+  if(S.canStock)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{const d=snap.exists()?snap.data():null;S.wh=d?indexBins(d):false;render()},()=>{S.wh=null;render()}));
+}
+/* The stock lines [bin, product index, stock type, HU, quantity, ...] as part number -> (bin -> quantity), bin -> (part number ->
+   quantity) and part number -> description. */
+function indexStock(d){
+  let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.lines)||!Array.isArray(j.prods))return null;
+  const byProd=new Map(),byBin=new Map(),desc=new Map(),add=(m,k,k2,q)=>{let x=m.get(k);if(!x){x=new Map();m.set(k,x)}x.set(k2,r3((x.get(k2)||0)+q))};
+  for(const l of j.lines){const pr=j.prods[l[1]]||["",""],p=up(pr[0]),b=up(l[0]),q=+l[4]||0;if(!p||!b)continue;add(byProd,p,b,q);add(byBin,b,p,q);if(pr[1])desc.set(p,String(pr[1]))}
+  return {byProd,byBin,desc}}
+/* The storage bin export [bin, storage type, HUs, flags, ...] as bin -> {t: storage type, hu, blk}: every warehouse location. */
+function indexBins(d){let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.bins))return null;
+  const m=new Map();for(const r of j.bins)m.set(up(r[0]),{t:String(r[1]||""),hu:r[2]|0,blk:!!((r[3]|0)&6)});return m}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.reqs=null;S.counts=undefined;S.cmeta=null;S.stock=undefined;S.smeta=null;S.wh=undefined;S.tried.clear()}
+
+/* ---------- results from the saved counts ----------
+   A saved count is the lines of one SAP document for one bin, product and stock type, added up, when it has a counter and a
+   count time. A request line takes the counts of its bin (and product, when it names one) made after the request was sent, or
+   in the SAP count document entered on the request. For each bin, product and stock type the newest count is the result, so a
+   recount replaces the count before it. Counter names are never copied onto a request. */
+function indexCounts(d){
+  const G=new Map();
+  for(const l of d.lines){if(!(l[9]>=0)||!d.counters[l[4]])continue;
+    const prod=up((d.prods[l[2]]||[""])[0]),k=l[0]+"|"+l[1]+"|"+prod+"|"+l[3];let g=G.get(k);
+    if(!g){g={doc:String(l[0]),bin:up(l[1]),prod,stk:l[3],book:0,cnt:0,diff:0,st:"",t:-1};G.set(k,g)}
+    g.book+=+l[5]||0;g.cnt+=+l[6]||0;g.diff+=+l[7]||0;if(l[9]>=g.t){g.t=l[9];g.st=l[8]}}
+  const byBin=new Map(),byProd=new Map(),add=(m,k,g)=>{if(!k)return;(m.get(k)||m.set(k,[]).get(k)).push(g)};
+  for(const g of G.values()){add(byBin,g.bin,g);add(byProd,g.prod,g)}
+  return {byBin,byProd,n:G.size}}
+function matchLine(r,l){
+  const C=S.counts,p=up(l.p),b=up(l.b),t0=wall(r.at||0),doc=str(String(r.doc||""),20);
+  const L=new Map();
+  for(const g of (b?C.byBin.get(b):C.byProd.get(p))||[]){
+    if(p&&g.prod!==p)continue;if(!(g.t>=t0||(doc&&g.doc===doc)))continue;
+    const k=g.bin+"|"+g.prod+"|"+g.stk,c=L.get(k);if(!c||g.t>c.t)L.set(k,g)}
+  const A=[...L.values()],sum=k=>r3(A.reduce((t,g)=>t+g[k],0)),o={};
+  if(!b){
+    /* a part number with no bin: the result bin by bin, and the bins the stock export shows it in that are still to count */
+    const B=new Map();for(const g of A){let x=B.get(g.bin);if(!x){x=[g.bin,0,0,0,-1];B.set(g.bin,x)}x[1]=r3(x[1]+g.book);x[2]=r3(x[2]+g.cnt);x[3]=r3(x[3]+g.diff);if(g.t>x[4])x[4]=g.t}
+    const st=S.stock&&S.stock.byProd.get(p),left=(st?[...st].map(e=>({b:e[0],q:e[1]})):(l.left||[])).filter(x=>!B.has(x.b)).sort((x,y)=>x.b<y.b?-1:1);
+    if(A.length)o.bins=[...B.values()].sort((x,y)=>x[0]<y[0]?-1:1).slice(0,MAX_BINS).map(x=>({b:x[0],book:x[1],cnt:x[2],diff:x[3],ct:x[4]}));
+    if(left.length){o.left=left.slice(0,MAX_BINS);o.nleft=left.length}
+    if(S.stock&&!st)o.nostock=true}
+  if(!A.length)return Object.keys(o).length?o:null;
+  return {book:sum("book"),cnt:sum("cnt"),diff:sum("diff"),ct:Math.max(...A.map(g=>g.t)),docs:[...new Set(A.map(g=>g.doc))].slice(0,4).join(", "),items:A.length,
+    flag:A.some(g=>g.st==="RECO")?"reco":A.some(g=>g.st==="DELE")?"dele":"",src:"saved",...o}}
+const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
+const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
+let matchT;function autoMatch(){clearTimeout(matchT);matchT=setTimeout(runMatch,400)}
+async function runMatch(){
+  if(!S.canEdit||!S.counts||!S.reqs||(S.canStock&&S.stock===undefined))return;const {Fs,fs}=S.fb;let done=0;
+  for(const r of S.reqs){if(!isOpen(r))continue;
+    const L=lines(r).map(l=>{if(l.src==="manual")return l;const m=matchLine(r,l);return m?{p:l.p||"",b:l.b||"",...m}:l});
+    const sig=r.id+JSON.stringify(L);if(JSON.stringify(L)===JSON.stringify(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
+    const u={lines:L,...stamp()};
+    if(r.status!=="Counted"&&L.every(lineDone)){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Results filled in from the saved counts.")}
+    try{await Fs.updateDoc(Fs.doc(fs,"ccreq",r.id),u);done++}catch(_){}}
+  if(done)toast(cnt(done,"request")+" brought up to date from the saved counts and stock")}
+
+/* ---------- screen ---------- */
+function resultOf(r){
+  const L=lines(r),got=L.filter(hasRes);
+  if(!got.length)return {text:r.status==="Cancelled"?"":"Not counted yet",cls:"wait",k:2};
+  if(got.length<L.length)return {text:got.length+" of "+L.length+" lines counted",cls:"wait",k:1};
+  if(got.some(l=>l.flag==="reco"))return {text:"Recount in progress",cls:"wait",k:1};
+  const part=got.filter(l=>l.nleft>0);if(part.length&&isOpen(r))return {text:"Partly counted, "+cnt(part.reduce((t,l)=>t+l.nleft,0),"bin")+" to go",cls:"wait",k:1};
+  const off=got.filter(l=>Math.abs(+l.diff||0)>1e-9),net=r3(got.reduce((t,l)=>t+(+l.diff||0),0));
+  return off.length?{text:(L.length>1?off.length+" of "+L.length+" lines differ, net ":"Difference ")+sgn(net),cls:"bad",k:0}:{text:"No difference",cls:"good",k:3}}
+const what=l=>[l.p,l.b].filter(Boolean).join(" · ");
+function summary(A){
+  const c=s=>A.filter(r=>r.status===s).length,now=Date.now(),cl=A.filter(r=>r.status==="Closed"&&r.closedAt&&now-r.closedAt<30*864e5);
+  return {open:A.filter(isOpen).length,rq:c("Requested"),sc:c("Scheduled"),cn:c("Counted"),late:A.filter(isLate).length,cl30:cl.length,old:Math.max(0,...A.filter(isOpen).map(openDays)),
+    days:cl.length?cl.reduce((t,r)=>t+Math.max(0,r.closedAt-(r.at||r.closedAt)),0)/cl.length/864e5:null}}
+const PRI_K=r=>{const i=PRI.indexOf(r.pri);return i<0?0:i};
+function filtered(){
+  const q=norm(S.q),A=S.reqs||[];
+  const R=A.filter(r=>(S.st==="All"||(S.st==="Open"?isOpen(r):S.st==="Overdue"?isLate(r):r.status===S.st))&&(!S.reason||r.reason===S.reason)&&(!S.grp||(r.grpName||"")===S.grp)
+    &&(!q||norm([num(r),r.byName,r.forWho,r.grpName,r.reason,r.note,r.who,r.doc,r.status,r.reply,...lines(r).map(l=>l.p+" "+l.b)].join(" ")).includes(q)));
+  const K={n:r=>r.n||0,at:r=>r.at||0,by:r=>norm(whoAsked(r)),age:r=>isOpen(r)?-(r.at||0):1,reason:r=>norm(r.reason),pri:r=>-PRI_K(r),need:r=>r.need||"9",st:r=>STATUS.findIndex(s=>s[0]===r.status),plan:r=>r.plan||"9",who:r=>norm(r.who)||"~",res:r=>resultOf(r).k,ok:r=>okN(r,"okC")+okN(r,"okL")};
+  if(!S.sort)return R.sort((a,b)=>(isOpen(b)-isOpen(a))||(isOpen(a)?(PRI_K(b)-PRI_K(a))||((a.need||"9")<(b.need||"9")?-1:(a.need||"9")>(b.need||"9")?1:0)||(a.n||0)-(b.n||0):(b.n||0)-(a.n||0)));
+  const f=K[S.sort];return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:(a.n||0)-(b.n||0))*S.dir});
+}
+function chip(val,label){return `<button type="button" class="tab" data-st="${esc(val)}" aria-pressed="${S.st===val}">${label}</button>`}
+function render(){
+  if(!S.role)return;
+  const A=S.reqs||[],m=summary(A),last=Math.max(0,...A.map(r=>r.upAt||r.at||0));
+  $("status").innerHTML=[`<span><span class="dot ${S.reqs&&!S.loadErr?"ok":S.loadErr?"bad":""}"></span>${S.loadErr?"Not connected":S.reqs?"Live":"Loading…"}</span>`,
+    last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
+    `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${esc(S.who||ROLE_LABEL[S.role])}</span>`].join("");
+  $("rsBtn").hidden=!S.isAdmin;$("fGrp").hidden=$("prAll").hidden=!S.canEdit;
+  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent="The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
+  $("stats").innerHTML=[["Open requests",m.open,""],["To schedule",m.rq,""],["Scheduled",m.sc,""],["Counted, to close",m.cn,m.cn?"warn":""],["Closed, 30 days",m.cl30,""],["Past needed by",m.late,m.late?"hot":""],["Oldest open",m.open?(m.old?cnt(m.old,"day"):"Today"):"–",m.old>=7?"hot":m.old>=3?"warn":""],["Avg days to close",m.days==null?"–":m.days.toFixed(1),""]]
+    .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
+  $("stChips").innerHTML=chip("Open","Open "+m.open)+chip("Requested","Requested "+m.rq)+chip("Scheduled","Scheduled "+m.sc)+chip("Counted","Counted "+m.cn)+chip("Overdue","Overdue "+m.late)+chip("Closed","Closed")+chip("Cancelled","Cancelled")+chip("All","All "+A.length);
+  const rs=[...new Set(A.map(r=>r.reason).filter(Boolean))].sort(),gs=[...new Set(A.map(r=>r.grpName).filter(Boolean))].sort();
+  if(S.reason&&!rs.includes(S.reason))S.reason="";if(S.grp&&!gs.includes(S.grp))S.grp="";
+  opts($("fReason"),"All reasons",rs,S.reason);opts($("fGrp"),"All groups",gs,S.grp);
+  const R=filtered();$("cReq").textContent=R.length===A.length?A.length:R.length+" of "+A.length;$("reqHint").textContent=S.canEdit?"Select a request to work it":"Select a request to see it";
+  $("tReq").hidden=!R.length;$("noReq").hidden=!!R.length;
+  if(!R.length)$("noReq").innerHTML=!S.reqs?"<strong>Loading…</strong>":A.length?"<strong>No requests match</strong><span>Clear the search or choose another status to see more.</span>"
+    :"<strong>No requests yet</strong><span>Use New request to ask for a cycle count of a part number, a storage bin, or both. A Teams message can be pasted in.</span>";
+  else{
+    const H=[["n","Request","c"],["at","Requested","c"],["age","Open for","c"],["by","By",""],["reason","Reason",""],["","What to count",""],["pri","Priority","c"],["need","Needed by","c"],["st","Status","c"],["plan","Planned","c"],["who","Assigned to",""],["res","Result",""],["ok","Complete",""]];
+    $("tReq").innerHTML="<thead><tr>"+H.map(h=>h[0]?`<th class="s ${h[2]}" data-s="${h[0]}">${h[1]}${S.sort===h[0]?(S.dir>0?" ▲":" ▼"):""}</th>`:`<th>${h[1]}</th>`).join("")+"</tr></thead><tbody>"+R.map(r=>{
+      const L=lines(r),res=resultOf(r),late=isLate(r),od=openDays(r);
+      return `<tr class="click${isOpen(r)?"":" done"}" data-id="${esc(r.id)}"><td class="c n">${esc(num(r))}</td><td class="c">${mdy(msIso(r.at))}</td><td class="c${od>=7?" late":od>=3?" soon":""}">${isOpen(r)?(od?cnt(od,"day"):"Today"):""}</td><td class="who">${esc(whoAsked(r))}<span>${esc(r.forWho?"entered by "+r.byName:r.grpName)}</span></td><td>${esc(r.reason)}</td>
+        <td class="what"><b>${esc(L[0]?what(L[0]):"")}</b>${L.length>1?`<span>and ${cnt(L.length-1,"more line")}</span>`:""}</td><td class="c pri-${esc(r.pri)}">${esc(r.pri)}</td><td class="c${late?" late":""}">${mdy(r.need)}</td>
+        <td class="c">${pill(r.status)}</td><td class="c">${mdy(r.plan)}</td><td>${esc(r.who)}</td><td class="res ${res.cls}">${esc(res.text)}</td><td class="okc"><span class="${okN(r,"okC")===L.length?"all":""}">CEVA ${okN(r,"okC")} of ${L.length}</span><span class="${okN(r,"okL")===L.length?"all":""}">Lenovo ${okN(r,"okL")} of ${L.length}</span></td></tr>`}).join("")+"</tbody>"}
+  const c=S.cmeta;
+  $("note").textContent=(S.canEdit?"Results fill in on their own from the counts saved by the Cycle count resolution tool: load the SAP physical inventory export there or on the Data upload page, and every open request whose bin or product was counted after it was sent gets its system quantity, physical count and difference. Enter the SAP count document on a request to tie it to that document. Results can also be typed in by hand. A request for a part number lists every bin the SAP stock export shows it in, and is Counted when all of them are. "
+      +(S.stock?"Stock export: "+(S.smeta&&S.smeta.file||"")+(S.smeta&&S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+". ":S.stock===false?"No stock export is loaded, so the bins of a part number are not listed. ":"")
+      +(S.counts?"Saved counts: "+nf(S.counts.n)+" counts, newest file "+(c&&c.file||"")+(c&&c.at?", loaded "+mdy(msIso(c.at)):"")+". "
+        :S.counts===false?"No counts are saved yet. ":S.counts===null?"The saved counts could not be read. ":!S.canCounts?"Your user group cannot read the saved counts, so results fill in when someone who can opens this page. ":"")
+    :"You see the requests from your own user group. CEVA inventory control schedules each count, and the system quantity, the physical count and the difference appear here once it is counted. ")
+    +"Each line has a CEVA complete and a Lenovo complete tick. A request is Requested, then Scheduled, then Counted, then Closed.";
+}
+
+/* ---------- new request ---------- */
+function drawNL(){$("nLines").innerHTML=S.nl.map((l,i)=>`<div class="ln"><input class="inp" data-i="${i}" data-k="p" maxlength="40" placeholder="Part number" aria-label="Part number, line ${i+1}" autocomplete="off" value="${esc(l.p)}"><input class="inp" data-i="${i}" data-k="b" maxlength="24" placeholder="Storage bin" aria-label="Storage bin, line ${i+1}" autocomplete="off" value="${esc(l.b)}"><button class="btn ghost" type="button" data-rm="${i}" aria-label="Remove line ${i+1}"${S.nl.length>1?"":" disabled"}>Remove</button></div>`).join("");
+  $("nAdd").disabled=S.nl.length>=MAX_LINES;drawDup()}
+function drawNPri(){$("nPri").innerHTML=PRI.map(p=>`<button type="button" data-p="${p}" aria-pressed="${S.nPri===p}">${p}</button>`).join("")}
+function openNew(){S.nl=[{p:"",b:""}];S.nPri="Standard";opts($("nReason"),"Choose a reason",S.reasons,"");$("nNeed").value="";$("nNeed").min=todayIso();$("nNote").value="";$("nMsg").value="";$("nFor").value="";$("nForFld").hidden=!S.canEdit;$("nErr").hidden=true;drawNL();drawNPri();$("nw").showModal()}
+/* Part numbers out of a pasted message: any word of 5 or more letters and digits that has a digit in it and is not a date or a
+   time. A word shaped like a storage bin (05-20-B1, HVP1-02-A2) becomes a bin line. The sender's ASAP or urgent sets the priority. */
+const BIN_RE=/^(\d{2}|[A-Z]{2,4}\d?)-\d{2}-[A-Z]\d{1,2}$/;
+function pullParts(txt){const out=[],seen=new Set();
+  for(const raw of String(txt).split(/[\s,;]+/)){const t=raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,"").toUpperCase();
+    if(t.length<5||t.length>40||!/\d/.test(t)||!/^[A-Z0-9][A-Z0-9._\/-]*$/.test(t)||seen.has(t))continue;
+    if(/^\d{1,4}[\/.-]\d{1,2}([\/.-]\d{1,4})?$/.test(t)||/^\d{1,2}:\d{2}/.test(t)||/^\d{1,2}(AM|PM)$/.test(t))continue;
+    seen.add(t);out.push(BIN_RE.test(t)?{p:"",b:t.slice(0,24)}:{p:t,b:""})}
+  return out}
+$("nPull").addEventListener("click",()=>{const txt=$("nMsg").value.trim(),err=$("nErr");err.hidden=true;if(!txt){$("nMsg").focus();return}
+  const have=new Set(S.nl.map(l=>up(l.p)+"|"+up(l.b))),add=pullParts(txt).filter(l=>!have.has(l.p+"|"+l.b));
+  if(!add.length){err.textContent="No part numbers or storage bins were found in that text. Type them in the lines below.";err.hidden=false;return}
+  S.nl=S.nl.filter(l=>l.p||l.b).concat(add).slice(0,MAX_LINES);
+  if(!$("nNote").value.trim())$("nNote").value=txt.replace(/\s*\n\s*/g,"\n").slice(0,1000);
+  if(/\b(asap|urgent|urgently|immediately|right away)\b/i.test(txt))S.nPri="Urgent";
+  drawNL();drawNPri();toast(cnt(add.length,"line")+" added from the message. Check them before sending.")});
+/* the same part number or bin already on an open request */
+function drawDup(){const W=[],seen=new Set();
+  for(const l of S.nl){const p=up(l.p),b=up(l.b);if(!p&&!b)continue;
+    for(const r of S.reqs||[]){if(!isOpen(r)||!lines(r).some(x=>(p&&up(x.p)===p&&(!b||!x.b||up(x.b)===b))||(!p&&b&&up(x.b)===b)))continue;
+      const k=(p||b)+r.id;if(seen.has(k))continue;seen.add(k);W.push((p||b)+" is already on "+num(r)+", asked for on "+mdy(msIso(r.at))+" ("+r.status.toLowerCase()+")")}}
+  for(const l of S.nl){const b=up(l.b),p=up(l.p);if(b&&S.wh&&!S.wh.has(b))W.push(b+" is not a warehouse location in the storage bin export");
+    else if(b&&p&&S.stock&&!(S.stock.byBin.get(b)||new Map()).has(p))W.push("The stock export does not show "+p+" in "+b);
+    else if(p&&!b&&S.stock&&!S.stock.byProd.has(p))W.push(p+" is not in the stock export")}
+  $("nDup").hidden=!W.length;$("nDup").textContent=W.length?W.slice(0,8).join("\n")+"\nYou can still send this request.":""}
+$("newBtn").addEventListener("click",openNew);
+$("nPri").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(b){S.nPri=b.dataset.p;drawNPri()}});
+$("nAdd").addEventListener("click",()=>{if(S.nl.length<MAX_LINES){S.nl.push({p:"",b:""});drawNL();const a=$("nLines").querySelectorAll('input[data-k="p"]');a[a.length-1].focus()}});
+$("nLines").addEventListener("input",e=>{const t=e.target;if(t.dataset.k){S.nl[+t.dataset.i][t.dataset.k]=t.value;drawDup()}});
+$("nLines").addEventListener("click",e=>{const b=e.target.closest("button[data-rm]");if(b&&S.nl.length>1){S.nl.splice(+b.dataset.rm,1);drawNL()}});
+/* Rows copied from Excel: with a heading row the Product and Storage Bin columns are found by name, otherwise the first column
+   is the product and the second the bin. A single column goes into the kind of box it was pasted in. */
+$("nLines").addEventListener("paste",e=>{const t=e.target,txt=(e.clipboardData||window.clipboardData).getData("text")||"";if(!t.dataset.k||!/[\n\t]/.test(txt.trim()))return;e.preventDefault();
+  let rows=txt.replace(/\r/g,"").split("\n").map(r=>r.split("\t").map(c=>c.trim())).filter(r=>r.some(Boolean));if(!rows.length)return;
+  let cp=0,cb=1;const h=rows[0].map(norm),hp=h.findIndex(x=>/^(product|material|sku|part)/.test(x)),hb=h.findIndex(x=>/bin|location/.test(x));
+  if(hp>=0||hb>=0){cp=hp;cb=hb;rows=rows.slice(1)}else if(rows.every(r=>r.length===1)){if(t.dataset.k==="b"){cp=-1;cb=0}else cb=-1}
+  const add=rows.map(r=>({p:(cp>=0&&r[cp]||"").slice(0,40),b:(cb>=0&&r[cb]||"").slice(0,24)})).filter(l=>l.p||l.b),i=+t.dataset.i,cur=S.nl[i];
+  S.nl.splice(i,cur.p||cur.b?0:1,...add);if(S.nl.length>MAX_LINES){S.nl.length=MAX_LINES;toast("A request holds up to "+MAX_LINES+" lines. The rest were left out.")}drawNL()});
+$("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.textContent=t;err.hidden=false};err.hidden=true;
+  const seen=new Set(),L=S.nl.map(l=>({p:up(l.p).slice(0,40),b:up(l.b).slice(0,24)})).filter(l=>(l.p||l.b)&&!seen.has(l.p+"|"+l.b)&&seen.add(l.p+"|"+l.b));
+  const reason=str($("nReason").value,60),need=$("nNeed").value;
+  if(!reason){bad("Choose a reason.");$("nReason").focus();return}
+  if(!L.length){bad("Add at least one part number or storage bin to count.");return}
+  if(need&&!isIso(need)){bad("Check the needed by date.");return}
+  const {Fs,fs}=S.fb,ref=Fs.doc(fs,"ccreq",newId()),cref=Fs.doc(fs,"ccreqcfg","counter"),at=Date.now();let n=0;
+  const d={by:S.authUser.uid,byName:S.myName||S.authUser.email||"",grp:S.group,grpName:S.groupName,at,reason,pri:S.nPri,need:need||"",note:str($("nNote").value,1000),lines:L,status:"Requested",
+    plan:"",who:"",doc:"",reply:"",res:"",forWho:S.canEdit?str($("nFor").value,80):"",hist:[{t:at,w:S.myName||"",x:"Requested"}],upAt:at,upBy:S.authUser.uid};
+  $("nSave").disabled=true;
+  try{await Fs.runTransaction(fs,async tx=>{const c=await tx.get(cref);n=c.exists()?(+c.data().n||1000)+1:1001;tx.set(cref,{n});tx.set(ref,{...d,n})});
+    $("nw").close();toast("Request CR-"+n+" sent")}
+  catch(e){bad(e&&e.code==="permission-denied"?saveErr(e):"Couldn’t send the request. It needs a connection, so check the network and try again.")}finally{$("nSave").disabled=false}});
+
+/* ---------- one request ---------- */
+function openReq(id){
+  const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;
+  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&(S.isAdmin||(!ed&&r.grp===S.group));
+  $("dTitle").innerHTML=`Request ${esc(num(r))} ${pill(r.status)}`;
+  const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
+  if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
+  if(!ed&&r.res)F.push(["How it was resolved",r.res]);
+  if(r.note)F.push(["Note",r.note,1]);if(!ed&&r.reply)F.push(["Reply from CEVA",r.reply,1]);
+  $("dFacts").innerHTML=F.map(f=>`<div${f[2]?' class="wide"':""}><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join("");
+  $("dLines").innerHTML=`<thead><tr><th class="t">Part number</th><th class="t">Storage bin</th><th>System</th><th>Physical</th><th>Difference</th><th>Counted on</th><th class="t">SAP document</th><th class="ck">CEVA complete</th><th class="ck">Lenovo complete</th><th class="t"></th></tr></thead><tbody>`+L.map((l,i)=>{
+    const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<td class="ck"><input type="checkbox" data-ok="${k}" data-i="${i}"${v?" checked":""}${can?"":" disabled"} aria-label="${name} complete, line ${i+1}" title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}"></td>`};
+    const h=hasRes(l),d=+l.diff||0,B=l.bins||[],T=l.left||[],more=(l.nleft||0)-T.length;
+    const tag=l.src==="manual"?"Entered by hand":l.flag==="reco"?"Recount in progress":l.flag==="dele"?"Count deleted in SAP":l.nleft>0?(h?B.length+" of "+(B.length+l.nleft)+" bins counted":cnt(l.nleft,"bin")+" to count"):l.nostock&&!h?"Not in stock export":h&&l.items>1?cnt(l.items,"count")+" added up":"";
+    const sub=(!l.b&&(B.length>1||T.length)?B.map(x=>`<td></td><td class="t">${esc(x.b)}</td><td>${nf(x.book)}</td><td>${nf(x.cnt)}</td><td class="${x.diff?"bad":"good"}">${x.diff?sgn(x.diff):"0"}</td><td>${mdy(ctIso(x.ct))}</td><td colspan="4"></td>`):[])
+      .concat(!l.b?T.map(x=>`<td></td><td class="t">${esc(x.b)}</td><td>${nf(x.q)}</td><td></td><td class="wait">To count</td><td colspan="5"></td>`):[]).concat(more>0?[`<td></td><td class="t" colspan="9">and ${cnt(more,"more bin")} to count</td>`]:[]);
+    return `<tr><td class="t n">${esc(l.p)||'<span class="wait">Any</span>'}</td><td class="t">${esc(l.b)||'<span class="wait">Every bin</span>'}</td>`
+      +(ed?`<td><input class="inp" id="mb${i}" type="number" step="any" inputmode="decimal" aria-label="System quantity, line ${i+1}" value="${h?l.book:""}"></td><td><input class="inp" id="mc${i}" type="number" step="any" inputmode="decimal" aria-label="Physical count, line ${i+1}" value="${h?l.cnt:""}"></td>`
+        :`<td>${h?nf(l.book):""}</td><td>${h?nf(l.cnt):""}</td>`)
+      +`<td class="${h?(d?"bad":"good"):"wait"}">${h?(d?sgn(d):"0"):"Not counted"}</td><td>${h?mdy(ctIso(l.ct)):""}</td><td class="t">${esc(l.docs||"")}</td>${box("okC",canC,"CEVA")}${box("okL",canL,"Lenovo")}<td class="t"><span class="tag${l.flag||l.nleft>0?" w":""}">${tag}</span></td></tr>`
+      +sub.map((x,j)=>`<tr class="sub${j===sub.length-1?" last":""}">${x}</tr>`).join("")}).join("")+"</tbody>";
+  $("dWork").hidden=!ed;$("dSave").hidden=$("dPrint").hidden=!ed;
+  if(ed){$("dPlan").value=r.plan||"";$("dWho").value=r.who||"";$("dDoc").value=r.doc||"";$("dReply").value=r.reply||"";opts($("dPri"),null,PRI,r.pri);opts($("dRes"),"Not resolved yet",RESOLVED,r.res||"");drawStatus()}
+  $("dCancel").hidden=!(!ed&&mine&&r.status==="Requested");$("dCancel").textContent="Cancel this request";delete $("dCancel").dataset.sure;
+  $("dDel").hidden=!S.isAdmin;$("dDel").textContent="Delete";delete $("dDel").dataset.sure;
+  const H=(Array.isArray(r.hist)?r.hist:[]).slice().reverse();$("dHist").hidden=!H.length;
+  $("dHist").innerHTML=H.map(h=>`<div><b>${esc(new Date(h.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${h.w?" · "+esc(h.w):""}</b>${esc(h.x)}</div>`).join("");
+  $("dErr").hidden=true;$("dlg").showModal()}
+/* a completion tick saves as soon as it is set */
+$("dLines").addEventListener("change",async e=>{const t=e.target,k=t.dataset.ok;if(!k||!S.cur)return;
+  const r=(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur,m={...(r[k]||{})},i=t.dataset.i;
+  if(t.checked)m[i]={t:Date.now(),w:S.myName||""};else delete m[i];
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{[k]:m,...stamp()})}catch(x){t.checked=!t.checked;$("dErr").textContent=saveErr(x);$("dErr").hidden=false}});
+function drawStatus(){$("dStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}">${s[0]}</button>`).join("")}
+$("dStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;S.dTouched=true;drawStatus()});
+$("dSave").addEventListener("click",async()=>{
+  const r=S.cur,err=$("dErr"),bad=t=>{err.textContent=t;err.hidden=false};if(!r||!S.canEdit)return;err.hidden=true;
+  let typed=false,half=false;
+  const L=lines(r).map((l,i)=>{const bk=$("mb"+i).value.trim(),ct=$("mc"+i).value.trim();
+    if(bk===""&&ct==="")return l.src==="manual"?(typed=true,{p:l.p||"",b:l.b||""}):l;
+    if(hasRes(l)&&+bk===l.book&&+ct===l.cnt)return l;
+    if(bk===""||ct===""||isNaN(+bk)||isNaN(+ct)){half=true;return l}
+    const B=r3(+bk),C=r3(+ct);if(hasRes(l)&&B===l.book&&C===l.cnt)return l;
+    typed=true;return {p:l.p||"",b:l.b||"",book:B,cnt:C,diff:r3(C-B),ct:wall(Date.now()),docs:str($("dDoc").value,20),items:1,flag:"",src:"manual"}});
+  if(half){bad("Enter both the system quantity and the physical count for a line, or leave both blank.");return}
+  const plan=$("dPlan").value,who=str($("dWho").value,40),doc=str($("dDoc").value,20),res=$("dRes").value,pri=PRI.includes($("dPri").value)?$("dPri").value:r.pri;let st=S.dStatus;
+  if(plan&&!isIso(plan)){bad("Check the planned count date.");return}
+  if(!S.dTouched){
+    if(st==="Requested"&&(plan||who))st="Scheduled";
+    if((st==="Requested"||st==="Scheduled")&&L.every(lineDone))st="Counted";
+    if(st==="Counted"&&res)st="Closed"}
+  if(st==="Closed"&&!res){bad("Choose how it was resolved before closing the request.");$("dRes").focus();return}
+  const u={lines:L,status:st,plan:plan||"",who,doc,pri,res:RESOLVED.includes(res)?res:"",reply:str($("dReply").value,1000),...stamp()},notes=[];
+  if(st!==r.status){notes.push(st==="Closed"?"Closed: "+res:st);if(st==="Closed"||st==="Cancelled")u.closedAt=Date.now();if(st==="Counted")u.countedAt=Date.now()}
+  if(plan!==(r.plan||"")||who!==(r.who||""))notes.push(plan||who?"Planned"+(plan?" for "+mdy(plan):"")+(who?", assigned to "+who:""):"Plan cleared");
+  if(typed)notes.push("Results entered by hand");
+  if(u.reply!==(r.reply||"")&&u.reply)notes.push("Reply added");
+  if(notes.length)u.hist=histAdd(r,notes.join(". "));
+  $("dSave").disabled=true;
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),u);$("dlg").close();toast(num(r)+" saved"+(st!==r.status?" · "+st:""))}
+  catch(e){bad(saveErr(e))}finally{$("dSave").disabled=false}});
+$("dCancel").addEventListener("click",async()=>{const r=S.cur,b=$("dCancel");if(!r)return;
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to cancel "+num(r);return}
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{status:"Cancelled",closedAt:Date.now(),hist:histAdd(r,"Cancelled by the requester"),...stamp()});$("dlg").close();toast(num(r)+" cancelled")}
+  catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+$("dDel").addEventListener("click",async()=>{const r=S.cur,b=$("dDel");if(!r||!S.isAdmin)return;
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete "+num(r);return}
+  try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id));$("dlg").close();toast(num(r)+" deleted")}catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+
+/* ---------- results as text, to paste into Teams or an email ---------- */
+function resultText(r){
+  const sv=(a,b,d)=>"system "+nf(a)+", physical "+nf(b)+", difference "+(d?sgn(d):"0"),T=["Cycle count "+num(r)+", requested "+mdy(msIso(r.at))+" by "+whoAsked(r)+" · "+r.status];
+  for(const l of lines(r)){const name=what(l),B=l.bins||[],left=l.nleft||0;
+    if(!hasRes(l)){T.push(name+": not counted yet"+(left?" ("+cnt(left,"bin")+" to count)":l.nostock?" (not in the stock export)":""));continue}
+    T.push(name+": "+sv(l.book,l.cnt,+l.diff||0)+(l.ct>=0?", counted "+mdy(ctIso(l.ct)):"")+(l.flag==="reco"?", recount in progress":"")+(left?" ("+B.length+" of "+(B.length+left)+" bins counted so far)":""));
+    if(!l.b&&B.length>1)for(const x of B)T.push("    "+x.b+": "+sv(x.book,x.cnt,x.diff))}
+  if(r.res)T.push("Resolved: "+r.res);if(r.reply)T.push(r.reply);
+  return T.join("\n")}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){}
+  try{const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0";($("dlg").open?$("dlg"):document.body).appendChild(a);a.select();const ok=document.execCommand("copy");a.remove();return ok}catch(_){return false}}
+$("dCopy").addEventListener("click",async()=>{const r=S.cur;if(!r)return;toast(await copyText(resultText(r))?"Results copied as text, ready to paste into a message.":"Couldn’t copy. Your browser blocked the clipboard.")});
+
+/* ---------- count sheets ----------
+   One sheet per request, one table per line of the request. A part number line lists every bin the stock export shows it in
+   (and any bin already counted for it); a bin line lists the part numbers the stock export shows in that bin. The storage type
+   comes from the storage bin export. The sheet is a blind count: system quantities are not printed. */
+function sheetRows(l){
+  const p=up(l.p),b=up(l.b),st=S.stock||null;
+  if(p&&b)return [{p,b}];
+  if(p){const B=new Set([...(l.bins||[]).map(x=>x.b),...(l.left||[]).map(x=>x.b)]);if(st&&st.byProd.get(p))for(const k of st.byProd.get(p).keys())B.add(k);return B.size?[...B].sort().map(b=>({p,b})):[{p,b:""}]}
+  const P=st&&st.byBin.get(b);return P&&P.size?[...P.keys()].sort().map(p=>({p,b})):[{p:"",b}]}
+function sheetHtml(r){
+  const st=S.stock||null,wh=S.wh||null,bx='<span class="bx"></span>';
+  return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
+    <h1>Cycle count sheet · ${esc(num(r))}</h1><div class="band"></div>
+    <dl><div><dt>Requested by</dt><dd>${esc(whoAsked(r))}</dd></div><div><dt>Requested on</dt><dd>${mdy(msIso(r.at))}</dd></div><div><dt>Priority</dt><dd>${esc(r.pri)}</dd></div><div><dt>Needed by</dt><dd>${mdy(r.need)||"No date"}</dd></div>
+      <div><dt>Reason</dt><dd>${esc(r.reason)}</dd></div><div><dt>Planned count date</dt><dd>${mdy(r.plan)||"&nbsp;"}</dd></div><div><dt>Assigned to</dt><dd>${esc(r.who)||"&nbsp;"}</dd></div><div><dt>SAP count document</dt><dd>${esc(r.doc)||"&nbsp;"}</dd></div>
+      ${r.note?`<div class="wide"><dt>Note</dt><dd>${esc(r.note)}</dd></div>`:""}</dl>`
+    +lines(r).map((l,i)=>{const R=sheetRows(l);
+      return `<h2><span>Line ${i+1} of ${lines(r).length}: ${esc(l.p||"Storage bin "+l.b)}${l.p&&l.b?" in "+esc(l.b):l.p?", every bin":", everything in the bin"}</span><small>${bx}CEVA complete ${bx}Lenovo complete</small></h2>
+      <table><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>Physical count</th><th>Recount</th><th>Notes</th></tr></thead><tbody>`
+      +R.map(x=>{const w=wh&&x.b?wh.get(x.b):null;return `<tr><td class="b">${esc(x.b)||"&nbsp;"}${wh&&x.b&&!w?"<small>Not in the storage bin export</small>":w&&w.blk?"<small>Blocked in SAP</small>":""}</td><td>${esc(w?w.t:"")}</td><td class="b">${esc(x.p)||"&nbsp;"}${st&&x.p&&st.desc.get(x.p)?`<small>${esc(st.desc.get(x.p))}</small>`:""}</td><td class="w"></td><td class="w"></td><td class="nt"></td></tr>`}).join("")
+      +`<tr><td>&nbsp;</td><td></td><td><small>Anything else found</small></td><td class="w"></td><td class="w"></td><td class="nt"></td></tr></tbody></table>`}).join("")
+    +`<div class="sign"><div>Counted by</div><div>Date and time</div><div>Checked by</div></div>
+    <div class="foot">Blind count: write what is physically there. System quantities are compared in the Cycle count requests tool.${S.smeta&&S.smeta.file?" Locations from "+esc(S.smeta.file)+(S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+".":" No stock export is loaded, so only the requested lines are listed."}</div></section>`}
+function showSheets(R){if(!R.length){toast("There are no open requests to print.");return}
+  if($("dlg").open)$("dlg").close();$("shTitle").textContent=R.length===1?"Count sheet "+num(R[0]):cnt(R.length,"count sheet");$("shBody").innerHTML=R.map(sheetHtml).join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
+$("dPrint").addEventListener("click",()=>{if(S.cur&&S.canEdit)showSheets([(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur])});
+$("prAll").addEventListener("click",()=>{if(S.canEdit)showSheets(filtered().filter(isOpen))});
+$("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML=""});
+$("shPrint").addEventListener("click",()=>window.print());
+
+/* ---------- reasons (full access) ---------- */
+$("rsBtn").addEventListener("click",()=>{$("rList").value=S.reasons.join("\n");$("rErr").hidden=true;$("rs").showModal()});
+$("rSave").addEventListener("click",async()=>{if(!S.isAdmin)return;const l=[...new Set($("rList").value.split(/\n+/).map(x=>str(x,60)).filter(Boolean))].slice(0,30);
+  if(!l.length){$("rErr").textContent="Enter at least one reason.";$("rErr").hidden=false;return}
+  try{await S.fb.Fs.setDoc(S.fb.Fs.doc(S.fb.fs,"ccreqcfg","settings"),{reasons:l,by:S.authUser.uid,at:Date.now()});$("rs").close();toast("Saved")}
+  catch(e){$("rErr").textContent=saveErr(e);$("rErr").hidden=false}});
+
+/* ---------- Excel export: one row per line of the requests on screen ---------- */
+$("xlsBtn").addEventListener("click",()=>{const R=filtered();if(!R.length){toast("There are no requests to export.");return}
+  const H=["Request","Status","Requested on","Requested by","User group","Reason","Priority","Needed by","Part number","Storage bin","System","Physical","Difference","Counted on","SAP document","Result from","CEVA complete","Lenovo complete","Planned count date","Assigned to","How it was resolved","Closed on","Note","Reply"];
+  const rows=[H];for(const r of R)for(const [i,l] of lines(r).entries()){const h=hasRes(l);
+    rows.push([num(r),r.status,mdy(msIso(r.at)),whoAsked(r),r.grpName||"",r.reason||"",r.pri||"",mdy(r.need),l.p||"",l.b||"",h?l.book:"",h?l.cnt:"",h?l.diff:"",h?mdy(ctIso(l.ct)):"",l.docs||"",
+      !h?"":l.src==="manual"?"Entered by hand":"Saved counts",(r.okC||{})[i]?"Yes":"",(r.okL||{})[i]?"Yes":"",mdy(r.plan),r.who||"",r.res||"",mdy(msIso(r.closedAt)),r.note||"",r.reply||""])}
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=H.map((h,i)=>({wch:i>=22?40:Math.max(12,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:H.length-1}})};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Requests");XLSX.writeFile(wb,"CEVA Cycle Count Requests "+todayIso()+".xlsx");toast("Excel workbook downloaded")});
+
+/* ---------- controls ---------- */
+$("stChips").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(b){S.st=b.dataset.st;render()}});
+$("fReason").addEventListener("change",e=>{S.reason=e.target.value;render()});$("fGrp").addEventListener("change",e=>{S.grp=e.target.value;render()});
+let qT;$("q").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;render()},150)});
+$("tReq").addEventListener("click",e=>{const th=e.target.closest("th[data-s]");if(th){const k=th.dataset.s;if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=1}render();return}
+  const tr=e.target.closest("tr[data-id]");if(tr)openReq(tr.dataset.id)});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canEdit=S.isAdmin=S.canCounts=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"countreq",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const canEdit=role==="supervisor"||role==="admin",group=str(d.group,60);
+      /* the saved counts follow the Cycle count resolution tool's level, or the right to load SAP exports */
+      const canCounts=CevaAccess.canDo(CevaAccess.levelOf(d.raw,{tools:d.groupTools||{}},"cyclecount"),"view")||!!d.canLoad;
+      const canStock=CevaAccess.canDo(CevaAccess.levelOf(d.raw,{tools:d.groupTools||{}},"invview"),"view")||!!d.canLoad;
+      const first=!S.role,moved=!first&&(canEdit!==S.canEdit||group!==S.group||canCounts!==S.canCounts||canStock!==S.canStock);
+      S.role=role;S.level=d.level;S.myName=str(d.name,40);S.canEdit=canEdit;S.group=group;S.groupName=str(d.groupName,40);S.canCounts=canCounts;S.canStock=canStock;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
+      if(moved)stopData();
+      if(first||moved){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>
