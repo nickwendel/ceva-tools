@@ -74,6 +74,7 @@ button,input{font:inherit;color:inherit}
 .b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
 .b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
 .b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats dd{font-size:1.8em}
 .b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
 .b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
 .b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -190,9 +191,52 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
 #nLines{display:flex;flex-direction:column;gap:.45em;max-height:17em;overflow:auto;padding-right:2px}
 #dLines td,#dLines th{text-align:right;white-space:nowrap}
 #dLines td.t,#dLines th.t{text-align:left}
-#dLines .inp{width:6.5em;min-height:2.2rem;padding:.3rem .5rem;text-align:right}
+#dLines .inp{width:5.5em;min-height:2.2rem;padding:.3rem .5rem;text-align:right}
 .tag{font:600 .78em/1 var(--f);color:var(--faint)}
 .tag.w{color:var(--warn)}
+#dLines tr.sub td{border-bottom:0;padding-top:.15em;padding-bottom:.15em;color:var(--muted);font-size:.93em}
+#dLines tr.sub td.t:nth-child(2){padding-left:1.6em}
+#dLines tr.sub.last td{border-bottom:1px solid var(--line);padding-bottom:.5em}
+.dup{border:1px solid rgba(232,163,61,.5);color:var(--warn);border-radius:8px;padding:.6rem .8rem;font-weight:600;font-size:12.5px;line-height:1.5;white-space:pre-line}
+#nMsg{min-height:5.2rem}
+.cust{height:1.7em;width:auto;border-radius:3px;display:block;flex:none}
+#dLines td.ck,#dLines th.ck{text-align:center}
+#dLines input[type=checkbox],.okbox{width:1.25rem;height:1.25rem;accent-color:var(--good);cursor:pointer}
+#dLines input[type=checkbox]:disabled{cursor:default;opacity:.55}
+td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-weight:700}
+/* count sheet: a white page shown over the tool, and the only thing that prints */
+#sheet{position:fixed;inset:0;z-index:50;overflow:auto;background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;color-scheme:light}
+#sheet .bar{position:sticky;top:0;display:flex;gap:.6rem;align-items:center;padding:.6rem 1rem;background:#021D49;color:#fff;z-index:1}
+#sheet .bar span{margin-right:auto;font-weight:700}
+#sheet .bar .btn{background:#fff;color:#021D49;border-color:#fff}#sheet .bar .btn.primary{background:#e2231a;color:#fff;border-color:#e2231a}
+.sh{max-width:10.2in;margin:0 auto;padding:.35in .4in .5in;page-break-after:always;break-after:page}
+.sh:last-child{page-break-after:auto;break-after:auto}
+.sh-top{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.sh-top img{height:.42in;width:auto}.sh-top img.c{height:.5in}
+.sh h1{margin:.18in 0 0;font:700 17pt/1.1 Arial,Helvetica,sans-serif;color:#FF0000;text-transform:uppercase;letter-spacing:.3px}
+.sh .band{height:4px;margin:.07in 0 .14in;background:linear-gradient(90deg,#FF0000 0 66.6%,#021D49 66.6%)}
+.sh dl{display:grid;grid-template-columns:repeat(4,1fr);gap:.06in .2in;margin:0 0 .12in}
+.sh dt{font:700 7.5pt/1.2 Arial;text-transform:uppercase;color:#666;letter-spacing:.4px}.sh dd{margin:1px 0 0;font-weight:700;font-size:10.5pt;overflow-wrap:anywhere}
+.sh dl .wide{grid-column:1/-1}.sh dl .wide dd{font-weight:400;white-space:pre-line}
+.sh h2{margin:.16in 0 .05in;font:700 11pt/1.2 Arial;color:#021D49;display:flex;justify-content:space-between;gap:1rem;align-items:baseline;page-break-after:avoid}
+.sh h2 small{font:400 9pt Arial;color:#000;white-space:nowrap}
+.sh table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sh th,.sh td{border:1px solid #666;padding:.07in .08in;text-align:left;color:#000;font:10pt/1.25 Arial;white-space:normal;background:#fff}
+.sh th{background:#021D49;color:#fff;font:700 8pt/1.2 Arial;text-transform:uppercase;letter-spacing:.3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sh td.w{width:1.05in}.sh td.nt{width:1.9in}.sh td.b{font-weight:700;white-space:nowrap}.sh td small{display:block;color:#444;font-size:8pt}
+.sh tr{page-break-inside:avoid}
+.sh tbody tr:last-child td{border-bottom:1px solid #666}
+.sh .bx{display:inline-block;width:.16in;height:.16in;border:1.5px solid #000;vertical-align:-.03in;margin:0 .05in 0 .18in}
+.sh .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:.3in;margin-top:.35in;page-break-inside:avoid}
+.sh .sign div{border-top:1px solid #000;padding-top:3px;font:8pt Arial;color:#444}
+.sh .foot{margin-top:.15in;font:8pt Arial;color:#666}
+@media print{
+  @page{size:letter portrait;margin:.35in}
+  body{background:#fff!important}
+  body>*:not(#sheet){display:none!important}
+  #sheet{position:static;overflow:visible}#sheet .bar{display:none}
+  .sh{padding:0;max-width:none}
+}
 </style>
 </head>
 <body>
@@ -249,9 +293,11 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
     <div class="brand">
       <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
       <div><h1 class="b-title">Cycle count requests</h1><div class="status-line" id="status"></div></div>
+      <img class="cust" src="../assets/lenovo-logo.png" alt="Lenovo">
     </div>
     <div class="controls">
       <button type="button" class="btn" id="rsBtn" hidden>Reasons</button>
+      <button type="button" class="btn" id="prAll" hidden>Print count sheets</button>
       <button type="button" class="btn" id="xlsBtn">Export Excel</button>
       <button type="button" class="btn primary" id="newBtn">New request</button>
       <button type="button" class="btn ghost" id="signOut">Sign out</button>
@@ -260,7 +306,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
   <dl class="b-stats" id="stats"></dl>
   <div class="msg" id="msg" hidden style="margin-top:1em"></div>
   <div class="tools">
-    <input class="inp" id="q" type="search" placeholder="Search request, product, bin, person" aria-label="Search">
+    <input class="inp" id="q" type="search" placeholder="Search request, part number, bin, person" aria-label="Search">
     <div class="chips" id="stChips" role="group" aria-label="Status"></div>
     <select class="inp" id="fReason" aria-label="Reason"></select>
     <select class="inp" id="fGrp" aria-label="Requested by group" hidden></select>
@@ -277,10 +323,15 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
     <div class="fld"><label for="nNeed">Needed by (optional)</label><input class="inp" id="nNeed" type="date"></div>
   </div>
   <div class="fld"><label>Priority</label><div class="segm" id="nPri" role="group" aria-label="Priority"></div></div>
+  <div class="fld"><label for="nMsg">Paste the message or a list of part numbers (optional)</label>
+    <textarea class="inp" id="nMsg" maxlength="4000" placeholder="Optional shortcut: paste a message or a list here, then select Pull out the part numbers"></textarea>
+    <div><button class="btn" type="button" id="nPull">Pull out the part numbers</button></div></div>
+  <div class="fld" id="nForFld" hidden><label for="nFor">Who asked for it (if you are entering it for someone else)</label><input class="inp" id="nFor" maxlength="80" autocomplete="off"></div>
   <div class="fld"><label>What to count</label>
-    <p class="gate-p">One line per count. Give the product, the storage bin, or both. A product with no bin means every bin it is in. Rows copied from Excel can be pasted into any box.</p>
+    <p class="gate-p">One line per count. Give the part number, the storage bin, or both. A part number with no bin means every bin it is in. Rows copied from Excel can be pasted into any box.</p>
     <div id="nLines"></div>
     <div><button class="btn" type="button" id="nAdd">Add a line</button></div>
+    <div class="dup" id="nDup" role="status" hidden></div>
   </div>
   <div class="fld"><label for="nNote">Note (optional)</label><textarea class="inp" id="nNote" maxlength="1000" placeholder="What you saw, the order or delivery it relates to, anything the counter should know"></textarea></div>
   <div class="err" id="nErr" role="alert" hidden></div>
@@ -308,7 +359,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
   </div>
   <div class="hist" id="dHist" hidden></div>
   <div class="err" id="dErr" role="alert" hidden></div>
-  <div class="row"><button class="btn ghost" type="button" id="dDel" hidden style="margin-right:auto">Delete</button><button class="btn" type="button" id="dCancel" hidden>Cancel this request</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close window</button><button class="btn primary" type="button" id="dSave" hidden>Save</button></div>
+  <div class="row"><button class="btn ghost" type="button" id="dDel" hidden style="margin-right:auto">Delete</button><button class="btn" type="button" id="dCancel" hidden>Cancel this request</button><button class="btn" type="button" id="dPrint" hidden>Print count sheet</button><button class="btn" type="button" id="dCopy">Copy results</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close window</button><button class="btn primary" type="button" id="dSave" hidden>Save</button></div>
 </form></dialog>
 
 <dialog id="rs" class="sm" aria-labelledby="rTitle"><form method="dialog" class="dlg">
@@ -318,6 +369,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
   <div class="err" id="rErr" role="alert" hidden></div>
   <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="rSave">Save</button></div>
 </form></dialog>
+<div id="sheet" hidden><div class="bar"><span id="shTitle"></span><button type="button" class="btn primary" id="shPrint">Print</button><button type="button" class="btn" id="shBack">Back to the requests</button></div><div id="shBody"></div></div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="firebase-config.js"></script>
@@ -331,8 +383,8 @@ const STATUS=[["Requested","rq"],["Scheduled","sc"],["Counted","cn"],["Closed","
 const PRI=["Standard","High","Urgent"];
 const RESOLVED=["No difference","Recounted, no difference","Stock found or moved","Adjusted in SAP","Could not count","Other"];
 const REASONS=["Customer request","Pick short or over","Inventory difference","Damage or quality hold","Audit finding","Empty bin check","Other"];
-const MAX_LINES=60,HIST=40;
-const S={reqs:null,reasons:REASONS,counts:undefined,cmeta:null,q:"",st:"Open",reason:"",grp:"",sort:"",dir:1,
+const MAX_LINES=60,MAX_BINS=40,HIST=40;
+const S={reqs:null,reasons:REASONS,counts:undefined,cmeta:null,stock:undefined,smeta:null,wh:undefined,canStock:false,q:"",st:"Open",reason:"",grp:"",sort:"",dir:1,
   fb:null,authUser:null,role:null,level:"",myName:"",group:"",groupName:"",canEdit:false,isAdmin:false,canCounts:false,pendingReq:null,unsubs:[],cur:null,dStatus:"",dTouched:false,nl:[],nPri:"Standard",tried:new Set()};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -356,6 +408,12 @@ const isOpen=r=>r.status==="Requested"||r.status==="Scheduled"||r.status==="Coun
 const isLate=r=>isIso(r.need)&&(r.status==="Requested"||r.status==="Scheduled")&&dayNo(r.need)<dayNo(todayIso());
 const lines=r=>Array.isArray(r.lines)?r.lines:[];
 const hasRes=l=>!!l.src;
+/* a part number line is finished when every bin the stock export shows it in has been counted */
+const lineDone=l=>hasRes(l)&&l.flag!=="reco"&&!(l.nleft>0);
+const openDays=r=>Math.max(0,Math.floor((Date.now()-(r.at||Date.now()))/864e5));
+const whoAsked=r=>r.forWho||r.byName||"";
+/* completion ticks, one per line for each side: okC (CEVA) and okL (the customer) are maps of line number -> {t, w} */
+const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
 let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
@@ -370,7 +428,9 @@ function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">
    ccreqcfg/counter   the last request number given out
    ccreqcfg/settings  the list of reasons (full access)
    Groups with view ask for counts and see the requests from their own group. Groups with edit see and work every request.
-   cchist/*           the counts saved by the Cycle count resolution tool. People who can read them fill the results in here. */
+   cchist/*           the counts saved by the Cycle count resolution tool. People who can read them fill the results in here.
+   invview/stock      the newest SAP stock export (the Inventory view's copy): which bins hold each part number, so a request
+                      for a part number lists every bin to count. */
 function startData(){
   const {Fs,fs}=S.fb,col=Fs.collection(fs,"ccreq");
   S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},()=>{S.reqs=S.reqs||[];S.loadErr=true;render()}));
@@ -380,8 +440,20 @@ function startData(){
       if(!meta||!meta.gen){S.cmeta=null;S.counts=false;render();return}
       try{const d=await SapExport.readCountLines({Fs,fs},meta);if(me!==seq)return;S.cmeta=meta;S.counts=indexCounts(d)}catch(_){if(me!==seq)return;S.cmeta=meta;S.counts=null}
       render();autoMatch()},()=>{S.counts=null;render()}))}
+  if(S.canEdit&&S.canStock)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{const d=snap.exists()?snap.data():null;S.smeta=d;S.stock=d?indexStock(d):false;render();autoMatch()},()=>{S.stock=null;render();autoMatch()}));
+  if(S.canStock)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{const d=snap.exists()?snap.data():null;S.wh=d?indexBins(d):false;render()},()=>{S.wh=null;render()}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.reqs=null;S.counts=undefined;S.cmeta=null;S.tried.clear()}
+/* The stock lines [bin, product index, stock type, HU, quantity, ...] as part number -> (bin -> quantity), bin -> (part number ->
+   quantity) and part number -> description. */
+function indexStock(d){
+  let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.lines)||!Array.isArray(j.prods))return null;
+  const byProd=new Map(),byBin=new Map(),desc=new Map(),add=(m,k,k2,q)=>{let x=m.get(k);if(!x){x=new Map();m.set(k,x)}x.set(k2,r3((x.get(k2)||0)+q))};
+  for(const l of j.lines){const pr=j.prods[l[1]]||["",""],p=up(pr[0]),b=up(l[0]),q=+l[4]||0;if(!p||!b)continue;add(byProd,p,b,q);add(byBin,b,p,q);if(pr[1])desc.set(p,String(pr[1]))}
+  return {byProd,byBin,desc}}
+/* The storage bin export [bin, storage type, HUs, flags, ...] as bin -> {t: storage type, hu, blk}: every warehouse location. */
+function indexBins(d){let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.bins))return null;
+  const m=new Map();for(const r of j.bins)m.set(up(r[0]),{t:String(r[1]||""),hu:r[2]|0,blk:!!((r[3]|0)&6)});return m}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.reqs=null;S.counts=undefined;S.cmeta=null;S.stock=undefined;S.smeta=null;S.wh=undefined;S.tried.clear()}
 
 /* ---------- results from the saved counts ----------
    A saved count is the lines of one SAP document for one bin, product and stock type, added up, when it has a counter and a
@@ -403,22 +475,29 @@ function matchLine(r,l){
   for(const g of (b?C.byBin.get(b):C.byProd.get(p))||[]){
     if(p&&g.prod!==p)continue;if(!(g.t>=t0||(doc&&g.doc===doc)))continue;
     const k=g.bin+"|"+g.prod+"|"+g.stk,c=L.get(k);if(!c||g.t>c.t)L.set(k,g)}
-  if(!L.size)return null;
-  const A=[...L.values()],sum=k=>r3(A.reduce((t,g)=>t+g[k],0));
+  const A=[...L.values()],sum=k=>r3(A.reduce((t,g)=>t+g[k],0)),o={};
+  if(!b){
+    /* a part number with no bin: the result bin by bin, and the bins the stock export shows it in that are still to count */
+    const B=new Map();for(const g of A){let x=B.get(g.bin);if(!x){x=[g.bin,0,0,0,-1];B.set(g.bin,x)}x[1]=r3(x[1]+g.book);x[2]=r3(x[2]+g.cnt);x[3]=r3(x[3]+g.diff);if(g.t>x[4])x[4]=g.t}
+    const st=S.stock&&S.stock.byProd.get(p),left=(st?[...st].map(e=>({b:e[0],q:e[1]})):(l.left||[])).filter(x=>!B.has(x.b)).sort((x,y)=>x.b<y.b?-1:1);
+    if(A.length)o.bins=[...B.values()].sort((x,y)=>x[0]<y[0]?-1:1).slice(0,MAX_BINS).map(x=>({b:x[0],book:x[1],cnt:x[2],diff:x[3],ct:x[4]}));
+    if(left.length){o.left=left.slice(0,MAX_BINS);o.nleft=left.length}
+    if(S.stock&&!st)o.nostock=true}
+  if(!A.length)return Object.keys(o).length?o:null;
   return {book:sum("book"),cnt:sum("cnt"),diff:sum("diff"),ct:Math.max(...A.map(g=>g.t)),docs:[...new Set(A.map(g=>g.doc))].slice(0,4).join(", "),items:A.length,
-    flag:A.some(g=>g.st==="RECO")?"reco":A.some(g=>g.st==="DELE")?"dele":"",src:"saved"}}
+    flag:A.some(g=>g.st==="RECO")?"reco":A.some(g=>g.st==="DELE")?"dele":"",src:"saved",...o}}
 const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
 const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
 let matchT;function autoMatch(){clearTimeout(matchT);matchT=setTimeout(runMatch,400)}
 async function runMatch(){
-  if(!S.canEdit||!S.counts||!S.reqs)return;const {Fs,fs}=S.fb;let done=0;
+  if(!S.canEdit||!S.counts||!S.reqs||(S.canStock&&S.stock===undefined))return;const {Fs,fs}=S.fb;let done=0;
   for(const r of S.reqs){if(!isOpen(r))continue;
     const L=lines(r).map(l=>{if(l.src==="manual")return l;const m=matchLine(r,l);return m?{p:l.p||"",b:l.b||"",...m}:l});
     const sig=r.id+JSON.stringify(L);if(JSON.stringify(L)===JSON.stringify(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
     const u={lines:L,...stamp()};
-    if(r.status!=="Counted"&&L.every(l=>hasRes(l)&&l.flag!=="reco")){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Results filled in from the saved counts.")}
+    if(r.status!=="Counted"&&L.every(lineDone)){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Results filled in from the saved counts.")}
     try{await Fs.updateDoc(Fs.doc(fs,"ccreq",r.id),u);done++}catch(_){}}
-  if(done)toast(cnt(done,"request")+" filled in from the saved counts")}
+  if(done)toast(cnt(done,"request")+" brought up to date from the saved counts and stock")}
 
 /* ---------- screen ---------- */
 function resultOf(r){
@@ -426,19 +505,20 @@ function resultOf(r){
   if(!got.length)return {text:r.status==="Cancelled"?"":"Not counted yet",cls:"wait",k:2};
   if(got.length<L.length)return {text:got.length+" of "+L.length+" lines counted",cls:"wait",k:1};
   if(got.some(l=>l.flag==="reco"))return {text:"Recount in progress",cls:"wait",k:1};
+  const part=got.filter(l=>l.nleft>0);if(part.length&&isOpen(r))return {text:"Partly counted, "+cnt(part.reduce((t,l)=>t+l.nleft,0),"bin")+" to go",cls:"wait",k:1};
   const off=got.filter(l=>Math.abs(+l.diff||0)>1e-9),net=r3(got.reduce((t,l)=>t+(+l.diff||0),0));
   return off.length?{text:(L.length>1?off.length+" of "+L.length+" lines differ, net ":"Difference ")+sgn(net),cls:"bad",k:0}:{text:"No difference",cls:"good",k:3}}
 const what=l=>[l.p,l.b].filter(Boolean).join(" · ");
 function summary(A){
   const c=s=>A.filter(r=>r.status===s).length,now=Date.now(),cl=A.filter(r=>r.status==="Closed"&&r.closedAt&&now-r.closedAt<30*864e5);
-  return {open:A.filter(isOpen).length,rq:c("Requested"),sc:c("Scheduled"),cn:c("Counted"),late:A.filter(isLate).length,cl30:cl.length,
+  return {open:A.filter(isOpen).length,rq:c("Requested"),sc:c("Scheduled"),cn:c("Counted"),late:A.filter(isLate).length,cl30:cl.length,old:Math.max(0,...A.filter(isOpen).map(openDays)),
     days:cl.length?cl.reduce((t,r)=>t+Math.max(0,r.closedAt-(r.at||r.closedAt)),0)/cl.length/864e5:null}}
 const PRI_K=r=>{const i=PRI.indexOf(r.pri);return i<0?0:i};
 function filtered(){
   const q=norm(S.q),A=S.reqs||[];
   const R=A.filter(r=>(S.st==="All"||(S.st==="Open"?isOpen(r):S.st==="Overdue"?isLate(r):r.status===S.st))&&(!S.reason||r.reason===S.reason)&&(!S.grp||(r.grpName||"")===S.grp)
-    &&(!q||norm([num(r),r.byName,r.grpName,r.reason,r.note,r.who,r.doc,r.status,r.reply,...lines(r).map(l=>l.p+" "+l.b)].join(" ")).includes(q)));
-  const K={n:r=>r.n||0,at:r=>r.at||0,by:r=>norm(r.byName),reason:r=>norm(r.reason),pri:r=>-PRI_K(r),need:r=>r.need||"9",st:r=>STATUS.findIndex(s=>s[0]===r.status),plan:r=>r.plan||"9",who:r=>norm(r.who)||"~",res:r=>resultOf(r).k};
+    &&(!q||norm([num(r),r.byName,r.forWho,r.grpName,r.reason,r.note,r.who,r.doc,r.status,r.reply,...lines(r).map(l=>l.p+" "+l.b)].join(" ")).includes(q)));
+  const K={n:r=>r.n||0,at:r=>r.at||0,by:r=>norm(whoAsked(r)),age:r=>isOpen(r)?-(r.at||0):1,reason:r=>norm(r.reason),pri:r=>-PRI_K(r),need:r=>r.need||"9",st:r=>STATUS.findIndex(s=>s[0]===r.status),plan:r=>r.plan||"9",who:r=>norm(r.who)||"~",res:r=>resultOf(r).k,ok:r=>okN(r,"okC")+okN(r,"okL")};
   if(!S.sort)return R.sort((a,b)=>(isOpen(b)-isOpen(a))||(isOpen(a)?(PRI_K(b)-PRI_K(a))||((a.need||"9")<(b.need||"9")?-1:(a.need||"9")>(b.need||"9")?1:0)||(a.n||0)-(b.n||0):(b.n||0)-(a.n||0)));
   const f=K[S.sort];return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:(a.n||0)-(b.n||0))*S.dir});
 }
@@ -449,9 +529,9 @@ function render(){
   $("status").innerHTML=[`<span><span class="dot ${S.reqs&&!S.loadErr?"ok":S.loadErr?"bad":""}"></span>${S.loadErr?"Not connected":S.reqs?"Live":"Loading…"}</span>`,
     last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
     `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${esc(S.who||ROLE_LABEL[S.role])}</span>`].join("");
-  $("rsBtn").hidden=!S.isAdmin;$("fGrp").hidden=!S.canEdit;
+  $("rsBtn").hidden=!S.isAdmin;$("fGrp").hidden=$("prAll").hidden=!S.canEdit;
   $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent="The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
-  $("stats").innerHTML=[["Open requests",m.open,""],["Waiting to be scheduled",m.rq,""],["Scheduled",m.sc,""],["Counted, waiting to close",m.cn,m.cn?"warn":""],["Closed, last 30 days",m.cl30,""],["Past needed by date",m.late,m.late?"hot":""],["Average days to close",m.days==null?"–":m.days.toFixed(1),""]]
+  $("stats").innerHTML=[["Open requests",m.open,""],["To schedule",m.rq,""],["Scheduled",m.sc,""],["Counted, to close",m.cn,m.cn?"warn":""],["Closed, 30 days",m.cl30,""],["Past needed by",m.late,m.late?"hot":""],["Oldest open",m.open?(m.old?cnt(m.old,"day"):"Today"):"–",m.old>=7?"hot":m.old>=3?"warn":""],["Avg days to close",m.days==null?"–":m.days.toFixed(1),""]]
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("stChips").innerHTML=chip("Open","Open "+m.open)+chip("Requested","Requested "+m.rq)+chip("Scheduled","Scheduled "+m.sc)+chip("Counted","Counted "+m.cn)+chip("Overdue","Overdue "+m.late)+chip("Closed","Closed")+chip("Cancelled","Cancelled")+chip("All","All "+A.length);
   const rs=[...new Set(A.map(r=>r.reason).filter(Boolean))].sort(),gs=[...new Set(A.map(r=>r.grpName).filter(Boolean))].sort();
@@ -460,31 +540,57 @@ function render(){
   const R=filtered();$("cReq").textContent=R.length===A.length?A.length:R.length+" of "+A.length;$("reqHint").textContent=S.canEdit?"Select a request to work it":"Select a request to see it";
   $("tReq").hidden=!R.length;$("noReq").hidden=!!R.length;
   if(!R.length)$("noReq").innerHTML=!S.reqs?"<strong>Loading…</strong>":A.length?"<strong>No requests match</strong><span>Clear the search or choose another status to see more.</span>"
-    :"<strong>No requests yet</strong><span>Use New request to ask for a cycle count of a product, a storage bin, or both.</span>";
+    :"<strong>No requests yet</strong><span>Use New request to ask for a cycle count of a part number, a storage bin, or both. A Teams message can be pasted in.</span>";
   else{
-    const H=[["n","Request","c"],["at","Requested","c"],["by","By",""],["reason","Reason",""],["","What to count",""],["pri","Priority","c"],["need","Needed by","c"],["st","Status","c"],["plan","Planned","c"],["who","Assigned to",""],["res","Result",""]];
+    const H=[["n","Request","c"],["at","Requested","c"],["age","Open for","c"],["by","By",""],["reason","Reason",""],["","What to count",""],["pri","Priority","c"],["need","Needed by","c"],["st","Status","c"],["plan","Planned","c"],["who","Assigned to",""],["res","Result",""],["ok","Complete",""]];
     $("tReq").innerHTML="<thead><tr>"+H.map(h=>h[0]?`<th class="s ${h[2]}" data-s="${h[0]}">${h[1]}${S.sort===h[0]?(S.dir>0?" ▲":" ▼"):""}</th>`:`<th>${h[1]}</th>`).join("")+"</tr></thead><tbody>"+R.map(r=>{
-      const L=lines(r),res=resultOf(r),late=isLate(r);
-      return `<tr class="click${isOpen(r)?"":" done"}" data-id="${esc(r.id)}"><td class="c n">${esc(num(r))}</td><td class="c">${mdy(msIso(r.at))}</td><td class="who">${esc(r.byName)}<span>${esc(r.grpName)}</span></td><td>${esc(r.reason)}</td>
+      const L=lines(r),res=resultOf(r),late=isLate(r),od=openDays(r);
+      return `<tr class="click${isOpen(r)?"":" done"}" data-id="${esc(r.id)}"><td class="c n">${esc(num(r))}</td><td class="c">${mdy(msIso(r.at))}</td><td class="c${od>=7?" late":od>=3?" soon":""}">${isOpen(r)?(od?cnt(od,"day"):"Today"):""}</td><td class="who">${esc(whoAsked(r))}<span>${esc(r.forWho?"entered by "+r.byName:r.grpName)}</span></td><td>${esc(r.reason)}</td>
         <td class="what"><b>${esc(L[0]?what(L[0]):"")}</b>${L.length>1?`<span>and ${cnt(L.length-1,"more line")}</span>`:""}</td><td class="c pri-${esc(r.pri)}">${esc(r.pri)}</td><td class="c${late?" late":""}">${mdy(r.need)}</td>
-        <td class="c">${pill(r.status)}</td><td class="c">${mdy(r.plan)}</td><td>${esc(r.who)}</td><td class="res ${res.cls}">${esc(res.text)}</td></tr>`}).join("")+"</tbody>"}
+        <td class="c">${pill(r.status)}</td><td class="c">${mdy(r.plan)}</td><td>${esc(r.who)}</td><td class="res ${res.cls}">${esc(res.text)}</td><td class="okc"><span class="${okN(r,"okC")===L.length?"all":""}">CEVA ${okN(r,"okC")} of ${L.length}</span><span class="${okN(r,"okL")===L.length?"all":""}">Lenovo ${okN(r,"okL")} of ${L.length}</span></td></tr>`}).join("")+"</tbody>"}
   const c=S.cmeta;
-  $("note").textContent=(S.canEdit?"Results fill in on their own from the counts saved by the Cycle count resolution tool: load the SAP physical inventory export there or on the Data upload page, and every open request whose bin or product was counted after it was sent gets its book, counted and difference. Enter the SAP count document on a request to tie it to that document. Results can also be typed in by hand. "
+  $("note").textContent=(S.canEdit?"Results fill in on their own from the counts saved by the Cycle count resolution tool: load the SAP physical inventory export there or on the Data upload page, and every open request whose bin or product was counted after it was sent gets its system quantity, physical count and difference. Enter the SAP count document on a request to tie it to that document. Results can also be typed in by hand. A request for a part number lists every bin the SAP stock export shows it in, and is Counted when all of them are. "
+      +(S.stock?"Stock export: "+(S.smeta&&S.smeta.file||"")+(S.smeta&&S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+". ":S.stock===false?"No stock export is loaded, so the bins of a part number are not listed. ":"")
       +(S.counts?"Saved counts: "+nf(S.counts.n)+" counts, newest file "+(c&&c.file||"")+(c&&c.at?", loaded "+mdy(msIso(c.at)):"")+". "
         :S.counts===false?"No counts are saved yet. ":S.counts===null?"The saved counts could not be read. ":!S.canCounts?"Your user group cannot read the saved counts, so results fill in when someone who can opens this page. ":"")
-    :"You see the requests from your own user group. CEVA inventory control schedules each count, and the book quantity, counted quantity and difference appear here once it is counted. ")
-    +"A request is Requested, then Scheduled, then Counted, then Closed.";
+    :"You see the requests from your own user group. CEVA inventory control schedules each count, and the system quantity, the physical count and the difference appear here once it is counted. ")
+    +"Each line has a CEVA complete and a Lenovo complete tick. A request is Requested, then Scheduled, then Counted, then Closed.";
 }
 
 /* ---------- new request ---------- */
-function drawNL(){$("nLines").innerHTML=S.nl.map((l,i)=>`<div class="ln"><input class="inp" data-i="${i}" data-k="p" maxlength="40" placeholder="Product" aria-label="Product, line ${i+1}" autocomplete="off" value="${esc(l.p)}"><input class="inp" data-i="${i}" data-k="b" maxlength="24" placeholder="Storage bin" aria-label="Storage bin, line ${i+1}" autocomplete="off" value="${esc(l.b)}"><button class="btn ghost" type="button" data-rm="${i}" aria-label="Remove line ${i+1}"${S.nl.length>1?"":" disabled"}>Remove</button></div>`).join("");
-  $("nAdd").disabled=S.nl.length>=MAX_LINES}
+function drawNL(){$("nLines").innerHTML=S.nl.map((l,i)=>`<div class="ln"><input class="inp" data-i="${i}" data-k="p" maxlength="40" placeholder="Part number" aria-label="Part number, line ${i+1}" autocomplete="off" value="${esc(l.p)}"><input class="inp" data-i="${i}" data-k="b" maxlength="24" placeholder="Storage bin" aria-label="Storage bin, line ${i+1}" autocomplete="off" value="${esc(l.b)}"><button class="btn ghost" type="button" data-rm="${i}" aria-label="Remove line ${i+1}"${S.nl.length>1?"":" disabled"}>Remove</button></div>`).join("");
+  $("nAdd").disabled=S.nl.length>=MAX_LINES;drawDup()}
 function drawNPri(){$("nPri").innerHTML=PRI.map(p=>`<button type="button" data-p="${p}" aria-pressed="${S.nPri===p}">${p}</button>`).join("")}
-function openNew(){S.nl=[{p:"",b:""}];S.nPri="Standard";opts($("nReason"),"Choose a reason",S.reasons,"");$("nNeed").value="";$("nNeed").min=todayIso();$("nNote").value="";$("nErr").hidden=true;drawNL();drawNPri();$("nw").showModal()}
+function openNew(){S.nl=[{p:"",b:""}];S.nPri="Standard";opts($("nReason"),"Choose a reason",S.reasons,"");$("nNeed").value="";$("nNeed").min=todayIso();$("nNote").value="";$("nMsg").value="";$("nFor").value="";$("nForFld").hidden=!S.canEdit;$("nErr").hidden=true;drawNL();drawNPri();$("nw").showModal()}
+/* Part numbers out of a pasted message: any word of 5 or more letters and digits that has a digit in it and is not a date or a
+   time. A word shaped like a storage bin (05-20-B1, HVP1-02-A2) becomes a bin line. The sender's ASAP or urgent sets the priority. */
+const BIN_RE=/^(\d{2}|[A-Z]{2,4}\d?)-\d{2}-[A-Z]\d{1,2}$/;
+function pullParts(txt){const out=[],seen=new Set();
+  for(const raw of String(txt).split(/[\s,;]+/)){const t=raw.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g,"").toUpperCase();
+    if(t.length<5||t.length>40||!/\d/.test(t)||!/^[A-Z0-9][A-Z0-9._\/-]*$/.test(t)||seen.has(t))continue;
+    if(/^\d{1,4}[\/.-]\d{1,2}([\/.-]\d{1,4})?$/.test(t)||/^\d{1,2}:\d{2}/.test(t)||/^\d{1,2}(AM|PM)$/.test(t))continue;
+    seen.add(t);out.push(BIN_RE.test(t)?{p:"",b:t.slice(0,24)}:{p:t,b:""})}
+  return out}
+$("nPull").addEventListener("click",()=>{const txt=$("nMsg").value.trim(),err=$("nErr");err.hidden=true;if(!txt){$("nMsg").focus();return}
+  const have=new Set(S.nl.map(l=>up(l.p)+"|"+up(l.b))),add=pullParts(txt).filter(l=>!have.has(l.p+"|"+l.b));
+  if(!add.length){err.textContent="No part numbers or storage bins were found in that text. Type them in the lines below.";err.hidden=false;return}
+  S.nl=S.nl.filter(l=>l.p||l.b).concat(add).slice(0,MAX_LINES);
+  if(!$("nNote").value.trim())$("nNote").value=txt.replace(/\s*\n\s*/g,"\n").slice(0,1000);
+  if(/\b(asap|urgent|urgently|immediately|right away)\b/i.test(txt))S.nPri="Urgent";
+  drawNL();drawNPri();toast(cnt(add.length,"line")+" added from the message. Check them before sending.")});
+/* the same part number or bin already on an open request */
+function drawDup(){const W=[],seen=new Set();
+  for(const l of S.nl){const p=up(l.p),b=up(l.b);if(!p&&!b)continue;
+    for(const r of S.reqs||[]){if(!isOpen(r)||!lines(r).some(x=>(p&&up(x.p)===p&&(!b||!x.b||up(x.b)===b))||(!p&&b&&up(x.b)===b)))continue;
+      const k=(p||b)+r.id;if(seen.has(k))continue;seen.add(k);W.push((p||b)+" is already on "+num(r)+", asked for on "+mdy(msIso(r.at))+" ("+r.status.toLowerCase()+")")}}
+  for(const l of S.nl){const b=up(l.b),p=up(l.p);if(b&&S.wh&&!S.wh.has(b))W.push(b+" is not a warehouse location in the storage bin export");
+    else if(b&&p&&S.stock&&!(S.stock.byBin.get(b)||new Map()).has(p))W.push("The stock export does not show "+p+" in "+b);
+    else if(p&&!b&&S.stock&&!S.stock.byProd.has(p))W.push(p+" is not in the stock export")}
+  $("nDup").hidden=!W.length;$("nDup").textContent=W.length?W.slice(0,8).join("\n")+"\nYou can still send this request.":""}
 $("newBtn").addEventListener("click",openNew);
 $("nPri").addEventListener("click",e=>{const b=e.target.closest("button[data-p]");if(b){S.nPri=b.dataset.p;drawNPri()}});
 $("nAdd").addEventListener("click",()=>{if(S.nl.length<MAX_LINES){S.nl.push({p:"",b:""});drawNL();const a=$("nLines").querySelectorAll('input[data-k="p"]');a[a.length-1].focus()}});
-$("nLines").addEventListener("input",e=>{const t=e.target;if(t.dataset.k)S.nl[+t.dataset.i][t.dataset.k]=t.value});
+$("nLines").addEventListener("input",e=>{const t=e.target;if(t.dataset.k){S.nl[+t.dataset.i][t.dataset.k]=t.value;drawDup()}});
 $("nLines").addEventListener("click",e=>{const b=e.target.closest("button[data-rm]");if(b&&S.nl.length>1){S.nl.splice(+b.dataset.rm,1);drawNL()}});
 /* Rows copied from Excel: with a heading row the Product and Storage Bin columns are found by name, otherwise the first column
    is the product and the second the bin. A single column goes into the kind of box it was pasted in. */
@@ -498,11 +604,11 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
   const seen=new Set(),L=S.nl.map(l=>({p:up(l.p).slice(0,40),b:up(l.b).slice(0,24)})).filter(l=>(l.p||l.b)&&!seen.has(l.p+"|"+l.b)&&seen.add(l.p+"|"+l.b));
   const reason=str($("nReason").value,60),need=$("nNeed").value;
   if(!reason){bad("Choose a reason.");$("nReason").focus();return}
-  if(!L.length){bad("Add at least one product or storage bin to count.");return}
+  if(!L.length){bad("Add at least one part number or storage bin to count.");return}
   if(need&&!isIso(need)){bad("Check the needed by date.");return}
   const {Fs,fs}=S.fb,ref=Fs.doc(fs,"ccreq",newId()),cref=Fs.doc(fs,"ccreqcfg","counter"),at=Date.now();let n=0;
   const d={by:S.authUser.uid,byName:S.myName||S.authUser.email||"",grp:S.group,grpName:S.groupName,at,reason,pri:S.nPri,need:need||"",note:str($("nNote").value,1000),lines:L,status:"Requested",
-    plan:"",who:"",doc:"",reply:"",res:"",hist:[{t:at,w:S.myName||"",x:"Requested"}],upAt:at,upBy:S.authUser.uid};
+    plan:"",who:"",doc:"",reply:"",res:"",forWho:S.canEdit?str($("nFor").value,80):"",hist:[{t:at,w:S.myName||"",x:"Requested"}],upAt:at,upBy:S.authUser.uid};
   $("nSave").disabled=true;
   try{await Fs.runTransaction(fs,async tx=>{const c=await tx.get(cref);n=c.exists()?(+c.data().n||1000)+1:1001;tx.set(cref,{n});tx.set(ref,{...d,n})});
     $("nw").close();toast("Request CR-"+n+" sent")}
@@ -511,26 +617,36 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
 /* ---------- one request ---------- */
 function openReq(id){
   const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;
-  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r);
+  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&(S.isAdmin||(!ed&&r.grp===S.group));
   $("dTitle").innerHTML=`Request ${esc(num(r))} ${pill(r.status)}`;
-  const F=[["Requested by",r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
+  const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
   if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
   if(!ed&&r.res)F.push(["How it was resolved",r.res]);
   if(r.note)F.push(["Note",r.note,1]);if(!ed&&r.reply)F.push(["Reply from CEVA",r.reply,1]);
   $("dFacts").innerHTML=F.map(f=>`<div${f[2]?' class="wide"':""}><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join("");
-  $("dLines").innerHTML=`<thead><tr><th class="t">Product</th><th class="t">Storage bin</th><th>Book</th><th>Counted</th><th>Difference</th><th>Counted on</th><th class="t">SAP document</th><th class="t"></th></tr></thead><tbody>`+L.map((l,i)=>{
-    const h=hasRes(l),d=+l.diff||0,tag=l.src==="manual"?"Entered by hand":l.flag==="reco"?"Recount in progress":l.flag==="dele"?"Count deleted in SAP":h&&l.items>1?cnt(l.items,"count")+" added up":"";
+  $("dLines").innerHTML=`<thead><tr><th class="t">Part number</th><th class="t">Storage bin</th><th>System</th><th>Physical</th><th>Difference</th><th>Counted on</th><th class="t">SAP document</th><th class="ck">CEVA complete</th><th class="ck">Lenovo complete</th><th class="t"></th></tr></thead><tbody>`+L.map((l,i)=>{
+    const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<td class="ck"><input type="checkbox" data-ok="${k}" data-i="${i}"${v?" checked":""}${can?"":" disabled"} aria-label="${name} complete, line ${i+1}" title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}"></td>`};
+    const h=hasRes(l),d=+l.diff||0,B=l.bins||[],T=l.left||[],more=(l.nleft||0)-T.length;
+    const tag=l.src==="manual"?"Entered by hand":l.flag==="reco"?"Recount in progress":l.flag==="dele"?"Count deleted in SAP":l.nleft>0?(h?B.length+" of "+(B.length+l.nleft)+" bins counted":cnt(l.nleft,"bin")+" to count"):l.nostock&&!h?"Not in stock export":h&&l.items>1?cnt(l.items,"count")+" added up":"";
+    const sub=(!l.b&&(B.length>1||T.length)?B.map(x=>`<td></td><td class="t">${esc(x.b)}</td><td>${nf(x.book)}</td><td>${nf(x.cnt)}</td><td class="${x.diff?"bad":"good"}">${x.diff?sgn(x.diff):"0"}</td><td>${mdy(ctIso(x.ct))}</td><td colspan="4"></td>`):[])
+      .concat(!l.b?T.map(x=>`<td></td><td class="t">${esc(x.b)}</td><td>${nf(x.q)}</td><td></td><td class="wait">To count</td><td colspan="5"></td>`):[]).concat(more>0?[`<td></td><td class="t" colspan="9">and ${cnt(more,"more bin")} to count</td>`]:[]);
     return `<tr><td class="t n">${esc(l.p)||'<span class="wait">Any</span>'}</td><td class="t">${esc(l.b)||'<span class="wait">Every bin</span>'}</td>`
-      +(ed?`<td><input class="inp" id="mb${i}" type="number" step="any" inputmode="decimal" aria-label="Book quantity, line ${i+1}" value="${h?l.book:""}"></td><td><input class="inp" id="mc${i}" type="number" step="any" inputmode="decimal" aria-label="Counted quantity, line ${i+1}" value="${h?l.cnt:""}"></td>`
+      +(ed?`<td><input class="inp" id="mb${i}" type="number" step="any" inputmode="decimal" aria-label="System quantity, line ${i+1}" value="${h?l.book:""}"></td><td><input class="inp" id="mc${i}" type="number" step="any" inputmode="decimal" aria-label="Physical count, line ${i+1}" value="${h?l.cnt:""}"></td>`
         :`<td>${h?nf(l.book):""}</td><td>${h?nf(l.cnt):""}</td>`)
-      +`<td class="${h?(d?"bad":"good"):"wait"}">${h?(d?sgn(d):"0"):"Not counted"}</td><td>${h?mdy(ctIso(l.ct)):""}</td><td class="t">${esc(l.docs||"")}</td><td class="t"><span class="tag${l.flag?" w":""}">${tag}</span></td></tr>`}).join("")+"</tbody>";
-  $("dWork").hidden=!ed;$("dSave").hidden=!ed;
+      +`<td class="${h?(d?"bad":"good"):"wait"}">${h?(d?sgn(d):"0"):"Not counted"}</td><td>${h?mdy(ctIso(l.ct)):""}</td><td class="t">${esc(l.docs||"")}</td>${box("okC",canC,"CEVA")}${box("okL",canL,"Lenovo")}<td class="t"><span class="tag${l.flag||l.nleft>0?" w":""}">${tag}</span></td></tr>`
+      +sub.map((x,j)=>`<tr class="sub${j===sub.length-1?" last":""}">${x}</tr>`).join("")}).join("")+"</tbody>";
+  $("dWork").hidden=!ed;$("dSave").hidden=$("dPrint").hidden=!ed;
   if(ed){$("dPlan").value=r.plan||"";$("dWho").value=r.who||"";$("dDoc").value=r.doc||"";$("dReply").value=r.reply||"";opts($("dPri"),null,PRI,r.pri);opts($("dRes"),"Not resolved yet",RESOLVED,r.res||"");drawStatus()}
   $("dCancel").hidden=!(!ed&&mine&&r.status==="Requested");$("dCancel").textContent="Cancel this request";delete $("dCancel").dataset.sure;
   $("dDel").hidden=!S.isAdmin;$("dDel").textContent="Delete";delete $("dDel").dataset.sure;
   const H=(Array.isArray(r.hist)?r.hist:[]).slice().reverse();$("dHist").hidden=!H.length;
   $("dHist").innerHTML=H.map(h=>`<div><b>${esc(new Date(h.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${h.w?" · "+esc(h.w):""}</b>${esc(h.x)}</div>`).join("");
   $("dErr").hidden=true;$("dlg").showModal()}
+/* a completion tick saves as soon as it is set */
+$("dLines").addEventListener("change",async e=>{const t=e.target,k=t.dataset.ok;if(!k||!S.cur)return;
+  const r=(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur,m={...(r[k]||{})},i=t.dataset.i;
+  if(t.checked)m[i]={t:Date.now(),w:S.myName||""};else delete m[i];
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{[k]:m,...stamp()})}catch(x){t.checked=!t.checked;$("dErr").textContent=saveErr(x);$("dErr").hidden=false}});
 function drawStatus(){$("dStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}">${s[0]}</button>`).join("")}
 $("dStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;S.dTouched=true;drawStatus()});
 $("dSave").addEventListener("click",async()=>{
@@ -538,15 +654,16 @@ $("dSave").addEventListener("click",async()=>{
   let typed=false,half=false;
   const L=lines(r).map((l,i)=>{const bk=$("mb"+i).value.trim(),ct=$("mc"+i).value.trim();
     if(bk===""&&ct==="")return l.src==="manual"?(typed=true,{p:l.p||"",b:l.b||""}):l;
+    if(hasRes(l)&&+bk===l.book&&+ct===l.cnt)return l;
     if(bk===""||ct===""||isNaN(+bk)||isNaN(+ct)){half=true;return l}
     const B=r3(+bk),C=r3(+ct);if(hasRes(l)&&B===l.book&&C===l.cnt)return l;
     typed=true;return {p:l.p||"",b:l.b||"",book:B,cnt:C,diff:r3(C-B),ct:wall(Date.now()),docs:str($("dDoc").value,20),items:1,flag:"",src:"manual"}});
-  if(half){bad("Enter both the book and the counted quantity for a line, or leave both blank.");return}
+  if(half){bad("Enter both the system quantity and the physical count for a line, or leave both blank.");return}
   const plan=$("dPlan").value,who=str($("dWho").value,40),doc=str($("dDoc").value,20),res=$("dRes").value,pri=PRI.includes($("dPri").value)?$("dPri").value:r.pri;let st=S.dStatus;
   if(plan&&!isIso(plan)){bad("Check the planned count date.");return}
   if(!S.dTouched){
     if(st==="Requested"&&(plan||who))st="Scheduled";
-    if((st==="Requested"||st==="Scheduled")&&L.every(l=>hasRes(l)&&l.flag!=="reco"))st="Counted";
+    if((st==="Requested"||st==="Scheduled")&&L.every(lineDone))st="Counted";
     if(st==="Counted"&&res)st="Closed"}
   if(st==="Closed"&&!res){bad("Choose how it was resolved before closing the request.");$("dRes").focus();return}
   const u={lines:L,status:st,plan:plan||"",who,doc,pri,res:RESOLVED.includes(res)?res:"",reply:str($("dReply").value,1000),...stamp()},notes=[];
@@ -566,6 +683,49 @@ $("dDel").addEventListener("click",async()=>{const r=S.cur,b=$("dDel");if(!r||!S
   if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete "+num(r);return}
   try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id));$("dlg").close();toast(num(r)+" deleted")}catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
 
+/* ---------- results as text, to paste into Teams or an email ---------- */
+function resultText(r){
+  const sv=(a,b,d)=>"system "+nf(a)+", physical "+nf(b)+", difference "+(d?sgn(d):"0"),T=["Cycle count "+num(r)+", requested "+mdy(msIso(r.at))+" by "+whoAsked(r)+" · "+r.status];
+  for(const l of lines(r)){const name=what(l),B=l.bins||[],left=l.nleft||0;
+    if(!hasRes(l)){T.push(name+": not counted yet"+(left?" ("+cnt(left,"bin")+" to count)":l.nostock?" (not in the stock export)":""));continue}
+    T.push(name+": "+sv(l.book,l.cnt,+l.diff||0)+(l.ct>=0?", counted "+mdy(ctIso(l.ct)):"")+(l.flag==="reco"?", recount in progress":"")+(left?" ("+B.length+" of "+(B.length+left)+" bins counted so far)":""));
+    if(!l.b&&B.length>1)for(const x of B)T.push("    "+x.b+": "+sv(x.book,x.cnt,x.diff))}
+  if(r.res)T.push("Resolved: "+r.res);if(r.reply)T.push(r.reply);
+  return T.join("\n")}
+async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){}
+  try{const a=document.createElement("textarea");a.value=t;a.style.cssText="position:fixed;opacity:0";($("dlg").open?$("dlg"):document.body).appendChild(a);a.select();const ok=document.execCommand("copy");a.remove();return ok}catch(_){return false}}
+$("dCopy").addEventListener("click",async()=>{const r=S.cur;if(!r)return;toast(await copyText(resultText(r))?"Results copied as text, ready to paste into a message.":"Couldn’t copy. Your browser blocked the clipboard.")});
+
+/* ---------- count sheets ----------
+   One sheet per request, one table per line of the request. A part number line lists every bin the stock export shows it in
+   (and any bin already counted for it); a bin line lists the part numbers the stock export shows in that bin. The storage type
+   comes from the storage bin export. The sheet is a blind count: system quantities are not printed. */
+function sheetRows(l){
+  const p=up(l.p),b=up(l.b),st=S.stock||null;
+  if(p&&b)return [{p,b}];
+  if(p){const B=new Set([...(l.bins||[]).map(x=>x.b),...(l.left||[]).map(x=>x.b)]);if(st&&st.byProd.get(p))for(const k of st.byProd.get(p).keys())B.add(k);return B.size?[...B].sort().map(b=>({p,b})):[{p,b:""}]}
+  const P=st&&st.byBin.get(b);return P&&P.size?[...P.keys()].sort().map(p=>({p,b})):[{p:"",b}]}
+function sheetHtml(r){
+  const st=S.stock||null,wh=S.wh||null,bx='<span class="bx"></span>';
+  return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
+    <h1>Cycle count sheet · ${esc(num(r))}</h1><div class="band"></div>
+    <dl><div><dt>Requested by</dt><dd>${esc(whoAsked(r))}</dd></div><div><dt>Requested on</dt><dd>${mdy(msIso(r.at))}</dd></div><div><dt>Priority</dt><dd>${esc(r.pri)}</dd></div><div><dt>Needed by</dt><dd>${mdy(r.need)||"No date"}</dd></div>
+      <div><dt>Reason</dt><dd>${esc(r.reason)}</dd></div><div><dt>Planned count date</dt><dd>${mdy(r.plan)||"&nbsp;"}</dd></div><div><dt>Assigned to</dt><dd>${esc(r.who)||"&nbsp;"}</dd></div><div><dt>SAP count document</dt><dd>${esc(r.doc)||"&nbsp;"}</dd></div>
+      ${r.note?`<div class="wide"><dt>Note</dt><dd>${esc(r.note)}</dd></div>`:""}</dl>`
+    +lines(r).map((l,i)=>{const R=sheetRows(l);
+      return `<h2><span>Line ${i+1} of ${lines(r).length}: ${esc(l.p||"Storage bin "+l.b)}${l.p&&l.b?" in "+esc(l.b):l.p?", every bin":", everything in the bin"}</span><small>${bx}CEVA complete ${bx}Lenovo complete</small></h2>
+      <table><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>Physical count</th><th>Recount</th><th>Notes</th></tr></thead><tbody>`
+      +R.map(x=>{const w=wh&&x.b?wh.get(x.b):null;return `<tr><td class="b">${esc(x.b)||"&nbsp;"}${wh&&x.b&&!w?"<small>Not in the storage bin export</small>":w&&w.blk?"<small>Blocked in SAP</small>":""}</td><td>${esc(w?w.t:"")}</td><td class="b">${esc(x.p)||"&nbsp;"}${st&&x.p&&st.desc.get(x.p)?`<small>${esc(st.desc.get(x.p))}</small>`:""}</td><td class="w"></td><td class="w"></td><td class="nt"></td></tr>`}).join("")
+      +`<tr><td>&nbsp;</td><td></td><td><small>Anything else found</small></td><td class="w"></td><td class="w"></td><td class="nt"></td></tr></tbody></table>`}).join("")
+    +`<div class="sign"><div>Counted by</div><div>Date and time</div><div>Checked by</div></div>
+    <div class="foot">Blind count: write what is physically there. System quantities are compared in the Cycle count requests tool.${S.smeta&&S.smeta.file?" Locations from "+esc(S.smeta.file)+(S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+".":" No stock export is loaded, so only the requested lines are listed."}</div></section>`}
+function showSheets(R){if(!R.length){toast("There are no open requests to print.");return}
+  if($("dlg").open)$("dlg").close();$("shTitle").textContent=R.length===1?"Count sheet "+num(R[0]):cnt(R.length,"count sheet");$("shBody").innerHTML=R.map(sheetHtml).join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
+$("dPrint").addEventListener("click",()=>{if(S.cur&&S.canEdit)showSheets([(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur])});
+$("prAll").addEventListener("click",()=>{if(S.canEdit)showSheets(filtered().filter(isOpen))});
+$("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML=""});
+$("shPrint").addEventListener("click",()=>window.print());
+
 /* ---------- reasons (full access) ---------- */
 $("rsBtn").addEventListener("click",()=>{$("rList").value=S.reasons.join("\n");$("rErr").hidden=true;$("rs").showModal()});
 $("rSave").addEventListener("click",async()=>{if(!S.isAdmin)return;const l=[...new Set($("rList").value.split(/\n+/).map(x=>str(x,60)).filter(Boolean))].slice(0,30);
@@ -575,11 +735,11 @@ $("rSave").addEventListener("click",async()=>{if(!S.isAdmin)return;const l=[...n
 
 /* ---------- Excel export: one row per line of the requests on screen ---------- */
 $("xlsBtn").addEventListener("click",()=>{const R=filtered();if(!R.length){toast("There are no requests to export.");return}
-  const H=["Request","Status","Requested on","Requested by","User group","Reason","Priority","Needed by","Product","Storage bin","Book","Counted","Difference","Counted on","SAP document","Result from","Planned count date","Assigned to","How it was resolved","Closed on","Note","Reply"];
-  const rows=[H];for(const r of R)for(const l of lines(r)){const h=hasRes(l);
-    rows.push([num(r),r.status,mdy(msIso(r.at)),r.byName||"",r.grpName||"",r.reason||"",r.pri||"",mdy(r.need),l.p||"",l.b||"",h?l.book:"",h?l.cnt:"",h?l.diff:"",h?mdy(ctIso(l.ct)):"",l.docs||"",
-      !h?"":l.src==="manual"?"Entered by hand":"Saved counts",mdy(r.plan),r.who||"",r.res||"",mdy(msIso(r.closedAt)),r.note||"",r.reply||""])}
-  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=H.map((h,i)=>({wch:i>=20?40:Math.max(12,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:H.length-1}})};
+  const H=["Request","Status","Requested on","Requested by","User group","Reason","Priority","Needed by","Part number","Storage bin","System","Physical","Difference","Counted on","SAP document","Result from","CEVA complete","Lenovo complete","Planned count date","Assigned to","How it was resolved","Closed on","Note","Reply"];
+  const rows=[H];for(const r of R)for(const [i,l] of lines(r).entries()){const h=hasRes(l);
+    rows.push([num(r),r.status,mdy(msIso(r.at)),whoAsked(r),r.grpName||"",r.reason||"",r.pri||"",mdy(r.need),l.p||"",l.b||"",h?l.book:"",h?l.cnt:"",h?l.diff:"",h?mdy(ctIso(l.ct)):"",l.docs||"",
+      !h?"":l.src==="manual"?"Entered by hand":"Saved counts",(r.okC||{})[i]?"Yes":"",(r.okL||{})[i]?"Yes":"",mdy(r.plan),r.who||"",r.res||"",mdy(msIso(r.closedAt)),r.note||"",r.reply||""])}
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=H.map((h,i)=>({wch:i>=22?40:Math.max(12,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:H.length-1}})};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Requests");XLSX.writeFile(wb,"CEVA Cycle Count Requests "+todayIso()+".xlsx");toast("Excel workbook downloaded")});
 
 /* ---------- controls ---------- */
@@ -652,8 +812,9 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       const canEdit=role==="supervisor"||role==="admin",group=str(d.group,60);
       /* the saved counts follow the Cycle count resolution tool's level, or the right to load SAP exports */
       const canCounts=CevaAccess.canDo(CevaAccess.levelOf(d.raw,{tools:d.groupTools||{}},"cyclecount"),"view")||!!d.canLoad;
-      const first=!S.role,moved=!first&&(canEdit!==S.canEdit||group!==S.group||canCounts!==S.canCounts);
-      S.role=role;S.level=d.level;S.myName=str(d.name,40);S.canEdit=canEdit;S.group=group;S.groupName=str(d.groupName,40);S.canCounts=canCounts;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
+      const canStock=CevaAccess.canDo(CevaAccess.levelOf(d.raw,{tools:d.groupTools||{}},"invview"),"view")||!!d.canLoad;
+      const first=!S.role,moved=!first&&(canEdit!==S.canEdit||group!==S.group||canCounts!==S.canCounts||canStock!==S.canStock);
+      S.role=role;S.level=d.level;S.myName=str(d.name,40);S.canEdit=canEdit;S.group=group;S.groupName=str(d.groupName,40);S.canCounts=canCounts;S.canStock=canStock;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
       if(moved)stopData();
       if(first||moved){startData();showGate("ready")}
       render();

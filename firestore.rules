@@ -379,8 +379,9 @@ service cloud.firestore {
     // ───────── Cycle count requests ─────────
 
     // ccreq/{id} is one request for a cycle count: its number, who asked and their user group, the
-    // reason, priority, needed by date, note, the lines to count (product and storage bin, and once
-    // counted the book quantity, counted quantity, difference, count date and SAP document), the
+    // reason, priority, needed by date, note, the lines to count (part number and storage bin, the bins
+    // still to count, and once counted the system quantity, physical count, difference, count date
+    // and SAP document), the
     // status, the plan and a short history. Groups with view ask for counts and read the requests
     // from their own group; they can cancel their own request while nobody has picked it up.
     // Groups with edit read and work every request; full access deletes.
@@ -396,9 +397,12 @@ service cloud.firestore {
         && d.reply is string && d.reply.size() <= 1000
         && d.byName is string && d.byName.size() <= 80
         && d.grp is string && d.grp.size() <= 60
+        && d.get('forWho', '') is string && d.get('forWho', '').size() <= 80
         && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 60
         && d.hist is list && d.hist.size() <= 40
-        && d.size() <= 26;
+        && d.get('okC', {}) is map && d.get('okC', {}).size() <= 60
+        && d.get('okL', {}) is map && d.get('okL', {}).size() <= 60
+        && d.size() <= 30;
     }
     match /ccreq/{reqId} {
       allow read: if canEdit('countreq') || (canView('countreq') && resource.data.grp == grp());
@@ -420,7 +424,13 @@ service cloud.firestore {
             && resource.data.by == request.auth.uid
             && resource.data.status == 'Requested'
             && request.resource.data.status == 'Cancelled'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'hist', 'upAt', 'upBy'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'hist', 'upAt', 'upBy']))
+          // anyone in the requesting group ticks its own completion boxes, and nothing else
+          || (canView('countreq')
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okL is map && request.resource.data.okL.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okL', 'upAt', 'upBy'])));
       allow delete: if canFull('countreq');
     }
 
