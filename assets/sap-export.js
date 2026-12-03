@@ -201,6 +201,35 @@ async function savePicks(ctx,d,say){
     if(dates.length>3)say("Saving picks, day "+(++i)+" of "+dates.length+"…")}
   return {found:d.rows.length,added,days:dates.length,minDay:d.minDay,maxDay:d.maxDay}}
 
+/* ---------- Inventory view: picks by location and by product ----------
+   The pick heat map and the commodity view count confirmed picks per day: per source bin (not a GI or GR zone) and per product. A pick
+   is one warehouse task. Lines that name no product still count for their bin; lines with no source bin still count for their product.
+   invview/picks keeps the last PV_DAYS days as JSON: b is [bin, day, picks, picks naming no product, day, ...] and p is [product, day, picks, ...]. */
+const PV_DAYS=120;
+function parsePickView(d){
+  const sb=new Set(),sp=new Set(),b=new Map(),p=new Map();let min=Infinity,max=-1,n=0;
+  const add=(m,k,day,z)=>{let a=m.get(k);if(!a){a=new Map();m.set(k,a)}let x=a.get(day);if(!x){x=[0,0];a.set(day,x)}x[0]++;if(z)x[1]++};
+  for(const r of d.rows){if(r[12]!=="C"||typ(r)!=="Pick"||r[17]<0)continue;const day=Math.floor(r[17]/86400),t=r[11],pr=r[6],s=r[8];let used=false;
+    if(pr&&!sp.has(t+"|"+pr)){sp.add(t+"|"+pr);add(p,pr,day);used=true}
+    if(s&&!isGI(s)&&!isGR(s)&&!sb.has(t+"|"+s)){sb.add(t+"|"+s);add(b,String(s).slice(0,24),day,!pr);n++;used=true}
+    if(used){if(day<min)min=day;if(day>max)max=day}}
+  return {file:d.file,b,p,n,minDay:max<0?-1:min,maxDay:max}}
+/* Loading adds to what is kept: for a day already held, the larger count of a bin or product wins, so loading the same day twice
+   does not count it twice. Days older than PV_DAYS before the newest day are dropped. */
+async function savePickView(ctx,d){
+  const {Fs,fs}=ctx;let old=null;
+  try{const o=await Fs.getDoc(Fs.doc(fs,"invview","picks"));if(o.exists())old=JSON.parse(o.data().rows||"null")}catch(_){}
+  const merge=(m,list,w)=>{for(const a of list||[]){let x=m.get(a[0]);if(!x){x=new Map();m.set(a[0],x)}
+    for(let i=1;i+w-1<a.length;i+=w){const day=a[i],c=x.get(day);if(!c)x.set(day,w===3?[a[i+1],a[i+2]]:[a[i+1],0]);else{c[0]=Math.max(c[0],a[i+1]);if(w===3)c[1]=Math.max(c[1],a[i+2])}}}};
+  if(old&&old.v===1){merge(d.b,old.b,3);merge(d.p,old.p,2)}
+  const max=Math.max(d.maxDay,old&&old.v===1?+old.max||-1:-1),pack=(m,w,from)=>{const out=[];let lo=Infinity;for(const [k,x] of m){const a=[k];
+    for(const [day,c] of [...x].sort((u,v)=>u[0]-v[0]))if(day>=from){a.push(day,c[0]);if(w===3)a.push(c[1]);if(day<lo)lo=day}if(a.length>1)out.push(a)}return [out,lo]};
+  let keep=PV_DAYS,rows,B,P;
+  for(;;){const from=max-keep+1;B=pack(d.b,3,from);P=pack(d.p,2,from);rows=JSON.stringify({v:1,max,min:Math.min(B[1],P[1]),b:B[0],p:P[0]});if(rows.length<=900000||keep<=30)break;keep-=30}
+  if(rows.length>900000)throw new Error("too-big");
+  await Fs.setDoc(Fs.doc(fs,"invview","picks"),{n:B[0].length,prods:P[0].length,from:Math.min(B[1],P[1]),to:max,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+  return {picks:d.n,bins:d.b.size,minDay:d.minDay,maxDay:d.maxDay}}
+
 /* ---------- HU consolidation ----------
    Reads the SAP stock export: one line per product, stock type and handling unit in a storage bin. Keeps every SKU (a product in one
    stock type) that sits on two or more handling units, with each handling unit as [HU, bin, storage type, quantity, goods receipt day],
@@ -414,6 +443,7 @@ function failText(e,what){
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
+    :what==="pickview"?"The picks could not be saved for the inventory view."
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
     :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
     :what==="counts"?"This export has too many counts to save in one piece for the dashboard. Load a shorter date range."
@@ -450,6 +480,8 @@ async function loadAll(ctx,buf,name,say){
   const pk=parsePicks(d);
   if(!pk.rows.length)out.picks={found:0,added:0,days:0};
   else{say("Saving "+nf(pk.rows.length)+" picks…");try{out.picks=await savePicks(ctx,pk,say)}catch(e){out.picks={error:failText(e,"picks")}}}
+  const pv=parsePickView(d);
+  if(pv.maxDay>=0){say("Saving picks by location…");try{out.pickview=await savePickView(ctx,pv)}catch(e){out.pickview={error:failText(e,"pickview")}}}
   return out}
 const historyText=h=>{const ln=n=>nf(n)+(n===1?" line":" lines"),was=n=>n===1?" was":" were";
   return "Read "+ln(h.lines)+" from this file, "+nf(h.counted)+" counted"+(h.counted?", from "+mdyDay(h.minDay)+" to "+mdyDay(h.maxDay):"")+"."
@@ -488,8 +520,10 @@ function describe(r){
   if(k){if(k.error)out.push({tool:"Picking audit",ok:false,text:k.error});
     else out.push({tool:"Picking audit",ok:true,text:k.found?"Found "+nf(k.found)+" "+(k.found===1?"pick":"picks")+" out of storage bins. "+(k.added?nf(k.added)+(k.added===1?" is":" are")+" new to the list.":"All of them were already on the list.")
       :"This file has no confirmed picks out of a storage bin, so nothing was added."})}
+  const v=r.pickview;
+  if(v)out.push(v.error?{tool:"Inventory view",ok:false,text:v.error}:{tool:"Inventory view",ok:true,text:"Counted "+nf(v.picks)+" picks from "+nf(v.bins)+" locations for the pick heat map, "+mdyDay(v.minDay)+" to "+mdyDay(v.maxDay)+"."});
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines};
+window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView};
 })();
