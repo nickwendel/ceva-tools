@@ -356,14 +356,16 @@ It is fed by two SAP exports, both read by the shared loader (use **Load export*
 - **SAP storage bin export** (needed): one line per storage bin, with or without stock. Columns used: `Storage Bin`, `Storage Type`, `No. of HUs`, `Empty Storage Bin`, `Putaway Block`, `Stock Removal Block`, `Date of Last Movement`, `Date of First Putaway` and `Weight Used`.
 - **SAP stock export** (optional, the file HU consolidation uses): adds the products, handling units and quantities in each location, and the search by product.
 
-The four views:
+The six views:
 
 - **Overview:** how full each storage type, rack level and aisle is, and how long stock has been sitting (days since the last movement, and since the first putaway).
 - **Warehouse map:** one block per aisle with a square per location, bays left to right and levels bottom to top. Colour by what is in it (one handling unit, two or more, stock with no handling unit, empty, blocked) or by days since the last movement. Find a product, handling unit or location and the rest of the map dims. Select a square for the detail. Floor, staging and work locations are listed under the map.
 - **Opportunities:** each with a count, why it matters and the list behind it: empty locations ready to use, aisles less than half full, rack locations with more than one handling unit (links to HU consolidation), handling units outside the racks, stock not moved in more than 30, 60, 90 or 180 days, blocked locations, locations with stock but no handling unit, rack locations holding more than one product (needs the stock export) and rack locations never used.
+- **SKU consolidation** (needs the stock export): every SKU sitting in more than one location and the moves that would put it into the fewest, on a map of the aisles (moves out, receives, stays), with a product search, a move map and the SKU list. It is worked out again with every stock export loaded and also shows as a line under Opportunities. SAP holds no capacity for a location, so the largest quantity of the SKU found in one location is taken as the amount known to fit: a move that fits ends at or below it, a move to check ends within the allowance chosen on the page (25% unless changed). Only rack locations holding one SKU and not blocked take part, stock stays in its storage area (storage types 1040 and 2010 count as one), stock types are not mixed and a location moves whole.
+- **Clear an aisle:** pick an aisle and every location with stock in it is given an empty, unblocked rack location of the same storage type, on the same level when one exists, in the nearest aisle.
 - **Locations:** every location, with search, filters and sorting.
 
-**Export to Excel** gives storage types, aisles, one tab per opportunity and every location.
+**Export to Excel** gives storage types, aisles, one tab per opportunity, every location, the SKU consolidation moves and the SKUs in several locations.
 
 **How it reads the file.** A location has stock when SAP does not mark it empty. A rack location is one named aisle-bay-level and position (`06-08-E1`, `HVP1-02-A2`); everything else is a floor, staging or work location. Days are counted to the day the storage bin export was loaded. The storage bin export carries no capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is.
 
