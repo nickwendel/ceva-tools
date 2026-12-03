@@ -8,7 +8,7 @@
 <link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
 <style>
 /* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
-   Layout: header, headline tiles, then four views (overview, warehouse map, opportunities, locations). Dark only. */
+   Layout: header, headline tiles, then six views (overview, warehouse map, opportunities, SKU consolidation, clear an aisle, locations). Dark only. */
 :root{
   --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
   --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
@@ -189,6 +189,7 @@ input.inp.s{min-width:min(100%,19em)}
 .c.hit{outline:2px solid #fff;outline-offset:0;position:relative;z-index:1}
 .c:hover{outline:2px solid var(--fg)}
 .c.x:hover{outline:0}
+:root{--sk-stay:#6f93bd;--sk-other:#35506e}.c.rv{background:var(--good)}.c.sm{background:var(--sk-stay)}.c.so{background:var(--sk-other)}.c.dim{opacity:.25}
 .ax{display:flex;height:12px;margin-top:2px}
 .ax>b{width:14px;flex:none}
 .ax span{flex:none;font:600 8px/12px var(--f);color:var(--faint);text-align:center;margin-left:3px;margin-right:1px;overflow:visible;white-space:nowrap}
@@ -299,12 +300,12 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
-const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["loc","Locations"]];
+const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
 /* A rack location is named aisle-bay-level and position, such as 06-08-E1 or HVP1-02-A2. Anything else is a floor, staging or work location. */
 const RACK=/^(.+)-(\d+)-([A-Z])(\d)$/;
 const IDLE=[[7,"0 to 7 days"],[30,"8 to 30 days"],[60,"31 to 60 days"],[90,"61 to 90 days"],[Infinity,"Over 90 days"]];
 const PAGE=200;
-const S={tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
+const S={skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?0:d});
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -393,6 +394,7 @@ function opps(m){
   const never=m.bins.filter(o=>o.e&&!o.blk&&o.lm<0&&o.rack).sort((x,y)=>x.b<y.b?-1:1);
   add("never","","Rack locations never used",never.length,"locations",`Empty, with no movement on record. ${pct(never.length,nRack)} of the rack locations have never held stock; check they exist on the floor and that putaway can reach them.`,
     ["Location","Storage type","Aisle","Level"],never.map(o=>({i:o.i,c:[o.b,o.st,o.aisle,o.lv]})));
+  {const sp=skuPlan(m);if(sp)out.splice(2,0,{id:"skucon",tone:sp.moves.length?"good":"info",title:"Locations freed by putting like SKUs together",n:sp.moves.length,unit:"locations",text:sp.moves.length?nf(sp.multi.length)+" SKUs sit in more than one location. "+nf(sp.moves.length)+" moves would put them into fewer, "+nf(sp.fits)+" of which fit for sure and "+nf(sp.moves.length-sp.fits)+" need a look at the space. The SKU consolidation view shows them on the map.":"No SKU can be drawn into fewer locations under the current rule.",head:skMoveHead,rows:sp.moves.map(x=>({i:x.from.i,c:skMoveRow(x)}))})}
   return out}
 
 /* ---------- drawing ---------- */
@@ -462,6 +464,89 @@ function drawLoc(m){
     +(L.length?L.slice(0,S.show).map(o=>`<tr class="click" data-i="${o.i}">${cols.map((c,i)=>`<td class="${num[c[0]]?"":"t"}${i?"":" n"}">${cell(o,c[0])}</td>`).join("")}</tr>`).join(""):`<tr><td class="t" colspan="${cols.length}" style="color:var(--muted)">No location matches.</td></tr>`)
     +`</tbody></table></div>${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>`}
 
+/* One block per aisle with a square per location; cls gives each square its colour class and head the text beside the aisle name. */
+function aisleBlocks(m,cls,head){return m.aisles.map(a=>{const bays=[...new Set(a.bins.map(o=>o.bay))].sort(),lv=[...new Set(a.bins.map(o=>o.lv))].sort().reverse(),pos=[...new Set(a.bins.map(o=>o.pos))].sort(),at=new Map(a.bins.map(o=>[o.bay+o.lv+o.pos,o]));
+  return '<div class="aisle" id="aisle-'+esc(a.k)+'"><div class="a-h"><b>'+esc(rackName(a.k))+"</b><span>"+head(a)+"</span></div>"
+    +lv.map(l=>'<div class="rk"><b>'+esc(l)+"</b>"+bays.map(b=>pos.map((q,pi)=>{const o=at.get(b+l+q);return o?'<i class="c'+(pi?"":" g")+cls(o)+'" data-i="'+o.i+'"></i>':'<i class="c x'+(pi?"":" g")+'"></i>'}).join("")).join("")+"</div>").join("")
+    +'<div class="ax"><b></b>'+bays.map((b,i)=>'<span style="width:'+(pos.length*11-1)+'px">'+(pos.length>1||i%2===0?esc(b):"")+"</span>").join("")+"</div></div>"}).join("")}
+/* ---------- SKU consolidation ----------
+   Puts each SKU (product and stock type) into the fewest locations. Only rack locations that hold one SKU and are not blocked take
+   part, and stock stays in its storage area (storage types 1040 and 2010, the pallet racks, count as one area). SAP holds no capacity
+   for a location, so the largest quantity of the SKU found in one location today is taken as the amount known to fit. A move marked
+   Fits ends at or below it; a move marked Check space ends within the chosen allowance above it. A location always moves whole. */
+let SKc=null,SKk="";
+const skArea=st=>st==="1040"||st==="2010"?"Pallet racks":"Storage type "+st;
+function skuPlan(m){
+  if(!m.stock)return null;const tol=+S.skTol||0,key=MK+"|"+tol;if(SKc&&SKk===key)return SKc;
+  const by=new Map();let allLoc=0;
+  for(const o of m.bins){if(!o.L.length)continue;allLoc++;const q=new Map();
+    for(const x of o.L){const k=x.p+"|"+x.sk;let a=q.get(k);if(!a){a={p:x.p,d:x.d,sk:x.sk,q:0,hu:new Set(),gr:-1};q.set(k,a)}a.q+=x.q;if(x.hu)a.hu.add(x.hu);if(x.gr>=0&&(a.gr<0||x.gr<a.gr))a.gr=x.gr}
+    for(const [k,a] of q){let s=by.get(k);if(!s){s={k,p:a.p,d:a.d,sk:a.sk,locs:[],moves:[],qty:0};by.set(k,s)}
+      s.locs.push({o,q:Math.round(a.q*1000)/1000,hu:a.hu.size,gr:a.gr,ok:o.rack&&q.size===1&&!o.blk});s.qty+=a.q}}
+  const skus=[...by.values()],moves=[],role=new Map();
+  for(const s of skus){if(s.locs.length<2)continue;const areas=new Map();
+    for(const l of s.locs)if(l.ok){const g=skArea(l.o.st);(areas.get(g)||areas.set(g,[]).get(g)).push(l)}
+    for(const [g,E] of areas){if(E.length<2)continue;const cap=Math.max(...E.map(l=>l.q)),ord=(x,y)=>y.now-x.now||(x.o.lv<y.o.lv?-1:x.o.lv>y.o.lv?1:x.o.b<y.o.b?-1:1);
+      const rem=E.map(l=>Object.assign({now:l.q,got:[]},l)).sort(ord),keep=[],keep2=[];
+      for(const l of rem){const t=keep.find(k=>k.now+l.q<=cap+1e-9);if(t){t.now+=l.q;t.got.push([l,"Fits"])}else keep.push(l)}
+      for(const l of keep.slice().sort(ord)){const t=l.got.length?null:keep2.find(k=>k.now+l.q<=cap*(1+tol)+1e-9);if(t){t.now+=l.q;t.got.push([l,"Check space"])}else keep2.push(l)}
+      for(const k of keep2){let run=k.q;for(const [l,how] of k.got){run=Math.round((run+l.q)*1000)/1000;const mv={s,area:g,how,from:l.o,to:k.o,q:l.q,hu:l.hu,before:k.q,after:run,cap};s.moves.push(mv);moves.push(mv);role.set(l.o.i,how==="Fits"?1:2);if(!role.has(k.o.i))role.set(k.o.i,3)}}}
+    for(const l of s.locs)if(!role.has(l.o.i))role.set(l.o.i,4)}
+  const why=s=>{const E=s.locs.filter(l=>l.ok);return E.length<2?"Fewer than two rack locations holding only this SKU":new Set(E.map(l=>l.q)).size===1?"Every location holds the same quantity":"No two locations fit into one"};
+  const multi=skus.filter(s=>s.locs.length>1).sort((x,y)=>y.moves.length-x.moves.length||y.locs.length-x.locs.length||(x.p<y.p?-1:1));for(const s of multi)s.why=s.moves.length?"":why(s);
+  moves.sort((x,y)=>(x.how==="Fits"?0:1)-(y.how==="Fits"?0:1)||(x.s.p<y.s.p?-1:x.s.p>y.s.p?1:0)||(x.to.b<y.to.b?-1:1));
+  SKc={skus,multi,moves,role,allLoc,fits:moves.filter(x=>x.how==="Fits").length,units:moves.reduce((t,x)=>t+x.q,0),hus:moves.reduce((t,x)=>t+x.hu,0)};SKk=key;return SKc}
+const skMoveHead=["Product","Description","Stock type","Move from","Quantity to move","Handling units","Move to","In it now","In it after","Fullest location of this SKU","Fit","Storage"];
+const skMoveRow=x=>[x.s.p,x.s.d,x.s.sk,x.from.b,x.q,x.hu,x.to.b,x.before,x.after,x.cap,x.how,x.area];
+const skSkuHead=["Product","Description","Stock type","Total quantity","Locations now","Locations after","Locations freed","Why no move"];
+const skSkuRow=s=>[s.p,s.d,s.sk,Math.round(s.qty*1000)/1000,s.locs.length,s.locs.length-s.moves.length,s.moves.length,s.why];
+function drawSkuCon(m){
+  const p=skuPlan(m);
+  if(!p){$("view").innerHTML='<div class="empty"><strong>No stock export loaded yet</strong><span>This view needs the SAP stock export, the file HU consolidation uses, next to the storage bin export. Use Load export above or drag the file onto this page. The map and the moves are worked out again every time a new file is loaded.</span></div>';return}
+  const q=(S.skq||"").trim().toLowerCase(),hit=q?new Set(p.multi.filter(s=>(s.p+" "+s.d).toLowerCase().includes(q)).flatMap(s=>s.locs.map(l=>l.o.i))):null;
+  const mv=q?p.moves.filter(x=>(x.s.p+" "+x.s.d+" "+x.from.b+" "+x.to.b).toLowerCase().includes(q)):p.moves,sk=q?p.multi.filter(s=>(s.p+" "+s.d).toLowerCase().includes(q)):p.multi;
+  const cls=o=>{const r=p.role.get(o.i);if(hit&&!hit.has(o.i))return o.e?"":" so dim";return r===1?" d2":r===2?" d3":r===3?" rv":r===4?" sm":o.e?"":" so"};
+  const freed=new Map();for(const x of p.moves)freed.set(x.from.aisle,(freed.get(x.from.aisle)||0)+1);
+  const blocks=aisleBlocks(m,cls,a=>{const n=freed.get(a.k)||0;return n?nf(n)+(n===1?" location freed":" locations freed"):"No move"});
+  const fa=[...freed].sort((x,y)=>y[1]-x[1]),mx=Math.max(1,...fa.map(x=>x[1])),share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";
+  const tiles=[["SKUs in stock",nf(p.skus.length),""],["SKUs in more than one location",nf(p.multi.length),""],["Locations that can be freed",nf(p.moves.length),p.moves.length?"ok":""],["Moves that fit",nf(p.fits),"ok"],["Moves to check for space",nf(p.moves.length-p.fits),p.moves.length-p.fits?"p2":"ok"],["Handling units to move",nf(p.hus),""]];
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><input class="inp" id="skq" type="search" placeholder="Find a product or location" value="'+esc(S.skq||"")+'" style="min-width:16em">'
+    +'<label class="quiet" style="padding:0">Allow above the fullest location <select class="inp" id="skTol" style="margin-left:.4em">'+[[0,"Nothing, only moves that fit"],[.1,"10%"],[.25,"25%"],[.5,"50%"]].map(x=>'<option value="'+x[0]+'"'+(+S.skTol===x[0]?" selected":"")+">"+x[1]+"</option>").join("")+"</select></label></div>"
+    +'<div class="p-sub">Every SKU that sits in more than one location, and the moves that would put it into the fewest. SAP holds no capacity for a location, so the largest quantity of the SKU found in one location today is taken as the amount known to fit. A move that fits ends at or below it, and a move to check ends within the allowance chosen above. Stock stays in its own storage area, stock types are not mixed, and a location always moves whole. Receipt dates are not used.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +legend([["--i2","Moves out, fits"],["--i3","Moves out, check space"],["--good","Receives stock"],["--sk-stay","SKU in several locations, stays"],["--sk-other","Other stock"],["--c-empty","Empty"]])
+    +'<div class="aisles" style="margin-top:.8em">'+blocks+"</div>"
+    +'<div class="dgrid" style="margin-top:1em">'+panel("Locations freed by aisle","Where the moves empty locations. Select an aisle to see it on the warehouse map.",fa.length?'<div style="max-height:22em;overflow:auto">'+hb(fa.map(x=>({l:rackName(x[0]),go:x[0],seg:[[x[1]/mx*100,"--i2"]],r:"<b>"+nf(x[1])+"</b> · "+share(x[1],p.moves.length)})))+"</div>":'<div class="quiet">No move was found.</div>')
+    +panel("SKUs spread the widest","Most locations freed first.",table(["Product","Description","Now","After","Freed"],sk.slice(0,12).map(s=>({i:s.locs[0].o.i,c:[s.p,s.d,s.locs.length,s.locs.length-s.moves.length,s.moves.length]}))))
+    +panel("Move map",nf(mv.length)+(mv.length===1?" move":" moves")+", the ones that fit first. Each move empties the location it comes from. Select a line for what is in that location.",mv.length?table(skMoveHead,mv.map(x=>({i:x.from.i,c:skMoveRow(x)})),PAGE):'<div class="quiet">No move matches.</div>',true)
+    +panel("SKUs in more than one location",nf(sk.length)+" SKUs. The last column says why a SKU has no move.",sk.length?table(skSkuHead,sk.map(s=>({i:s.locs[0].o.i,c:skSkuRow(s)})),PAGE):'<div class="quiet">No SKU matches.</div>',true)+"</div>"}
+let skT;document.addEventListener("input",e=>{if(e.target.id==="skq"){const v=e.target.value;clearTimeout(skT);skT=setTimeout(()=>{S.skq=v;draw();const el=$("skq");if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
+document.addEventListener("change",e=>{if(e.target.id==="skTol"){S.skTol=+e.target.value;draw()}});
+
+/* ---------- clear an aisle ----------
+   Every location with stock in the chosen aisle is given one empty, unblocked rack location in another aisle: same storage type,
+   the same level when there is one, and the nearest aisle first. A location's stock moves as a whole. */
+function clearPlan(m,k){
+  const idx=new Map(m.aisles.map((a,i)=>[a.k,i])),a=m.aisles.find(x=>x.k===k);if(!a)return null;
+  const src=a.bins.filter(o=>!o.e).sort((x,y)=>x.b<y.b?-1:1),free=m.bins.filter(o=>o.rack&&o.aisle!==k&&o.e&&!o.blk),used=new Set(),moves=[],stuck=[];
+  for(const o of src){if(o.rb){stuck.push([o,"Blocked for stock removal"]);continue}
+    let best=null,bs=Infinity;for(const t of free){if(used.has(t.i)||t.st!==o.st)continue;const sc=(t.lv===o.lv?0:50)+Math.abs(idx.get(t.aisle)-idx.get(k))+(t.b<o.b?.001:0);if(sc<bs){bs=sc;best=t}}
+    if(best){used.add(best.i);moves.push([o,best])}else stuck.push([o,"No empty location in storage type "+o.st])}
+  return {a,src,moves,stuck}}
+function drawLab(m){
+  const cand=m.aisles.filter(a=>a.occ>0),has=!!m.stock;
+  if(!S.labA||!cand.some(a=>a.k===S.labA))S.labA=(cand.slice().sort((x,y)=>x.occ/x.n-y.occ/y.n)[0]||{}).k||"";
+  const p=clearPlan(m,S.labA);if(!p){$("view").innerHTML='<div class="empty"><strong>No aisle holds stock</strong><span>Load a storage bin export with stock in the racks.</span></div>';return}
+  const hus=p.moves.reduce((t,x)=>t+x[0].hu,0),same=p.moves.filter(x=>x[0].lv===x[1].lv).length,to=new Map();for(const x of p.moves)to.set(x[1].aisle,(to.get(x[1].aisle)||0)+1);
+  const dest=[...to].sort((x,y)=>y[1]-x[1]),mx=Math.max(1,...dest.map(x=>x[1]));
+  const tiles=[["Locations with stock",nf(p.src.length),""],["Moves planned",nf(p.moves.length),"ok"],["Handling units to move",nf(hus),""],["Kept on the same level",pct(same,p.moves.length),""],["No home found",nf(p.stuck.length),p.stuck.length?"p1":"ok"],["Aisle after the moves",p.stuck.length?nf(p.stuck.length)+" left":"Empty",p.stuck.length?"p2":"ok"]];
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><label class="quiet" style="padding:0">Aisle to clear <select class="inp" id="labA" style="margin-left:.4em">'+cand.map(a=>'<option value="'+esc(a.k)+'"'+(a.k===S.labA?" selected":"")+'>'+esc(rackName(a.k))+" ("+nf(a.occ)+" of "+nf(a.n)+" in use)</option>").join("")+'</select></label><button type="button" class="linkbtn" data-go="'+esc(S.labA)+'">Show this aisle on the map</button></div>'
+    +'<div class="p-sub">Picks an aisle and finds every location in it a new home, so the whole aisle can be emptied. Each location moves as a whole to an empty, unblocked rack location of the same storage type, on the same level when one exists, in the nearest aisle. It starts on the emptiest aisle.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +'<div class="dgrid">'+panel("Where the stock goes","Moves by the aisle they land in.",dest.length?hb(dest.map(x=>({l:rackName(x[0]),go:x[0],seg:[[x[1]/mx*100,"--c-one"]],r:"<b>"+nf(x[1])+"</b> · "+pct(x[1],p.moves.length)}))):'<div class="quiet">No move could be planned.</div>')
+    +panel("Locations with no home",p.stuck.length?"These stay in the aisle under this rule.":"",p.stuck.length?table(["Location","Storage type","Handling units","Why"],p.stuck.map(x=>({i:x[0].i,c:[x[0].b,x[0].st,x[0].hu,x[1]]})),PAGE):'<div class="quiet">Every location found a home.</div>')
+    +panel("Move list","From the aisle being cleared to its new location. Select a line for what is in the location.",table(["From","To","Storage type","Level","Handling units"].concat(has?["Products","Quantity"]:[]),p.moves.map(x=>({i:x[0].i,c:[x[0].b,x[1].b,x[0].st,x[0].lv===x[1].lv?"Same":x[0].lv+" to "+x[1].lv,x[0].hu].concat(has?[x[0].prod,x[0].qty]:[])})),PAGE),true)+"</div>"}
+
 function draw(){
   if(!S.role)return;
   const b=S.D.bins,s=S.D.stock,m=model();
@@ -484,7 +569,7 @@ function draw(){
     ["hot","Blocked",nf(m.blk),"locations that cannot be used","opp","blocked"]];
   if(m.stock)T.push(["","Products in stock",nf(m.stock.prods),nf(m.stock.units)+" units on "+nf(m.stock.lines)+" stock lines","loc",""]);
   $("hero").innerHTML=T.map(t=>`<button type="button" class="${t[0]}" data-tab="${t[4]}" data-open="${t[5]}"><div class="k">${t[1]}</div><div class="v">${t[2]}</div><div class="s">${esc(t[3])}</div></button>`).join("");
-  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc})[S.tab](m);
+  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab})[S.tab](m);
   $("note").hidden=false;
   $("note").innerHTML=`This view shows stock on hand only, not transactions. It is built from the SAP storage bin export: a location has stock when SAP does not mark it empty, and days are counted to ${mdyDay(m.day)}, the day that file was loaded. `
     +(m.stock?"What is in each location comes from the SAP stock export, the same file HU consolidation uses. ":"Load the SAP stock export as well (the file HU consolidation uses) to see the products and quantities in each location. ")
@@ -518,7 +603,7 @@ let typeT;
 document.addEventListener("input",e=>{const id=e.target.id,v=e.target.value;
   if(id==="mapQ"||id==="locQ"){clearTimeout(typeT);typeT=setTimeout(()=>{if(id==="mapQ")S.mapQ=v;else{S.f.q=v;S.show=PAGE}draw();const el=$(id);if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
 document.addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
-  if(id==="mapSt"){S.mapSt=v;draw()}else if(id==="idleSel"){S.idle=+v;draw()}
+  if(id==="labA"){S.labA=v;draw()}else if(id==="mapSt"){S.mapSt=v;draw()}else if(id==="idleSel"){S.idle=+v;draw()}
   else if(id==="locStat"||id==="locSt"||id==="locA"){S.f[id==="locStat"?"stat":id==="locSt"?"st":"aisle"]=v;S.show=PAGE;draw()}});
 const tip=$("tip");
 $("view").addEventListener("mouseover",e=>{const c=e.target.closest("i.c[data-i]"),m=M;if(!c||!m){tip.hidden=true;return}const o=m.bins[+c.dataset.i];
@@ -558,6 +643,7 @@ $("xlsBtn").addEventListener("click",()=>{
   for(const o of opps(m))if(o.rows.length)sheet(o.title.replace("Rack locations","Locations").replace("Locations with stock but no handling unit","Stock with no handling unit"),o.head,o.rows.map(r=>r.c.map(v=>v==null?"":v)));
   sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"]:[]),
     m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty]:[])));
+  {const sp=skuPlan(m);if(sp&&sp.moves.length){sheet("SKU consolidation moves",skMoveHead,sp.moves.map(skMoveRow));sheet("SKUs in several locations",skSkuHead,sp.multi.map(skSkuRow))}}
   const t=new Date();XLSX.writeFile(wb,"CEVA Inventory View "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx")});
 
 /* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
