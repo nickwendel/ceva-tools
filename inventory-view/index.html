@@ -8,7 +8,7 @@
 <link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
 <style>
 /* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
-   Layout: header, headline tiles, then six views (overview, warehouse map, opportunities, SKU consolidation, clear an aisle, locations). Dark only. */
+   Layout: header, headline tiles, then eight views (overview, warehouse map, opportunities, pick heat map, commodity and velocity, SKU consolidation, clear an aisle, locations). Dark only. */
 :root{
   --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
   --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
@@ -300,12 +300,12 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
-const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
+const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["heat","Pick heat map"],["com","Commodity and velocity"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
 /* A rack location is named aisle-bay-level and position, such as 06-08-E1 or HVP1-02-A2. Anything else is a floor, staging or work location. */
 const RACK=/^(.+)-(\d+)-([A-Z])(\d)$/;
 const IDLE=[[7,"0 to 7 days"],[30,"8 to 30 days"],[60,"31 to 60 days"],[90,"61 to 90 days"],[Infinity,"Over 90 days"]];
 const PAGE=200;
-const S={skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
+const S={hw:"90",easy:"",com:"",skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?0:d});
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -323,7 +323,25 @@ let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=fa
    In S.D a value is undefined while loading, null when it could not be read and false when nothing is loaded yet. */
 function startData(){
   const {Fs,fs}=S.fb,one=(id,key)=>S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview",id),snap=>{S.D[key]=snap.exists()?(snap.data()||{}):false;draw()},()=>{S.D[key]=null;draw()}));
-  one("bins","bins");one("stock","stock")}
+  one("bins","bins");one("stock","stock");
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","picks"),snap=>{let d=false;if(snap.exists()){const x=snap.data()||{};try{d={at:+x.at||1,file:x.file,rows:JSON.stringify(pickRows(JSON.parse(x.rows)))}}catch(_){d=false}}S.D.picks=d;draw()},()=>{S.D.picks=null;draw()}));
+  loadCom()}
+/* invview/picks holds picks per day (see parsePickView in ../assets/sap-export.js). The views want them per location and per product
+   for the last 30, 90 and 120 days, counted back from the newest pick: [bin, 30, 90, 120, 0, last pick day, and the same three naming no product]. */
+function pickRows(j){const max=+j.max,bins=[],prods=[];let n=0;
+  for(const a of j.b||[]){const r=[a[0],0,0,0,0,-1,0,0,0];for(let i=1;i+2<a.length;i+=3){const age=max-a[i],c=a[i+1],z=a[i+2];n+=c;if(age<30){r[1]+=c;r[6]+=z}if(age<90){r[2]+=c;r[7]+=z}r[3]+=c;r[8]+=z;if(a[i]>r[5])r[5]=a[i]}bins.push(r)}
+  for(const a of j.p||[]){const r=[a[0],0,0,0];for(let i=1;i+1<a.length;i+=2){const age=max-a[i],c=a[i+1];if(age<30)r[1]+=c;if(age<90)r[2]+=c;r[3]+=c}prods.push(r)}
+  return {v:2,min:+j.min,max,n,bins,prods}}
+/* The commodity of a part number comes from the Basic Name in the part number report loaded in the Part number lookup tool. A group
+   that cannot read that tool, or a site with no report loaded, falls back to the product descriptions. */
+async function loadCom(){const {Fs,fs}=S.fb;
+  try{const ms=await Fs.getDoc(Fs.doc(fs,"partsmeta","current"));if(!ms.exists()){S.D.com=false;return}
+    const m=ms.data(),n=Math.min(+m.n||0,12),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"partsdata",m.gen+"-"+i))));
+    const parts=docs.map(d=>d.data().d.toUint8Array());let u8=new Uint8Array(parts.reduce((t,x)=>t+x.length,0)),o=0;for(const p of parts){u8.set(p,o);o+=p.length}
+    if(m.z)u8=new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const by={};for(const r of JSON.parse(new TextDecoder().decode(u8))){const p=String(r[0]||"").trim(),k=String(r[5]||"").trim();if(p&&k)(by[k]=by[k]||[]).push(p)}
+    S.D.com={at:+m.at||1,rows:JSON.stringify({by})};draw()}
+  catch(_){S.D.com=false}}
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D={};M=null;MK=""}
 
 /* ---------- the picture of the warehouse ----------
@@ -469,6 +487,136 @@ function aisleBlocks(m,cls,head){return m.aisles.map(a=>{const bays=[...new Set(
   return '<div class="aisle" id="aisle-'+esc(a.k)+'"><div class="a-h"><b>'+esc(rackName(a.k))+"</b><span>"+head(a)+"</span></div>"
     +lv.map(l=>'<div class="rk"><b>'+esc(l)+"</b>"+bays.map(b=>pos.map((q,pi)=>{const o=at.get(b+l+q);return o?'<i class="c'+(pi?"":" g")+cls(o)+'" data-i="'+o.i+'"></i>':'<i class="c x'+(pi?"":" g")+'"></i>'}).join("")).join("")+"</div>").join("")
     +'<div class="ax"><b></b>'+bays.map((b,i)=>'<span style="width:'+(pos.length*11-1)+'px">'+(pos.length>1||i%2===0?esc(b):"")+"</span>").join("")+"</div></div>"}).join("")}
+/* ---------- pick heat map and slotting ----------
+   Picks are counted per location from the warehouse task export (confirmed picks out of a storage bin). A location is fast when it is in
+   the top fifth of the picked rack locations. Easy reach levels are a choice on the page. Picks belong to the location, so they describe
+   what was picked from it during the period, which may not be the stock sitting in it today. */
+let PKc=null,PKk=0;
+function picks(){const d=S.D.picks;if(!d)return null;if(PKc&&PKk===d.at)return PKc;let j=null;try{j=JSON.parse(d.rows)}catch(_){}
+  if(!j||!Array.isArray(j.bins))return null;PKc={min:j.min,max:j.max,n:j.n,by:new Map(j.bins.map(r=>[r[0],r])),prods:Array.isArray(j.prods)?j.prods:[]};PKk=d.at;return PKc}
+const WIN=[["30","Last 30 days",1,30],["90","Last 90 days",2,90],["all","Last 120 days",3,0]];
+function heatData(m){
+  const pk=picks();if(!pk)return null;
+  const w=WIN.find(x=>x[0]===S.hw)||WIN[1],n=o=>{const r=pk.by.get(o.b);return r?r[w[2]]:0},last=o=>{const r=pk.by.get(o.b);return r?r[5]:-1};
+  const from=w[3]?Math.max(pk.min,pk.max-w[3]+1):pk.min,rk=m.bins.filter(o=>o.rack),known=new Set(m.bins.map(o=>o.b));
+  let all=0,off=0;for(const r of pk.by.values()){all+=r[w[2]];if(!known.has(r[0]))off+=r[w[2]]}
+  const picked=rk.filter(o=>n(o)>0).sort((x,y)=>n(y)-n(x)),tot=picked.reduce((t,o)=>t+n(o),0),floor=m.bins.filter(o=>!o.rack).reduce((t,o)=>t+n(o),0);
+  const nFast=Math.ceil(picked.length*.2),fast=new Set(picked.slice(0,nFast).map(o=>o.i)),fastPicks=picked.slice(0,nFast).reduce((t,o)=>t+n(o),0);
+  /* up to five colour steps, cut at the middle, the top quarter, the top tenth and the top 3% of picked locations */
+  const asc=picked.map(n).reverse(),cuts=[...new Set([.5,.75,.9,.97].map(q=>asc[Math.min(asc.length-1,Math.floor(asc.length*q))]||0))],bk=v=>{let k=0;for(const c of cuts)if(v>=c)k++;return Math.min(4,k+(4-cuts.length))};
+  const rng=[0,1,2,3,4].map(k=>{const v=asc.filter(x=>bk(x)===k);return v.length?[v[0],v[v.length-1]]:null});
+  const lvs=[...new Set(rk.map(o=>o.lv))].sort();if(!S.easy||!lvs.includes(S.easy))S.easy=lvs[Math.min(1,lvs.length-1)]||"";
+  const easy=o=>o.lv<=S.easy,easyPicks=picked.filter(easy).reduce((t,o)=>t+n(o),0);
+  const quiet=rk.filter(o=>easy(o)&&!o.blk&&n(o)===0),byA=new Map();for(const o of quiet){let a=byA.get(o.aisle);if(!a){a=[];byA.set(o.aisle,a)}a.push(o)}
+  const taken=new Set(),near=o=>{let best=null,bs=Infinity;for(const t of byA.get(o.aisle)||[]){if(taken.has(t.i)||t.st!==o.st&&!t.e)continue;const sc=Math.abs(+t.bay-+o.bay)+(t.e?0:.5)+(t.st===o.st?0:.25);if(sc<bs){bs=sc;best=t}}if(best)taken.add(best.i);return best};
+  const fastHigh=picked.filter(o=>fast.has(o.i)&&!easy(o)).map(o=>{const t=near(o);return {o,n:n(o),t}});
+  const slowEasy=quiet.filter(o=>!o.e).sort((x,y)=>(y.idle==null?-1:y.idle)-(x.idle==null?-1:x.idle));
+  const grp=(key)=>{const g=new Map();for(const o of rk){const k=key(o);let a=g.get(k);if(!a){a={k,n:0,p:0,loc:0};g.set(k,a)}a.n++;const v=n(o);a.p+=v;if(v)a.loc++}return [...g.values()]};
+  return {pk,w,from,n,last,rk,picked,tot,all,off,floor,nFast,fastPicks,bk,rng,lvs,easyPicks,fastHigh,slowEasy,
+    levels:grp(o=>o.lv).sort((x,y)=>x.k<y.k?1:-1),aisles:grp(o=>o.aisle).sort((x,y)=>y.p-x.p)}}
+const heatFast=(h,has)=>[["Location","Storage type","Level","Picks","Last pick"].concat(has?["Products now"]:[]).concat(["Nearest easy reach location with no picks","That location"]),
+  h.fastHigh.map(x=>({i:x.o.i,c:[x.o.b,x.o.st,x.o.lv,x.n,mdyDay(h.last(x.o))].concat(has?[x.o.prod]:[]).concat([x.t?x.t.b:"None in this aisle",x.t?(x.t.e?"Empty, move in":"Has stock, swap"):""])}))];
+const heatSlow=(h,has)=>[["Location","Storage type","Level","Handling units","Last movement","Days since","Last pick in the file"].concat(has?["Products","Quantity"]:[]),
+  h.slowEasy.map(o=>({i:o.i,c:[o.b,o.st,o.lv,o.hu,mdyDay(o.lm),o.idle,mdyDay(h.last(o))].concat(has?[o.prod,o.qty]:[])}))];
+function drawHeat(m){
+  const h=heatData(m),has=!!m.stock;
+  if(!h){$("view").innerHTML='<div class="empty"><strong>No picks loaded yet</strong><span>This view needs the SAP warehouse task export, the same file the transactions tool uses. Load it with Load export above or on the Data upload page. Picks are kept for the last 120 days, and each load adds to them.</span></div>';return}
+  const share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a",mxL=Math.max(1,...h.levels.map(x=>x.p)),mxA=Math.max(1,...h.aisles.map(x=>x.p));
+  const tiles=[["Picks from rack locations",nf(h.tot),""],["Rack locations picked",nf(h.picked.length)+" · "+share(h.picked.length,h.rk.length),""],["Share of picks from the busiest fifth",share(h.fastPicks,h.tot),""],
+    ["Picks from easy reach levels",share(h.easyPicks,h.tot),""],["Fast locations above easy reach",nf(h.fastHigh.length),h.fastHigh.length?"p2":"ok"],["Easy reach stock with no picks",nf(h.slowEasy.length),h.slowEasy.length?"p2":"ok"]];
+  const cls=o=>{const v=h.n(o);return v?" d"+h.bk(v):o.e?"":" f4"};
+  const blocks=aisleBlocks(m,cls,a=>{const p=a.bins.reduce((t,o)=>t+h.n(o),0);return nf(p)+" picks · "+share(p,h.tot)});
+  const lg=h.rng.map((r,k)=>r?["--i"+k,(r[0]===r[1]?nf(r[0]):nf(r[0])+" to "+nf(r[1]))+(r[1]===1?" pick":" picks")]:null).filter(Boolean).concat([["--c-nohu","Stock, no picks"],["--c-empty","Empty, no picks"]]);
+  const F=heatFast(h,has),Sl=heatSlow(h,has);
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><div class="segm" role="group" aria-label="Period">'+WIN.map(x=>'<button type="button" data-hw="'+x[0]+'" aria-pressed="'+(x[0]===h.w[0])+'">'+x[1]+"</button>").join("")+"</div>"
+    +'<label class="quiet" style="padding:0">Easy reach levels <select class="inp" id="heatEasy" style="margin-left:.4em">'+h.lvs.map(l=>'<option value="'+esc(l)+'"'+(l===S.easy?" selected":"")+">"+(l===h.lvs[0]?esc(l)+" only":esc(h.lvs[0])+" to "+esc(l))+"</option>").join("")+"</select></label>"
+    +'<span class="quiet">Picks from '+mdyDay(h.from)+" to "+mdyDay(h.pk.max)+"</span></div>"
+    +'<div class="p-sub">Where the picking happens, location by location. A location is fast when it is in the busiest fifth of the picked rack locations, and the easy reach levels are the ones chosen above. Picks are counted for the location, so they show what was picked from it in the period, which may not be the stock in it today.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +legend(lg)+'<div class="aisles" style="margin-top:.8em">'+blocks+"</div>"
+    +'<div class="dgrid" style="margin-top:1em">'+panel("Picks by rack level","Floor level at the bottom.",hb(h.levels.map(x=>({l:"Level "+x.k,seg:[[x.p/mxL*100,x.k<=S.easy?"--good":"--i3"]],r:"<b>"+nf(x.p)+"</b> · "+share(x.p,h.tot)})))+legend([["--good","Easy reach"],["--i3","Above easy reach"]]))
+    +panel("Picks by aisle","Busiest first. Select an aisle to see it on the warehouse map.",'<div style="max-height:22em;overflow:auto">'+hb(h.aisles.map(x=>({l:rackName(x.k),go:x.k,seg:[[x.p/mxA*100,"--i1"]],r:"<b>"+nf(x.p)+"</b> · "+nf(x.loc)+" of "+nf(x.n)+" picked"})))+"</div>")
+    +panel("Fast locations above easy reach",nf(h.fastHigh.length)+" of the "+nf(h.nFast)+" busiest locations sit above level "+esc(S.easy)+". Each is offered the nearest easy reach location in its aisle that had no picks: an empty one to move into, or one whose stock could swap places.",h.fastHigh.length?table(F[0],F[1],PAGE):'<div class="quiet">None.</div>',true)
+    +panel("Easy reach stock with no picks","Locations with stock on the easy reach levels that had no pick in the period, longest without any movement first. This is the stock to move up or back to free the good spots.",h.slowEasy.length?table(Sl[0],Sl[1],PAGE):'<div class="quiet">None.</div>',true)+"</div>"
+    +'<div class="p-sub" style="margin-top:1em">'+nf(h.all)+" picks in the period. "+nf(h.floor)+" came from floor, staging or work locations and "+nf(h.off)+" from locations that are not in the storage bin export; neither is on the map.</div>"}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-hw]");if(b){S.hw=b.dataset.hw;draw()}});
+document.addEventListener("change",e=>{if(e.target.id==="heatEasy"){S.easy=e.target.value;draw()}});
+
+/* ---------- commodity and velocity ----------
+   Commodity of a part number: the Basic Name in the Lenovo part number report when the part is listed there, else the commodity word
+   the SAP product description starts with. Picks are tied to a part number when the pick line names the product, or when it does not
+   and the location it came from holds exactly one part number today. Picks that cannot be tied are left out and counted on the page.
+   Velocity class: commodities in order of picks, A up to 80% of the tied picks, B up to 95%, C the rest.
+   Suggestion: by picks per location against the average of all commodities. Over 1.25 times the average earns easy reach; under 0.75 times gives it up. */
+const EXTRA=["WATERLOOP"],NOC="Not classified";
+let CMc=null,CMk=-1;
+function comRef(){const d=S.D.com,at=d?d.at:0;if(CMc&&CMk===at)return CMc;let j=null;if(d)try{j=JSON.parse(d.rows)}catch(_){}
+  const map=new Map(),names=new Set(EXTRA);if(j&&j.by)for(const k in j.by){names.add(k);for(const p of j.by[k])map.set(p,k)}
+  const g=new Map();for(const [p,k] of map){const x=p.slice(0,3);let c=g.get(x);if(!c){c=new Map();g.set(x,c)}c.set(k,(c.get(k)||0)+1)}
+  const pre=new Map();for(const [x,c] of g){let t=0,b="",bn=0;for(const [k,n] of c){t+=n;if(n>bn){bn=n;b=k}}if(t>=20&&bn/t>=.95)pre.set(x,b)}
+  CMc={map,pre,names:[...names].sort((a,b)=>b.length-a.length).map(n=>[n,n.toUpperCase()])};CMk=at;return CMc}
+/* In order: the Lenovo report, the commodity word the description starts with, a word inside the description, then the first three
+   characters of the part number when at least 20 listed parts share them and 95% of those are one commodity. */
+const KEYW=[[/\b(TAPE|BAG|WRAP|CARTON|FOAM|CONTAINER|MULTIPACK|MULITPK|PKG)\b/,"PACKAGING"],[/TRANSC/,"TRANSCVR"],[/\bPDU\b/,"PDU"],[/CABLE|\bDAC\b|CAT5E|CAT6/,"CABLE"],[/\d+GB \dRX\d/,"MEMORY"],[/NVME|\bSSD\b/,"SSD"]];
+function comOf(ref,p,d){const k=ref.map.get(p);if(k)return [k,"Lenovo report"];const u=String(d||"").toUpperCase();
+  for(const n of ref.names)if(u===n[1]||u.startsWith(n[1]+" "))return [n[0],"Description, first word"];
+  if(!ref.map.size){const w=/^([A-Z][A-Z_]{2,})(?=[ ,]|$)/.exec(u);if(w)return [w[1],"Description, first word"]}
+  if(/^(0000|X0000)/.test(p))return ["PACKAGING","Part number starts 0000 or X0000"];
+  for(const w of KEYW)if(w[0].test(u))return [w[1],"Description, key word"];
+  const x=ref.pre.get(String(p).slice(0,3));if(x)return [x,"Part number prefix "+String(p).slice(0,3)];
+  return [NOC,""]}
+function parseParts(sheets){
+  for(const a of sheets){const h=(a[0]||[]).map(x=>String(x).trim()),l=h.indexOf("Lpart Number"),b=h.indexOf("Basic Name");if(l<0||b<0)continue;
+    const by={};let n=0;for(let i=1;i<a.length;i++){const p=String(a[i][l]??"").trim(),k=String(a[i][b]??"").trim();if(p&&k){(by[k]=by[k]||[]).push(p);n++}}
+    if(n)return {n,by}}
+  throw new Error("not the part number report")}
+function comData(m){
+  if(!m.stock)return null;
+  const ref=comRef(),pk=picks(),w=WIN.find(x=>x[0]===S.hw)||WIN[1],col=w[2];
+  const lvs=[...new Set(m.bins.filter(o=>o.rack).map(o=>o.lv))].sort();if(!S.easy||!lvs.includes(S.easy))S.easy=lvs[Math.min(1,lvs.length-1)]||"";
+  const C=new Map(),P=new Map(),byB=new Map(),get=k=>{let c=C.get(k);if(!c){c={k,prods:new Set(),bins:[],hus:new Set(),units:0,picks:0,easy:0,rack:0,aisles:new Map(),idle:[]};C.set(k,c)}return c};
+  let fromRef=0;
+  for(const o of m.bins){o._com=null;byB.set(o.b,o);if(!o.L.length)continue;const seen=new Set();
+    for(const x of o.L){const ks=comOf(ref,x.p,x.d),k=ks[0],c=get(k);c.prods.add(x.p);if(x.hu)c.hus.add(x.hu);c.units+=x.q;
+      let p=P.get(x.p);if(!p){p={p:x.p,d:x.d,k,src:ks[1],bins:new Set(),hus:new Set(),q:0,picks:0};P.set(x.p,p);if(ref.map.has(x.p))fromRef++}p.bins.add(o.b);if(x.hu)p.hus.add(x.hu);p.q+=x.q;
+      if(!seen.has(k)){seen.add(k);c.bins.push(o);if(o.rack){c.rack++;if(o.lv<=S.easy)c.easy++;c.aisles.set(o.aisle,(c.aisles.get(o.aisle)||0)+1)}if(o.idle!=null)c.idle.push(o.idle)}}
+    o._com=seen}
+  let total=0,tied=0;
+  if(pk){for(const r of pk.prods){const n=r[col];total+=n;const p=P.get(r[0]);if(p){p.picks+=n;C.get(p.k).picks+=n;tied+=n}}
+    for(const r of pk.by.values()){const n=r.length>6?r[5+col]:r[col];total+=n;const o=byB.get(r[0]);if(o&&o.np===1&&o.L.length){const p=P.get(o.L[0].p);p.picks+=n;C.get(p.k).picks+=n;tied+=n}}}
+  const list=[...C.values()].sort((x,y)=>y.picks-x.picks||y.bins.length-x.bins.length),avg=(tied/Math.max(1,list.reduce((t,c)=>t+c.bins.length,0)))||1;let cum=0;
+  for(const c of list){c.cls=!c.picks?"None":cum<tied*.8?"A":cum<tied*.95?"B":"C";cum+=c.picks;
+    c.locs=c.bins.length;c.es=c.rack?c.easy/c.rack:null;const as=[...c.aisles].sort((x,y)=>y[1]-x[1]);c.na=as.length;c.top2=c.rack?as.slice(0,2).reduce((t,x)=>t+x[1],0)/c.rack:0;
+    c.main=as.slice(0,3).map(x=>x[0]+" ("+Math.round(x[1]/c.rack*100)+"%)").join(", ");c.idle.sort((x,y)=>x-y);c.med=c.idle.length?c.idle[Math.floor(c.idle.length/2)]:null;c.ppl=c.locs?c.picks/c.locs:0;
+    const dn=c.ppl/avg;c.say=c.es==null?"Not in the racks":dn>1.25?(c.es<.6?"Bring down to easy reach":c.na>4&&c.top2<.6?"Pull together into one zone near the front":"Well placed, protect these spots")
+      :dn<.75?(c.es>.4?"Move up or to the far aisles to free easy reach":"Leave as is"):"Leave as is"}
+  return {list,P,total,tied,fromRef,pk,w,nProd:P.size,noc:C.get(NOC)}}
+const comHead=["Commodity","Velocity class","Part numbers","Locations","Handling units","Units","Picks","Picks per location","On easy reach levels","Aisles","Main aisles","Median days since movement","First suggestion"];
+const comRow=c=>[c.k,c.cls,c.prods.size,c.locs,c.hus.size,Math.round(c.units),c.picks,Math.round(c.ppl*10)/10,c.es==null?"":Math.round(c.es*100)+"%",c.na,c.main,c.med==null?"":c.med,c.say];
+const comPartHead=["Part number","Description","Commodity","How it was classified","Locations","Handling units","Quantity","Picks"];
+const comParts=(d,k)=>[...d.P.values()].filter(p=>!k||p.k===k).sort((x,y)=>y.picks-x.picks||y.bins.size-x.bins.size).map(p=>[p.p,p.d,p.k,p.src,p.bins.size,p.hus.size,Math.round(p.q*1000)/1000,p.picks]);
+function drawCom(m){
+  const d=comData(m);
+  if(!d){$("view").innerHTML='<div class="empty"><strong>The stock export is needed</strong><span>Commodity comes from the part numbers in stock. Load the SAP stock export with Load exports above.</span></div>';return}
+  const L=d.list,share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";if(!S.com||!L.some(c=>c.k===S.com))S.com=(L[0]||{}).k||"";
+  const sel=L.find(c=>c.k===S.com),A=L.filter(c=>c.cls==="A"),locAll=L.reduce((t,c)=>t+c.locs,0),mxP=Math.max(1,...L.map(c=>c.picks)),mxL=Math.max(1,...L.map(c=>c.locs));
+  const classed=d.nProd-(d.noc?d.noc.prods.size:0);
+  const tiles=[["Commodities in stock",nf(L.length-(d.noc?1:0)),""],["Part numbers given a commodity",nf(classed)+" of "+nf(d.nProd),classed===d.nProd?"ok":""],["Picks tied to a part number",d.pk?share(d.tied,d.total):"No picks loaded",d.pk&&d.tied/d.total<.7?"p2":"ok"],
+    ["Class A commodities",nf(A.length),""],["Their share of picks",share(A.reduce((t,c)=>t+c.picks,0),d.tied),""],["Their share of locations",share(A.reduce((t,c)=>t+c.locs,0),locAll),""]];
+  const pill=c=>'<span class="pill'+(c==="A"?" p1":c==="B"?" p2":"")+'">'+c+"</span>",bar=(v,mx,col)=>'<span class="meter" style="width:'+Math.max(v?2:0,v/mx*60)+'px;background:var('+col+')"></span>';
+  const rows=L.map(c=>'<tr class="click'+(c.k===S.com?" sel":"")+'" data-com="'+esc(c.k)+'"><td class="t n">'+esc(c.k)+'</td><td class="t">'+pill(c.cls)+"</td><td>"+nf(c.prods.size)+"</td><td>"+bar(c.locs,mxL,"--i1")+nf(c.locs)+"</td><td>"+nf(c.hus.size)+"</td><td>"+bar(c.picks,mxP,"--i3")+nf(c.picks)+"</td><td>"+nf(c.ppl,1)+"</td><td>"+(c.es==null?"":Math.round(c.es*100)+"%")+"</td><td>"+nf(c.na)+'</td><td class="t">'+esc(c.main)+"</td><td>"+(c.med==null?"":nf(c.med))+'</td><td class="t w">'+esc(c.say)+"</td></tr>").join("");
+  const hit=o=>o._com&&o._com.has(S.com),cls=o=>hit(o)?(o._com.size>1?" f2":" f1"):o.e?" dim":" dim f4";
+  const parts=comParts(d,S.com);
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><div class="segm" role="group" aria-label="Period">'+WIN.map(x=>'<button type="button" data-hw="'+x[0]+'" aria-pressed="'+(x[0]===d.w[0])+'">'+x[1]+"</button>").join("")+"</div>"
+    +'<label class="quiet" style="padding:0">Easy reach levels <select class="inp" id="heatEasy" style="margin-left:.4em">'+[...new Set(m.bins.filter(o=>o.rack).map(o=>o.lv))].sort().map((l,i,a)=>'<option value="'+esc(l)+'"'+(l===S.easy?" selected":"")+">"+(i?esc(a[0])+" to "+esc(l):esc(l)+" only")+"</option>").join("")+"</select></label></div>"
+    +'<div class="p-sub">Every part number in stock is given a commodity, then each commodity is ranked by how much it is picked and how much room it takes. Class A is the commodities that make up the first 80% of picks, B the next 15%, C the rest. The first suggestion compares the picks per location of each commodity with the average: well above it earns easy reach, well below gives it up. '
+    +(d.pk?share(d.tied,d.total)+" of the picks in the period are tied to a part number: a pick is counted when its line names the product, or when it names none and the location it came from holds one part number today.":"Load a warehouse task export to add picks.")+"</div>"
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +'<section class="b-panel"><div class="p-head"><h2>Commodities</h2><span class="p-page">Select one to see where it sits</span></div><div class="p-body"><div class="scroll" style="max-height:30em;overflow-y:auto"><table><thead><tr>'+["Commodity","Class","Part numbers","Locations","Handling units","Picks","Picks per location","On easy reach","Aisles","Main aisles","Median days since movement","First suggestion"].map((x,i)=>"<th"+([0,1,9,11].includes(i)?' class="t"':"")+">"+x+"</th>").join("")+"</tr></thead><tbody>"+rows+"</tbody></table></div></div></section>"
+    +(sel?'<div style="margin-top:1em">'+panel(sel.k+": where it sits",nf(sel.locs)+" locations in "+nf(sel.na)+" aisles, "+nf(sel.picks)+" picks in the period. "+esc(sel.say)+".",legend([["--c-one",sel.k],["--c-multi",sel.k+" sharing the location with another commodity"]])+'<div class="aisles" style="margin-top:.8em">'+aisleBlocks(m,cls,a=>{const n=sel.aisles.get(a.k)||0;return n?nf(n)+" locations":""})+"</div>",true)+"</div>"
+      +'<div style="margin-top:1em">'+panel(sel.k+": part numbers","Busiest first.",table(comPartHead,parts.map(r=>({c:r})),PAGE),true)+"</div>":"")}
+document.addEventListener("click",e=>{const r=e.target.closest("[data-com]");if(r){S.com=r.dataset.com;draw();const p=document.querySelector(".aisles");if(p)p.scrollIntoView({block:"nearest"})}});
+
 /* ---------- SKU consolidation ----------
    Puts each SKU (product and stock type) into the fewest locations. Only rack locations that hold one SKU and are not blocked take
    part, and stock stays in its storage area (storage types 1040 and 2010, the pallet racks, count as one area). SAP holds no capacity
@@ -569,7 +717,7 @@ function draw(){
     ["hot","Blocked",nf(m.blk),"locations that cannot be used","opp","blocked"]];
   if(m.stock)T.push(["","Products in stock",nf(m.stock.prods),nf(m.stock.units)+" units on "+nf(m.stock.lines)+" stock lines","loc",""]);
   $("hero").innerHTML=T.map(t=>`<button type="button" class="${t[0]}" data-tab="${t[4]}" data-open="${t[5]}"><div class="k">${t[1]}</div><div class="v">${t[2]}</div><div class="s">${esc(t[3])}</div></button>`).join("");
-  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab})[S.tab](m);
+  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab,heat:drawHeat,com:drawCom})[S.tab](m);
   $("note").hidden=false;
   $("note").innerHTML=`This view shows stock on hand only, not transactions. It is built from the SAP storage bin export: a location has stock when SAP does not mark it empty, and days are counted to ${mdyDay(m.day)}, the day that file was loaded. `
     +(m.stock?"What is in each location comes from the SAP stock export, the same file HU consolidation uses. ":"Load the SAP stock export as well (the file HU consolidation uses) to see the products and quantities in each location. ")
@@ -607,7 +755,7 @@ document.addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
   else if(id==="locStat"||id==="locSt"||id==="locA"){S.f[id==="locStat"?"stat":id==="locSt"?"st":"aisle"]=v;S.show=PAGE;draw()}});
 const tip=$("tip");
 $("view").addEventListener("mouseover",e=>{const c=e.target.closest("i.c[data-i]"),m=M;if(!c||!m){tip.hidden=true;return}const o=m.bins[+c.dataset.i];
-  tip.innerHTML=`<b>${esc(o.b)}</b><span>${esc(statusOf(o))} · storage type ${esc(o.st)}${o.e?"":"<br>"+pl(o.hu,"handling unit")+(o.idle!=null?" · last moved "+mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"")}${o.L.length?"<br>"+esc(o.prod)+" · "+nf(o.qty,2)+" units":""}</span>`;
+  tip.innerHTML=`<b>${esc(o.b)}</b><span>${esc(statusOf(o))} · storage type ${esc(o.st)}${o.e?"":"<br>"+pl(o.hu,"handling unit")+(o.idle!=null?" · last moved "+mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"")}${o.L.length?"<br>"+esc(o.prod)+" · "+nf(o.qty,2)+" units":""}${(()=>{const k=picks(),r=k&&k.by.get(o.b);return r?"<br>"+nf(r[3])+" picks in the last 120 days, last "+mdyDay(r[5]):""})()}</span>`;
   tip.hidden=false;const r=c.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=Math.max(8,Math.min(window.innerWidth-w-8,r.left+r.width/2-w/2))+"px";tip.style.top=(r.top-h-8<8?r.bottom+8:r.top-h-8)+"px"});
 $("view").addEventListener("mouseleave",()=>tip.hidden=true);
@@ -620,8 +768,8 @@ function load(f){
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;S.keepMsg=false;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
     const fail=t=>{const e=$("msg");e.style.borderColor="";e.style.color="";e.textContent=t;e.hidden=false;S.keepMsg=true;$("toast").hidden=true};
-    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.bins||r.view;
-      if(!x){fail("That file is not the SAP storage bin export or the SAP stock export, so this view did not change. The other tools were updated from it: "+SapExport.summary(r));return}
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.bins||r.view||r.pickview;
+      if(!x){fail("That file has nothing for this view: it needs the SAP storage bin export, the SAP stock export or the SAP warehouse task export. The other tools were updated from it: "+SapExport.summary(r));return}
       if(x.error){fail(x.error);return}
       toast(SapExport.summary(r),15000)}
     catch(e){fail(e.message)}
@@ -643,6 +791,8 @@ $("xlsBtn").addEventListener("click",()=>{
   for(const o of opps(m))if(o.rows.length)sheet(o.title.replace("Rack locations","Locations").replace("Locations with stock but no handling unit","Stock with no handling unit"),o.head,o.rows.map(r=>r.c.map(v=>v==null?"":v)));
   sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"]:[]),
     m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty]:[])));
+  {const cd=comData(m);if(cd){sheet("Commodities",comHead,cd.list.map(comRow));sheet("Part numbers by commodity",comPartHead,comParts(cd,""))}}
+  {const hd=heatData(m);if(hd){const a=heatFast(hd,has),b=heatSlow(hd,has);if(a[1].length)sheet("Fast above easy reach",a[0],a[1].map(r=>r.c.map(v=>v==null?"":v)));if(b[1].length)sheet("Easy reach, no picks",b[0],b[1].map(r=>r.c.map(v=>v==null?"":v)))}}
   {const sp=skuPlan(m);if(sp&&sp.moves.length){sheet("SKU consolidation moves",skMoveHead,sp.moves.map(skMoveRow));sheet("SKUs in several locations",skSkuHead,sp.multi.map(skSkuRow))}}
   const t=new Date();XLSX.writeFile(wb,"CEVA Inventory View "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx")});
 

@@ -293,6 +293,7 @@ function startData(){
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccount","current"),snap=>{S.cc=snap.exists()?snap.data():null;render()},()=>{S.cc=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),snap=>{S.cch=snap.exists()?snap.data():null;render()},()=>{S.cch=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{S.ivb=snap.exists()?snap.data():null;render()},()=>{S.ivb=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","picks"),snap=>{S.ivp=snap.exists()?snap.data():null;render()},()=>{S.ivp=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{S.ivs=snap.exists()?snap.data():null;render()},()=>{S.ivs=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"wt","open"),snap=>{S.open=snap.exists()?snap.data():null;render()},()=>{S.open=null;render()}));
 }
@@ -336,7 +337,8 @@ function render(){
     +`<tr><td><a href="../dashboard/">Inventory dashboard</a>, cycle counts from the physical inventory export</td>${cells(S.cc,S.cc?nf(S.cc.n)+(+S.cc.n===1?" item":" items")+" counted, "+nf(S.cc.ok)+" with no variance, "+nf(S.cc.open)+" open":"")}</tr>`
     +`<tr><td><a href="../cycle-counts/">Cycle count resolution</a>, from the physical inventory export</td>${cells(S.cch,S.cch?nf(S.cch.lines)+" count lines, "+nf(S.cch.counted)+" counted":"")}</tr>`
     +`<tr><td><a href="../inventory-view/">Inventory view</a>, locations from the storage bin export</td>${cells(S.ivb,S.ivb?nf(S.ivb.n)+" locations, "+nf(S.ivb.n-S.ivb.empty)+" with stock, "+nf(S.ivb.hus)+" HUs":"")}</tr>`
-    +`<tr><td><a href="../inventory-view/">Inventory view</a>, what is in each location from the stock export</td>${cells(S.ivs,S.ivs?nf(S.ivs.n)+" stock lines in "+nf(S.ivs.bins)+" bins":"")}</tr></tbody>`;
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, what is in each location from the stock export</td>${cells(S.ivs,S.ivs?nf(S.ivs.n)+" stock lines in "+nf(S.ivs.bins)+" bins":"")}</tr>`
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, picks by location from the task export</td>${cells(S.ivp,S.ivp?"Picks from "+nf(S.ivp.n)+" locations, "+SapExport.mdyDay(S.ivp.from)+" to "+SapExport.mdyDay(S.ivp.to):"")}</tr></tbody>`;
 }
 
 /* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */

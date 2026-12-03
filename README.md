@@ -351,16 +351,18 @@ Shows, SKU by SKU, how to get the stock onto as few handling units (HUs) as poss
 
 Shows what is in stock right now and where the opportunities are. It is a view of stock on hand only; it does not use transactions.
 
-It is fed by two SAP exports, both read by the shared loader (use **Load export** on the page, or the Data upload page):
+It is fed by three SAP exports (the third, the warehouse task export, is only needed for the pick heat map and for velocity), all read by the shared loader (use **Load export** on the page, or the Data upload page):
 
 - **SAP storage bin export** (needed): one line per storage bin, with or without stock. Columns used: `Storage Bin`, `Storage Type`, `No. of HUs`, `Empty Storage Bin`, `Putaway Block`, `Stock Removal Block`, `Date of Last Movement`, `Date of First Putaway` and `Weight Used`.
 - **SAP stock export** (optional, the file HU consolidation uses): adds the products, handling units and quantities in each location, and the search by product.
 
-The six views:
+The eight views:
 
 - **Overview:** how full each storage type, rack level and aisle is, and how long stock has been sitting (days since the last movement, and since the first putaway).
 - **Warehouse map:** one block per aisle with a square per location, bays left to right and levels bottom to top. Colour by what is in it (one handling unit, two or more, stock with no handling unit, empty, blocked) or by days since the last movement. Find a product, handling unit or location and the rest of the map dims. Select a square for the detail. Floor, staging and work locations are listed under the map.
 - **Opportunities:** each with a count, why it matters and the list behind it: empty locations ready to use, aisles less than half full, rack locations with more than one handling unit (links to HU consolidation), handling units outside the racks, stock not moved in more than 30, 60, 90 or 180 days, blocked locations, locations with stock but no handling unit, rack locations holding more than one product (needs the stock export) and rack locations never used.
+- **Pick heat map** (needs the warehouse task export): picks per location over the last 30, 90 or 120 days on a map of the aisles, picks by rack level and aisle, the fast locations that sit above easy reach with the nearest quiet easy reach location, and easy reach stock with no picks. A location is fast when it is in the busiest fifth of the picked rack locations; the easy reach levels are chosen on the page.
+- **Commodity and velocity** (needs the stock export, better with the task export): every part number in stock is given a commodity, and each commodity is ranked by picks and by the room it takes (class A is the first 80% of picks, B the next 15%, C the rest), with where it sits and a suggestion. The commodity is the Basic Name in the part number report loaded in Part number lookup; without it, the word the SAP description starts with.
 - **SKU consolidation** (needs the stock export): every SKU sitting in more than one location and the moves that would put it into the fewest, on a map of the aisles (moves out, receives, stays), with a product search, a move map and the SKU list. It is worked out again with every stock export loaded and also shows as a line under Opportunities. SAP holds no capacity for a location, so the largest quantity of the SKU found in one location is taken as the amount known to fit: a move that fits ends at or below it, a move to check ends within the allowance chosen on the page (25% unless changed). Only rack locations holding one SKU and not blocked take part, stock stays in its storage area (storage types 1040 and 2010 count as one), stock types are not mixed and a location moves whole.
 - **Clear an aisle:** pick an aisle and every location with stock in it is given an empty, unblocked rack location of the same storage type, on the same level when one exists, in the nearest aisle.
 - **Locations:** every location, with search, filters and sorting.
@@ -369,7 +371,7 @@ The six views:
 
 **How it reads the file.** A location has stock when SAP does not mark it empty. A rack location is one named aisle-bay-level and position (`06-08-E1`, `HVP1-02-A2`); everything else is a floor, staging or work location. Days are counted to the day the storage bin export was loaded. The storage bin export carries no capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is.
 
-**Data.** `invview/bins` holds the storage bins and `invview/stock` the stock lines; each load replaces the one before. Access follows the `invview` level in a user group; loading follows Data upload.
+**Data.** `invview/bins` holds the storage bins and `invview/stock` the stock lines; each load replaces the one before. `invview/picks` holds picks per location and per product for each of the last 120 days; every warehouse task export loaded adds to it, and a day loaded twice is not counted twice. The yearly task export is too large to read in a browser, so load it a month or two at a time. Access follows the `invview` level in a user group; loading follows Data upload.
 
 ## Cycle count requests
 

@@ -283,12 +283,13 @@ service cloud.firestore {
 
     // invview/bins holds the newest SAP storage bin export (every storage bin: empty or not,
     // handling units, blocks, last movement) and invview/stock the stock lines of the newest SAP
-    // stock export, both as JSON text. Each load replaces them. Groups with view on the tool read;
+    // stock export, both as JSON text. Each load replaces them. invview/picks holds the picks per
+    // location and per product for each of the last 120 days; each task export load adds to it. Groups with view on the tool read;
     // groups with edit on Data upload load; full access removes them.
     match /invview/{docId} {
       allow read: if canView('invview') || canEdit('data');
       allow create, update: if canEdit('data')
-        && docId in ['bins', 'stock']
+        && docId in ['bins', 'stock', 'picks']
         && request.resource.data.by == request.auth.uid
         && request.resource.data.rows is string
         && request.resource.data.rows.size() < 1000000
