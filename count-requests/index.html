@@ -508,12 +508,15 @@ function buildLine(r,l){
   return roll({p:l.p,b:l.b,rows,nostock:!!(st&&p&&!b&&!st.byProd.has(p))})}
 const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
 const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
+/* The same content as text whatever order the fields are in. Firestore hands fields back in its own order, so comparing plain
+   JSON text made every saved request look changed and an open page saved each one again. */
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,f)=>(o[f]=x[f],o),{}):x);
 let matchT;function autoMatch(){clearTimeout(matchT);matchT=setTimeout(runMatch,400)}
 async function runMatch(){
   if(!S.canEdit||!S.reqs||(S.canCounts&&S.counts===undefined)||(S.canStock&&S.stock===undefined))return;const {Fs,fs}=S.fb;let done=0;
   for(const r of S.reqs){if(!isOpen(r))continue;
     const L=lines(r).map(l=>buildLine(r,l));
-    const sig=r.id+JSON.stringify(L);if(JSON.stringify(L)===JSON.stringify(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
+    const sig=r.id+canon(L);if(canon(L)===canon(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
     const u={lines:L,...stamp()};
     if(r.status!=="Counted"&&L.every(lineDone)){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Every location has a count.")}
     try{await Fs.updateDoc(Fs.doc(fs,"ccreq",r.id),u);done++}catch(_){}}
