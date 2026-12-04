@@ -4,7 +4,7 @@ rules_version = '2';
 // Covers every tool: the receiving dock board, the NCI/Grief inbound exceptions tool, the
 // warehouse transactions dashboard, the inventory differences tool, the putaway audit tool, the
 // picking audit tool, the HU consolidation tool, the part number lookup, the inventory action
-// tracker and the training documents library.
+// tracker, the cycle count requests and the training documents library.
 // Deployed with `firebase deploy --only firestore:rules`, or paste into
 // Firebase console → Firestore Database → Rules → Publish.
 //
@@ -19,7 +19,7 @@ rules_version = '2';
 //   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
-// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, parts, tracker,
+// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
 // training, rewards, data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
@@ -279,6 +279,24 @@ service cloud.firestore {
       allow delete: if canFull('consolidation');
     }
 
+    // ───────── Inventory view ─────────
+
+    // invview/bins holds the newest SAP storage bin export (every storage bin: empty or not,
+    // handling units, blocks, last movement) and invview/stock the stock lines of the newest SAP
+    // stock export, both as JSON text. Each load replaces them. invview/picks holds the picks per
+    // location and per product for each of the last 120 days; each task export load adds to it. Groups with view on the tool read;
+    // groups with edit on Data upload load; full access removes them.
+    match /invview/{docId} {
+      allow read: if canView('invview') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId in ['bins', 'stock', 'picks']
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 12;
+      allow delete: if canFull('invview');
+    }
+
     // ───────── Part number lookup ─────────
 
     // partsmeta/current says which part number report is loaded: file name, when, who, how many
@@ -330,10 +348,129 @@ service cloud.firestore {
       allow delete: if canFull('dashboard');
     }
 
+    // ───────── Cycle count resolution ─────────
+
+    // cchist/current says which SAP physical inventory (cycle count) export is loaded for the cycle
+    // count resolution tool: file name, when, who, how many lines, and the id (gen) and number of
+    // the pieces that hold it. cchist/{gen-i} is one piece: every line of the export as gzipped
+    // JSON, up to 700 KB a piece. Pieces are written once and never edited; a load writes new
+    // pieces, points cchist/current at them, then removes the old ones. Groups with view on the
+    // tool read; groups with edit on Data upload load; full access on the tool removes the data.
+    match /cchist/{docId} {
+      allow read: if canView('cyclecount') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 8
+        && request.resource.data.lines is int
+        && request.resource.data.file is string && request.resource.data.file.size() <= 120
+        && request.resource.data.size() <= 12;
+      allow create: if canEdit('data')
+        && docId != 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 8
+        && docId == request.resource.data.gen + '-' + string(request.resource.data.i)
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
+        && request.resource.data.size() <= 4;
+      allow delete: if canFull('cyclecount') || (canEdit('data') && docId != 'current');
+    }
+
+    // ───────── Cycle count requests ─────────
+
+    // ccreq/{id} is one request for a cycle count: its number, who asked and their user group, the
+    // reason, priority, needed by date, note, the lines to count (part number and storage bin, the bins
+    // still to count, and once counted the system quantity, physical count, difference, count date
+    // and SAP document), the
+    // status, the plan and a short history. Groups with view ask for counts and read the requests
+    // from their own group; they can cancel their own request while nobody has picked it up.
+    // Groups with edit read and work every request; full access deletes.
+    // The number comes from ccreqcfg/counter, raised by one in the same transaction.
+    function ccreqCounter() { return /databases/$(database)/documents/ccreqcfg/counter; }
+    function ccreqOk(d) {
+      return d.n is int && d.n > 1000
+        && d.status in ['Requested', 'Scheduled', 'Counted', 'Closed', 'Cancelled']
+        && d.pri in ['Standard', 'High', 'Urgent']
+        && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 60
+        && d.need is string && d.need.size() <= 10
+        && d.note is string && d.note.size() <= 1000
+        && d.reply is string && d.reply.size() <= 1000
+        && d.byName is string && d.byName.size() <= 80
+        && d.grp is string && d.grp.size() <= 60
+        && d.get('forWho', '') is string && d.get('forWho', '').size() <= 80
+        && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 60
+        && d.hist is list && d.hist.size() <= 40
+        && d.get('okC', {}) is map && d.get('okC', {}).size() <= 60
+        && d.get('okL', {}) is map && d.get('okL', {}).size() <= 60
+        && d.get('cancelWhy', '') is string && d.get('cancelWhy', '').size() <= 200
+        && d.size() <= 30;
+    }
+    // the CEVA user groups, and the admins, are the ones who tick CEVA complete
+    function ccreqCeva() { return grp() in ['ceva-white', 'ceva-blue', 'admin']; }
+    match /ccreq/{reqId} {
+      allow read: if canEdit('countreq') || (canView('countreq') && resource.data.grp == grp());
+      allow create: if canView('countreq')
+        && ccreqOk(request.resource.data)
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.grp == grp()
+        && request.resource.data.status == 'Requested'
+        && request.resource.data.n == getAfter(ccreqCounter()).data.n
+        && ((!exists(ccreqCounter()) && request.resource.data.n == 1001)
+          || (exists(ccreqCounter()) && get(ccreqCounter()).data.n == request.resource.data.n - 1));
+      allow update: if ccreqOk(request.resource.data)
+        && request.resource.data.n == resource.data.n
+        && request.resource.data.by == resource.data.by
+        && request.resource.data.grp == resource.data.grp
+        && request.resource.data.upBy == request.auth.uid
+        // the Lenovo complete ticks change only in the hands of the Lenovo user group
+        && (grp() == 'lenovo' || request.resource.data.get('okL', {}) == resource.data.get('okL', {}))
+        // and the CEVA complete ticks only in the hands of the CEVA user groups
+        && (ccreqCeva() || request.resource.data.get('okC', {}) == resource.data.get('okC', {}))
+        // a request is cancelled only with a reason
+        && (request.resource.data.status != 'Cancelled' || resource.data.status == 'Cancelled'
+          || request.resource.data.get('cancelWhy', '').size() > 0)
+        && (canEdit('countreq')
+          || (canView('countreq')
+            && resource.data.by == request.auth.uid
+            && resource.data.status == 'Requested'
+            && request.resource.data.status == 'Cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelWhy', 'closedAt', 'hist', 'upAt', 'upBy']))
+          // the Lenovo user group ticks Lenovo complete on its own requests, and nothing else
+          || (canView('countreq')
+            && grp() == 'lenovo'
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okL is map && request.resource.data.okL.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okL', 'upAt', 'upBy']))
+          // a CEVA user group with view ticks CEVA complete on its own requests, and nothing else
+          || (canView('countreq')
+            && ccreqCeva()
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okC is map && request.resource.data.okC.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okC', 'upAt', 'upBy'])));
+      allow delete: if canFull('countreq');
+    }
+
+    // ccreqcfg/counter holds the last request number given out: it starts at 1001 and only ever
+    // goes up by one. ccreqcfg/settings holds the list of reasons people pick from.
+    match /ccreqcfg/{docId} {
+      allow read: if canView('countreq');
+      allow create: if docId == 'counter' && canView('countreq')
+        && request.resource.data.n == 1001 && request.resource.data.size() == 1;
+      allow update: if docId == 'counter' && canView('countreq')
+        && request.resource.data.n == resource.data.n + 1 && request.resource.data.size() == 1;
+      allow create, update: if docId == 'settings' && canFull('countreq')
+        && request.resource.data.reasons is list && request.resource.data.reasons.size() <= 30
+        && request.resource.data.size() <= 4;
+    }
+
     // ───────── Inventory action tracker ─────────
 
     // atrk/{id} is one action of the Inventory Action Tracker: number, category, action item, details,
-    // owner, frequency, priority, start and due date, status, percent complete and notes.
+    // owner, frequency, priority, start and due date, status, percent complete and notes. A sub-action
+    // also holds `par` (the id of its main action) and a ranked action `rank` (its place in the order to complete).
     // Anyone with a role reads; supervisors and admins add and update; admins can delete.
     match /atrk/{actId} {
       allow read: if canView('tracker');
@@ -348,7 +485,9 @@ service cloud.firestore {
         && request.resource.data.pri in ['', 'High', 'Medium', 'Low']
         && request.resource.data.freq in ['', 'One-time', 'Daily', 'Weekly', 'Monthly', 'Ongoing']
         && request.resource.data.pct is int && request.resource.data.pct >= 0 && request.resource.data.pct <= 100
-        && request.resource.data.size() <= 16;
+        && request.resource.data.get('par', '') is string && request.resource.data.get('par', '').size() <= 40
+        && request.resource.data.get('rank', 1) is int && request.resource.data.get('rank', 1) > 0 && request.resource.data.get('rank', 1) <= 9999
+        && request.resource.data.size() <= 18;
       allow delete: if canFull('tracker');
     }
 
