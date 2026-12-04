@@ -409,7 +409,7 @@ async function saveCountLines(ctx,d){
   const {Fs,fs}=ctx,at=Date.now();let old=null,had=null;
   const o=await Fs.getDoc(Fs.doc(fs,"cchist","current"));old=o.exists()?o.data():null;
   /* never write over saved counts that could not be read: that would lose every load before this one */
-  if(old&&old.gen){try{had=await readCountLines(ctx,old)}catch(_){throw new Error("old-unreadable")}
+  if(old&&old.gen){try{had=await readCountLines(ctx,old)}catch(x){if(x&&x.code==="resource-exhausted")throw x;throw new Error("old-unreadable")}
     if(!had.loads.length)had.loads=[{file:old.file||"",at:old.at||0,by:old.byName||"",lines:had.lines.length,added:had.lines.length,updated:0,same:0,older:0}]}
   const m=mergeCountLines(had,d,{at,by:ctx.byName||""});
   let u8=new TextEncoder().encode(JSON.stringify({v:2,prods:m.prods,counters:m.counters,lines:m.lines,loads:m.loads})),z=false;
@@ -439,6 +439,7 @@ async function readCountLines(ctx,meta){
    cycle count resolution tool. For the storage bin export it carries {bins}.
    The stock export also carries {view}: the saved stock lines for the inventory view, or {error}. */
 function failText(e,what){
+  if(e&&e.code==="resource-exhausted")return "The file could not be saved. The tools’ database has reached its free usage limit, so it is refusing reads and saves until the limit resets (the daily limits reset at midnight Pacific time). Your connection is fine. Tell the tool owner.";
   if(e&&e.message==="too-big")return what==="tasks"?"One day in this file has too many task lines to save. Split the export into smaller date ranges and load them one at a time."
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."

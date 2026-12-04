@@ -444,7 +444,7 @@ function draw(){
   $("loadBtn").hidden=!S.canLoad;
   $("views").innerHTML=TABS.map(t=>`<button type="button" class="view" role="tab" data-tab="${t[0]}" aria-selected="${S.tab===t[0]}">${t[1]}</button>`).join("");
   $("views").hidden=!m;$("perWrap").hidden=!m;$("xlsBtn").hidden=$("lenBtn").hidden=!m||!canExport();$("note").hidden=!m;
-  if(!m){$("hero").innerHTML="";$("view").innerHTML=`<div class="empty"><strong>${D===undefined?"Loading…":D===null?"The counts could not be read":"No count export loaded yet"}</strong><span>${D===undefined?"":D===null?"Either your user group cannot see this tool or the latest security rules have not been published yet.":S.canLoad?"Use Load count export above, or drag the SAP physical inventory export onto this page. The same file can be loaded on the Data upload page.":"Someone with access to Data upload needs to load the SAP physical inventory export."}</span></div>`;return}
+  if(!m){$("hero").innerHTML="";$("view").innerHTML=`<div class="empty"><strong>${D===undefined?"Loading…":D===null?"The counts could not be read":"No count export loaded yet"}</strong><span>${D===undefined?"":D===null?(S.quota?CevaAccess.QUOTA:"Either your user group cannot see this tool or the latest security rules have not been published yet."):S.canLoad?"Use Load count export above, or drag the SAP physical inventory export onto this page. The same file can be loaded on the Data upload page.":"Someone with access to Data upload needs to load the SAP physical inventory export."}</span></div>`;return}
   $("per").innerHTML=[["","All saved counts"],["d7","Last 7 days of counts"],["d30","Last 30 days of counts"],["d90","Last 90 days of counts"]].concat(m.mons.map(k=>[k,MON[+k.slice(5)-1]+" "+k.slice(0,4)])).concat(S.per==="x"?[["x","Custom dates"]]:[]).map(x=>`<option value="${x[0]}"${x[0]===S.per?" selected":""}>${x[1]}</option>`).join("");
   $("dFrom").value=S.from;$("dTo").value=S.to;$("dFrom").min=$("dTo").min=iso(m.min);$("dFrom").max=$("dTo").max=iso(m.max);$("dFrom").classList.toggle("on",!!S.from);$("dTo").classList.toggle("on",!!S.to);
   if(!inRange(m).length){$("hero").innerHTML="";$("view").innerHTML='<div class="empty"><strong>No counts in these dates</strong><span>Choose other dates or pick all saved counts.</span></div>';return}
@@ -492,8 +492,8 @@ function startData(){const {Fs,fs}=S.fb;let seq=0;
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),async snap=>{const me=++seq;
     if(!snap.exists()){S.meta=null;S.D=false;draw();return}
     const meta=snap.data()||{};if(S.meta&&S.meta.gen===meta.gen&&S.D)return;
-    try{const d=await SapExport.readCountLines({Fs,fs},meta);if(me!==seq)return;S.meta=meta;S.D=d;S.per=S.from=S.to=""}catch(_){if(me!==seq)return;S.meta=meta;S.D=null}
-    draw()},()=>{S.meta=null;S.D=null;draw()}))}
+    try{const d=await SapExport.readCountLines({Fs,fs},meta);if(me!==seq)return;S.meta=meta;S.D=d;S.per=S.from=S.to=""}catch(x){if(me!==seq)return;S.meta=meta;S.D=null;S.quota=CevaAccess.isQuota(x)}
+    draw()},x=>{S.meta=null;S.D=null;S.quota=CevaAccess.isQuota(x);draw()}))}
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D=undefined;S.meta=undefined;M=null;MK=null}
 
 /* ---------- loading (the shared loader reads the file and saves it for every tool that uses it) ---------- */
