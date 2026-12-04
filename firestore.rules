@@ -454,7 +454,8 @@ service cloud.firestore {
     // ───────── Inventory action tracker ─────────
 
     // atrk/{id} is one action of the Inventory Action Tracker: number, category, action item, details,
-    // owner, frequency, priority, start and due date, status, percent complete and notes.
+    // owner, frequency, priority, start and due date, status, percent complete and notes. A sub-action
+    // also holds `par` (the id of its main action) and a ranked action `rank` (its place in the order to complete).
     // Anyone with a role reads; supervisors and admins add and update; admins can delete.
     match /atrk/{actId} {
       allow read: if canView('tracker');
@@ -469,7 +470,9 @@ service cloud.firestore {
         && request.resource.data.pri in ['', 'High', 'Medium', 'Low']
         && request.resource.data.freq in ['', 'One-time', 'Daily', 'Weekly', 'Monthly', 'Ongoing']
         && request.resource.data.pct is int && request.resource.data.pct >= 0 && request.resource.data.pct <= 100
-        && request.resource.data.size() <= 16;
+        && request.resource.data.get('par', '') is string && request.resource.data.get('par', '').size() <= 40
+        && request.resource.data.get('rank', 1) is int && request.resource.data.get('rank', 1) > 0 && request.resource.data.get('rank', 1) <= 9999
+        && request.resource.data.size() <= 18;
       allow delete: if canFull('tracker');
     }
 

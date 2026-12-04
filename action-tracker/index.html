@@ -174,6 +174,9 @@ td.late{color:#ff6b61;font-weight:700}td.soon{color:var(--warn);font-weight:700}
 .pill.pr-Low{color:var(--faint)}
 #tAct tr.sub td.item{padding-left:2.1em;position:relative}
 #tAct tr.sub td.item::before{content:"↳";position:absolute;left:.8em;top:.5em;color:var(--faint);font-weight:700}
+#tAct td.ord{white-space:nowrap}#tAct td.ord b{display:inline-block;min-width:1.4em;font-size:1.05em}
+.ob{background:var(--row);border:1px solid var(--line-light);color:var(--muted);border-radius:6px;min-width:1.9em;min-height:1.9em;padding:0 .4em;font:700 .8em/1 var(--f);cursor:pointer;margin-left:.2em}
+.ob:hover:not(:disabled){color:var(--fg);border-color:var(--accent)}.ob:disabled{opacity:.3;cursor:default}
 #tAct td.item em{font-style:normal;font-weight:600;font-size:.82em;color:var(--faint);margin-left:.5em}
 .dlg .prinow{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.6em .8em;font-size:.92em;color:var(--muted);line-height:1.5}
 .dlg .prinow b{color:var(--fg)}
@@ -309,6 +312,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
     <div class="fld"><label for="aDue">Due date</label><input class="inp" id="aDue" type="date"></div>
     <div class="fld"><label for="aPct">% complete</label><input class="inp" id="aPct" type="number" min="0" max="100" step="5" inputmode="numeric"></div>
     <div class="fld"><label for="aPar">Sub-action of</label><select class="inp" id="aPar"></select></div>
+    <div class="fld"><label for="aRank">Order to complete (1 = first)</label><input class="inp" id="aRank" type="number" min="1" step="1" inputmode="numeric" placeholder="Not ranked"></div>
   </div>
   <div class="prinow" id="aPriNow"></div>
   <div class="fld"><label>Status</label><div class="segm" id="aStatus" role="group" aria-label="Status"></div></div>
@@ -370,7 +374,7 @@ const STATUS=[["Not Started","ns"],["In Progress","ip"],["Complete","co"],["On H
 const FREQ=["One-time","Daily","Weekly","Monthly","Ongoing"],PRI=["High","Medium","Low"],LEVELS=["Critical","High","Medium","Low"];
 const TEMPLATE="../templates/CEVA_Inventory_Action_Tracker.xlsx";
 const S={acts:null,logs:[],site:"",view:"act",q:"",st:"All",cat:"",own:"",sort:"n",dir:1,
-  P:new Map(),K:new Map(),fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,pendingReq:null,unsubs:[],cur:null,dStatus:"Not Started",curLog:null,pending:null};
+  P:new Map(),K:new Map(),R:new Map(),fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,pendingReq:null,unsubs:[],cur:null,dStatus:"Not Started",curLog:null,pending:null};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
@@ -389,7 +393,20 @@ const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
    sub-action of action 2 shows as 2.2. One level only: a sub-action cannot have sub-actions of its own. */
 function reindex(){const A=S.acts||[],m=new Map(A.map(a=>[a.id,a]));S.P=new Map();S.K=new Map();
   for(const a of A){const p=a.par&&a.par!==a.id?m.get(a.par):null;if(p&&!(p.par&&p.par!==p.id&&m.has(p.par))){S.P.set(a.id,p);if(!S.K.has(p.id))S.K.set(p.id,[]);S.K.get(p.id).push(a)}}
-  for(const k of S.K.values())k.sort((a,b)=>(a.n||0)-(b.n||0))}
+  for(const k of S.K.values())k.sort((a,b)=>(a.n||0)-(b.n||0));
+  S.R=new Map(rankList().map((a,i)=>[a.id,i+1]))}
+/* ---------- order to complete ----------
+   Separate from the priority: someone with edit access puts the open actions in the order they should be done. Each ranked action
+   stores `rank`; the page shows the position among the ranked actions that are still open, so closing one moves the rest up without
+   anything being rewritten. Moving an action rewrites only the ranks that change. */
+function rankList(){const pos=new Map(sortedActsRaw().map((a,i)=>[a.id,i]));return (S.acts||[]).filter(a=>a.rank>0&&!isClosed(a)).sort((a,b)=>a.rank-b.rank||pos.get(a.id)-pos.get(b.id))}
+const posOf=a=>S.R.get(a.id)||0;
+// Puts action a at position pos (0 takes it out of the order), writes the other ranks that change and returns a's new rank.
+function orderWrites(b,a,pos){const {Fs,fs}=S.fb,L=rankList().filter(x=>x.id!==a.id);if(pos>0)L.splice(Math.min(pos,L.length+1)-1,0,a);
+  L.forEach((x,i)=>{if(x.id!==a.id&&x.rank!==i+1)b.update(Fs.doc(fs,"atrk",x.id),{rank:i+1,by:S.authUser.uid})});return pos>0?L.indexOf(a)+1:0}
+async function moveRank(id,how){const a=(S.acts||[]).find(x=>x.id===id);if(!a||!S.canEdit||isClosed(a))return;const cur=posOf(a),n=rankList().length,pos=how==="add"?n+1:how==="up"?cur-1:cur+1;
+  if(pos<1||(how!=="add"&&pos>n))return;const {Fs,fs}=S.fb,b=Fs.writeBatch(fs),r=orderWrites(b,a,pos);b.update(Fs.doc(fs,"atrk",a.id),{rank:r,by:S.authUser.uid});
+  try{await b.commit()}catch(e){toast(saveErr(e))}}
 const parentOf=a=>S.P.get(a.id)||null,kidsOf=a=>S.K.get(a.id)||[];
 const label=a=>{const p=parentOf(a);return p?p.n+"."+a.n:String(a.n)};
 const topActs=()=>(S.acts||[]).filter(a=>!parentOf(a)).sort((a,b)=>(a.n||0)-(b.n||0));
@@ -438,8 +455,9 @@ function startData(){
 }
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.acts=null;S.logs=[];S.site="";reindex()}
 const sortedActs=()=>[].concat(...topActs().map(a=>[a,...kidsOf(a)]));
+const sortedActsRaw=()=>(S.acts||[]).slice().sort((a,b)=>(a.n||0)-(b.n||0));
 const sortedLogs=()=>S.logs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
-function actDoc(a){return {...(a.par?{par:str(a.par,40)}:{}),n:a.n,cat:str(a.cat,60),item:str(a.item,200),det:str(a.det,2000),own:str(a.own,300),freq:FREQ.includes(a.freq)?a.freq:"",pri:PRI.includes(a.pri)?a.pri:"",
+function actDoc(a){return {...(a.par?{par:str(a.par,40)}:{}),...(a.rank>0?{rank:Math.min(9999,Math.round(a.rank))}:{}),n:a.n,cat:str(a.cat,60),item:str(a.item,200),det:str(a.det,2000),own:str(a.own,300),freq:FREQ.includes(a.freq)?a.freq:"",pri:PRI.includes(a.pri)?a.pri:"",
   start:isIso(a.start)?a.start:"",due:isIso(a.due)?a.due:"",status:ST_CLS[a.status]?a.status:"Not Started",pct:Math.max(0,Math.min(100,Math.round(+a.pct||0))),notes:str(a.notes,2000),
   by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()}}
 function logDoc(l){return {date:isIso(l.date)?l.date:todayIso(),n:str(String(l.n==null?"":l.n),10),text:str(l.text,1000),who:str(l.who,40),by:S.authUser.uid,at:Date.now()}}
@@ -452,7 +470,7 @@ function filtered(){
   let R=(S.acts||[]).filter(a=>(S.st==="All"||(S.st==="Open"?!isClosed(a):S.st==="Overdue"?isLate(a):S.st==="Hot"?prio(a).s>=4:a.status===S.st))&&(!S.cat||a.cat===S.cat)&&(!S.own||owners(a).includes(S.own))
     &&(!q||norm([label(a),a.cat,a.item,a.det,a.own,a.notes,a.status].join(" ")).includes(q)));
   const pos=new Map(sortedActs().map((a,i)=>[a.id,i])),ord=a=>pos.has(a.id)?pos.get(a.id):1e9;
-  const K={n:ord,cat:a=>norm(a.cat),item:a=>norm(a.item),own:a=>norm(a.own),freq:a=>FREQ.indexOf(a.freq),pri:a=>-prio(a).s,start:a=>a.start||"9",due:a=>a.due||"9",
+  const K={n:ord,ord:a=>posOf(a)||1e9,cat:a=>norm(a.cat),item:a=>norm(a.item),own:a=>norm(a.own),freq:a=>FREQ.indexOf(a.freq),pri:a=>-prio(a).s,start:a=>a.start||"9",due:a=>a.due||"9",
     st:a=>STATUS.findIndex(s=>s[0]===a.status),pct:pctOf,dl:a=>{const d=daysLeft(a);return d==null?1e9:d}},f=K[S.sort]||K.n;
   return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:ord(a)-ord(b))*S.dir});
 }
@@ -468,7 +486,7 @@ function render(){
   $("views").innerHTML=[["act","Actions",A.length],["log","Update log",S.logs.length]].map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]} <span class="n">${v[2]}</span></button>`).join("");
   $("vAct").hidden=S.view!=="act";$("vLog").hidden=S.view!=="log";
   if(S.view==="act")renderActs(A,m);else renderLog();
-  $("note").textContent="This is the Inventory Action Tracker workbook as a shared page. Export Excel downloads it in the original workbook layout (Action Tracker and Update Log sheets, with the totals, colours and dropdowns), and Import Excel reads that workbook back in. Priority is worked out by the page: it starts from the importance set on the action and moves up when the action is overdue, due within 7 days, blocked or behind schedule, and down when it is on hold or due more than 30 days out. A main action takes the priority of its most urgent open sub-action. Point at a priority to see why. "
+  $("note").textContent="This is the Inventory Action Tracker workbook as a shared page. Export Excel downloads it in the original workbook layout (Action Tracker and Update Log sheets, with the totals, colours and dropdowns), and Import Excel reads that workbook back in. Priority is worked out by the page: it starts from the importance set on the action and moves up when the action is overdue, due within 7 days, blocked or behind schedule, and down when it is on hold or due more than 30 days out. A main action takes the priority of its most urgent open sub-action. Point at a priority to see why. The Order column is separate from the priority: it is the order the open actions should be completed in, set by hand with the arrows or in the action, and it closes up when an action is completed. "
     +(S.canEdit?"Select an action to update it.":"Your user group can view the tracker. Groups with edit access update it.");
 }
 function chip(val,label){return `<button type="button" class="tab" data-st="${esc(val)}" aria-pressed="${S.st===val}">${label}</button>`}
@@ -479,13 +497,13 @@ function renderActs(A,m){
   if(S.cat&&!cats.includes(S.cat))S.cat="";if(S.own&&!own.includes(S.own))S.own="";
   opts($("fCat"),"All categories",cats,S.cat);opts($("fOwn"),"All owners",own,S.own);
   const R=filtered();$("cAct").textContent=R.length===A.length?A.length:R.length+" of "+A.length;$("actHint").textContent=S.canEdit?"Select an action to update it":"Select an action to see it";
-  const H=[["n","#","c"],["cat","Category",""],["item","Action item",""],["own","Owner",""],["freq","Frequency","c"],["pri","Priority","c"],["start","Start","c"],["due","Due","c"],["st","Status","c"],["pct","% complete",""],["dl","Days left","c"],["","Notes / updates",""]];
+  const H=[["n","#","c"],["ord","Order","c"],["cat","Category",""],["item","Action item",""],["own","Owner",""],["freq","Frequency","c"],["pri","Priority","c"],["start","Start","c"],["due","Due","c"],["st","Status","c"],["pct","% complete",""],["dl","Days left","c"],["","Notes / updates",""]];
   $("tAct").hidden=!R.length;$("noAct").hidden=!!R.length;
   if(!R.length){$("noAct").innerHTML=A.length?"<strong>No actions match</strong><span>Clear the search or the filters to see the full list.</span>"
     :S.acts?"<strong>No actions yet</strong><span>"+(S.canEdit?"Use Import Excel to load the Inventory Action Tracker workbook, or New action to start one here.":"Nobody with edit access has added any actions yet.")+"</span>":"<strong>Loading…</strong>";return}
   $("tAct").innerHTML="<thead><tr>"+H.map(h=>h[0]?`<th class="s ${h[2]}" data-s="${h[0]}">${h[1]}${S.sort===h[0]?(S.dir>0?" ▲":" ▼"):""}</th>`:`<th>${h[1]}</th>`).join("")+"</tr></thead><tbody>"+R.map(a=>{
-    const d=daysLeft(a),late=d!=null&&d<0,k=kidsOf(a).length,pc=pctOf(a);
-    return `<tr class="click${isClosed(a)?" done":""}${parentOf(a)?" sub":""}" data-id="${esc(a.id)}"><td class="c n">${esc(label(a))}</td><td>${esc(a.cat)}</td><td class="item"><b>${esc(a.item)}${k?`<em>${cnt(k,"sub-action")}</em>`:""}</b>${a.det?`<span>${esc(a.det)}</span>`:""}</td><td class="own">${esc(owners(a).join("\n"))}</td>
+    const d=daysLeft(a),late=d!=null&&d<0,k=kidsOf(a).length,pc=pctOf(a),rk=posOf(a),nR=S.R.size;
+    return `<tr class="click${isClosed(a)?" done":""}${parentOf(a)?" sub":""}" data-id="${esc(a.id)}"><td class="c n">${esc(label(a))}</td><td class="c ord">${rk?`<b>${rk}</b>`:""}${!S.canEdit||isClosed(a)?"":rk?`<button type="button" class="ob" data-ord="up" title="Move earlier" aria-label="Move action ${esc(label(a))} earlier"${rk===1?" disabled":""}>▲</button><button type="button" class="ob" data-ord="down" title="Move later" aria-label="Move action ${esc(label(a))} later"${rk===nR?" disabled":""}>▼</button>`:`<button type="button" class="ob" data-ord="add" title="Add to the end of the order">Rank</button>`}</td><td>${esc(a.cat)}</td><td class="item"><b>${esc(a.item)}${k?`<em>${cnt(k,"sub-action")}</em>`:""}</b>${a.det?`<span>${esc(a.det)}</span>`:""}</td><td class="own">${esc(owners(a).join("\n"))}</td>
       <td class="c">${esc(a.freq)}</td><td class="c">${priPill(a)}</td><td class="c">${mdy(a.start)}</td><td class="c${late?" late":""}">${mdy(a.due)}</td><td class="c">${pill(a.status)}</td>
       <td><span class="pct"><i><u style="width:${pc}%"></u></i>${pc}%</span></td><td class="c${late?" late":d!=null&&d<=3?" soon":""}">${d==null?"":late?Math.abs(d)+" late":d}</td><td class="notes">${esc(a.notes)}</td></tr>`}).join("")+"</tbody>";
 }
@@ -508,7 +526,8 @@ function openAct(id,parId){
   $("catList").innerHTML=[...new Set((S.acts||[]).map(x=>x.cat).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join("");
   opts($("aFreq"),"",FREQ,c.freq);opts($("aPri"),p?"Same as the main action":"Not set (counts as Medium)",PRI,c.pri);
   $("aPar").innerHTML=`<option value="">None (main action)</option>`+topActs().filter(x=>x.id!==c.id).map(x=>`<option value="${esc(x.id)}"${x.id===S.curPar?" selected":""}>${esc(x.n+" · "+x.item)}</option>`).join("");
-  ["aItem","aDet","aCat","aOwn","aFreq","aPri","aStart","aDue","aPct","aNotes","aPar"].forEach(i=>$(i).disabled=!S.canEdit);
+  ["aItem","aDet","aCat","aOwn","aFreq","aPri","aStart","aDue","aPct","aNotes","aPar","aRank"].forEach(i=>$(i).disabled=!S.canEdit);
+  $("aRank").value=a&&posOf(a)?posOf(a):"";
   if(kids.length)$("aPar").disabled=true;
   $("aKidsLbl").textContent="Sub-actions"+(a&&kidsPct(a)!=null?" · "+kidsPct(a)+"% complete on average":"");
   $("aKidsFld").hidden=!kids.length;$("aKids").innerHTML=kids.map(k=>`<button type="button" class="kid" data-id="${esc(k.id)}"><b>${esc(label(k))}</b><span>${esc(k.item)}</span>${priPill(k)}${pill(k.status)}</button>`).join("");
@@ -537,7 +556,13 @@ $("dSave").addEventListener("click",async()=>{
   const n=par===S.curPar?c.n:np?nextSub(np):nextTop(),lab=np?np.n+"."+n:String(n),was=c.id?label(c):lab;
   const d=actDoc({par,n,cat:$("aCat").value,item:$("aItem").value,det:$("aDet").value,own:$("aOwn").value,freq:$("aFreq").value,pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:$("aPct").value,notes:$("aNotes").value});
   const line=str($("aLog").value,1000);$("dSave").disabled=true;
-  try{const b=Fs.writeBatch(fs);b.set(Fs.doc(fs,"atrk",id),d);relabel(b,was,lab);if(line)b.set(Fs.doc(fs,"atrklog",newId()),logDoc({date:todayIso(),n:lab,text:line,who:S.myName}));await b.commit();$("dlg").close();toast(was!==lab?"Saved. Action "+was+" is now "+lab:"Saved")}
+  try{const b=Fs.writeBatch(fs);
+    // The order: a closed action keeps what it had; otherwise the typed position, shifting the others only when it changed.
+    const want=Math.max(0,parseInt($("aRank").value,10)||0),me={...c,id};
+    if(ST_CLS[S.dStatus]==="co"||ST_CLS[S.dStatus]==="ca"){if(c.rank>0)d.rank=c.rank}
+    else if(c.id&&want===posOf(c)){if(c.rank>0)d.rank=c.rank}
+    else{const r=orderWrites(b,me,want);if(r)d.rank=r}
+    b.set(Fs.doc(fs,"atrk",id),d);relabel(b,was,lab);if(line)b.set(Fs.doc(fs,"atrklog",newId()),logDoc({date:todayIso(),n:lab,text:line,who:S.myName}));await b.commit();$("dlg").close();toast(was!==lab?"Saved. Action "+was+" is now "+lab:"Saved")}
   catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("dSave").disabled=false}});
 $("aDel").addEventListener("click",async()=>{const c=S.cur,b=$("aDel");if(!c||!c.id||!S.isAdmin)return;
   if(kidsOf(c).length){$("dErr").textContent="This action has sub-actions. Move or delete them first.";$("dErr").hidden=false;return}
@@ -620,12 +645,12 @@ function parseBook(bytes){
     const g=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:""});
     const hi=g.findIndex(r=>r.some(c=>norm(c)==="action item"));
     if(hi>=0&&!out.sheet){
-      out.sheet=name;const H=g[hi].map(norm),col=k=>H.findIndex(h=>h.startsWith(k)),C={n:col("#"),cat:col("category"),item:col("action item"),det:col("details"),own:col("owner"),freq:col("frequency"),pri:col("priority"),
+      out.sheet=name;const H=g[hi].map(norm),col=k=>H.findIndex(h=>h.startsWith(k)),C={n:col("#"),cat:col("category"),item:col("action item"),det:col("details"),own:col("owner"),freq:col("frequency"),pri:col("priority"),rank:col("order"),
         start:col("start"),due:col("due"),status:col("status"),pct:col("% complete"),notes:col("notes")},v=(r,k)=>C[k]<0?"":r[C[k]];
       for(const r of g.slice(0,hi)){const i=r.findIndex(c=>/^site:?$/.test(norm(c)));if(i>=0){const t=xText(r.slice(i+1).find(c=>xText(c))||"").slice(0,80);out.site=/^last updated/i.test(t)?"":t;break}}
       for(const r of g.slice(hi+1)){const item=xText(v(r,"item")).replace(/^↳\s*/,"");if(!item)continue;const n=parseInt(v(r,"n"),10),sub=xText(v(r,"n")).match(/^(\d+)\.(\d+)$/);
         // "2.1" in the # column is the first sub-action of action 2.
-        out.acts.push({n:sub?+sub[2]:n>0?n:0,pn:sub?+sub[1]:0,cat:xText(v(r,"cat")),item,det:xText(v(r,"det")),own:xText(v(r,"own")),freq:xPick(FREQ,v(r,"freq")),pri:xPick(LEVELS,v(r,"pri")),start:xDate(v(r,"start")),due:xDate(v(r,"due")),
+        out.acts.push({n:sub?+sub[2]:n>0?n:0,pn:sub?+sub[1]:0,cat:xText(v(r,"cat")),item,det:xText(v(r,"det")),own:xText(v(r,"own")),freq:xPick(FREQ,v(r,"freq")),pri:xPick(LEVELS,v(r,"pri")),rank:C.rank<0?-1:Math.max(0,parseInt(v(r,"rank"),10)||0),start:xDate(v(r,"start")),due:xDate(v(r,"due")),
           status:xPick(STATUS.map(s=>s[0]),v(r,"status"))||"Not Started",pct:xPct(v(r,"pct")),notes:xText(v(r,"notes"))})}
       continue}
     const li=g.findIndex(r=>r.some(c=>norm(c)==="update")&&r.some(c=>norm(c)==="date"));
@@ -638,7 +663,7 @@ function parseBook(bytes){
 const impPri=(a,old)=>old&&a.pri===(prio(old).lvl||old.pri||"")?old.pri||"":a.pri==="Critical"?"High":a.pri;
 function planImport(bk){
   const byN=new Map(topActs().map(a=>[a.n,a]));let next=Math.max(0,...byN.keys(),...bk.acts.filter(a=>!a.pn).map(a=>a.n));
-  const seen=new Set(),first=new Map(),acts=[],row=(a,n,par,old)=>({...a,n,par,pri:impPri(a,old),id:old?old.id:newId(),isNew:!old});
+  const seen=new Set(),first=new Map(),acts=[],row=(a,n,par,old)=>({...a,n,par,pri:impPri(a,old),rank:a.rank<0?(old&&old.rank)||0:a.rank,id:old?old.id:newId(),isNew:!old});
   for(const a of bk.acts){if(a.pn)continue;let n=a.n;if(!n||seen.has(n))n=++next;seen.add(n);const r=row(a,n,"",byN.get(n));if(a.n&&!first.has(a.n))first.set(a.n,r);acts.push(r)}
   const used=new Map();
   for(const a of bk.acts){if(!a.pn)continue;const p=first.get(a.pn)||byN.get(a.pn);
@@ -677,12 +702,16 @@ async function buildXlsx(tplBytes,A,L,site){
   for(let r=11;r<=last;r++){const a=A[r-11],st=a?X_ROW:r%2?X_ODD:X_EVEN,f=`<f>IF(OR(I${r}="",J${r}="Complete",J${r}="Cancelled"),"",I${r}-TODAY())</f>`,d=a?daysLeft(a):null;
     rows.push(`<row r="${r}" spans="1:13">`+(a?[cT("A"+r,st[0],label(a)),cT("B"+r,st[1],a.cat),cT("C"+r,st[2],(parentOf(a)?"    ↳ ":"")+a.item),cT("D"+r,st[3],a.det),cT("E"+r,st[4],owners(a).join("\n")),cT("F"+r,st[5],a.freq),cT("G"+r,st[6],prio(a).lvl||a.pri),
       cN("H"+r,st[7],serial(a.start)),cN("I"+r,st[8],serial(a.due)),cT("J"+r,st[9],a.status),cN("K"+r,st[10],pctOf(a)/100)].join(""):"ABCDEFGHIJK".split("").map((c,i)=>`<c r="${c+r}" s="${st[i]}"/>`).join(""))
-      +(d==null?`<c r="L${r}" s="${st[11]}" t="str">${f}<v></v></c>`:`<c r="L${r}" s="${st[11]}">${f}<v>${d}</v></c>`)+(a?cT("M"+r,st[12],a.notes):`<c r="M${r}" s="${st[12]}"/>`)+"</row>")}
+      +(d==null?`<c r="L${r}" s="${st[11]}" t="str">${f}<v></v></c>`:`<c r="L${r}" s="${st[11]}">${f}<v>${d}</v></c>`)+(a?cT("M"+r,st[12],a.notes)+cN("N"+r,st[0],posOf(a)||""):`<c r="M${r}" s="${st[12]}"/><c r="N${r}" s="${st[0]}"/>`)+"</row>")}
   let s1=await rd("xl/worksheets/sheet1.xml");const a1=s1.indexOf('<row r="11"'),b1=s1.indexOf("</sheetData>");
   if(a1<0||b1<0)throw new Error("template");
   const grow=(s,cols,from,to)=>s.replace(new RegExp("(\\$?["+cols+"]\\$?)"+from+"\\b","g"),"$1"+to),val=(s,ref,v)=>s.replace(new RegExp('(<c r="'+ref+'" [^>]*><f[^>]*>[^<]*</f>)<v>[^<]*</v>'),"$1<v>"+v+"</v>");
   let head=grow(s1.slice(0,a1),"A-M",32,last),tail=grow(s1.slice(b1),"A-M",32,last).replace('"High,Medium,Low"','"Critical,High,Medium,Low"');
   head=head.replace('<c r="E4" s="2"/>',cT("E4",2,site));
+  // Column N, after the workbook's own columns, is the order to complete.
+  const h10=/(<c r="M10"[^>]*>(?:<v>[^<]*<\/v>)?<\/c>|<c r="M10"[^>]*\/>)/;if(!h10.test(head))throw new Error("template");
+  head=head.replace(h10,"$1"+cT("N10",5,"Order")).replace("</cols>",'<col min="14" max="14" width="8" customWidth="1"/></cols>').replace(/(<dimension ref="A\d+:)M/,"$1N");
+  tail=tail.replace(/(<autoFilter ref="A10:)M/,"$1N");
   [["I4",today],["A8",m.total],["C8",m.ns],["D8",m.ip],["E8",m.co],["G8",m.hold],["I8",m.late],["K8",m.pct/100]].forEach(x=>{head=val(head,x[0],x[1])});
   zip.file("xl/worksheets/sheet1.xml",head+rows.join("")+tail);
   const lrows=[];
@@ -690,7 +719,7 @@ async function buildXlsx(tplBytes,A,L,site){
   const s2=await rd("xl/worksheets/sheet2.xml"),a2=s2.indexOf('<row r="8"'),b2=s2.indexOf("</sheetData>");
   if(a2<0||b2<0)throw new Error("template");
   zip.file("xl/worksheets/sheet2.xml",grow(s2.slice(0,a2),"A-D",57,lastLog)+lrows.join("")+grow(s2.slice(b2),"A-D",57,lastLog));
-  zip.file("xl/workbook.xml",grow(await rd("xl/workbook.xml"),"A-M",32,last));
+  zip.file("xl/workbook.xml",grow(await rd("xl/workbook.xml"),"A-M",32,last).replace(/(\$A\$10:\$)M(\$)/,"$1N$2"));
   return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"})}
 $("xlsBtn").addEventListener("click",async()=>{const b=$("xlsBtn");if(!S.acts||b.disabled)return;b.disabled=true;
   try{const r=await fetch(TEMPLATE);if(!r.ok)throw new Error("template");
@@ -704,7 +733,7 @@ $("stChips").addEventListener("click",e=>{const b=e.target.closest("button[data-
 $("fCat").addEventListener("change",e=>{S.cat=e.target.value;render()});$("fOwn").addEventListener("change",e=>{S.own=e.target.value;render()});
 let qT;$("q").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;render()},150)});
 $("tAct").addEventListener("click",e=>{const th=e.target.closest("th[data-s]");if(th){const k=th.dataset.s;if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=1}render();return}
-  const tr=e.target.closest("tr[data-id]");if(tr)openAct(tr.dataset.id)});
+  const tr=e.target.closest("tr[data-id]"),ob=e.target.closest("button[data-ord]");if(tr&&ob){moveRank(tr.dataset.id,ob.dataset.ord);return}if(tr)openAct(tr.dataset.id)});
 $("tLog").addEventListener("click",e=>{const tr=e.target.closest("tr[data-id]");if(tr)openLog(tr.dataset.id)});
 $("newBtn").addEventListener("click",()=>openAct(null));$("logBtn").addEventListener("click",()=>openLog(null));
 
