@@ -6,8 +6,25 @@ Operational tools for CEVA sites, served with GitHub Pages.
 |---|---|---|
 | Receiving dock board | [`dock-board/`](dock-board/) | Floor TV display of trailers in the drop and today's appointments, with priority, door, pathway owner and status. Supervisors update it from a phone. |
 | NCI/Grief inbound exceptions | [`nci-inbound/`](nci-inbound/) | Shared log of error shipments (shortages, overages, damage, missing ASN…) worked by CEVA and NCI/Grief together. Either company raises an issue, posts updates, hands it to the other side and resolves it. A board shows what is open and who it is waiting on. |
+| Inventory action tracker | [`action-tracker/`](action-tracker/) | The Inventory Action Tracker workbook as a shared page: actions and sub-actions with category, owner, frequency, a priority that is worked out from importance, dates and status, percent complete, plus the update log. Exports to the original Excel workbook layout and imports that workbook back. |
+| Inventory differences | [`inventory-differences/`](inventory-differences/) | Pulls the lines with a quantity difference (short and over picks) out of the SAP warehouse task export, keeps them as a running list by bin, product and associate, and tracks status, owner and notes on each one. Exports an action list for the Inventory Action Tracker. |
+| Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
+| Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
+| HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
+| Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
+| Cycle count resolution | [`cycle-counts/`](cycle-counts/) | How cycle counts really end, from the SAP physical inventory export: first pass accuracy, recounts and what happened to every variance, by SKU, counter and aisle for any dates. Builds the CEVA workbook to share with the customer. |
+| Cycle count requests | [`count-requests/`](count-requests/) | Ask for a cycle count of a product, a storage bin, or both, with a reason, priority and needed by date. Inventory control schedules, the result fills in from the saved cycle counts, and the request is closed with how it was resolved. |
+| Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
+| Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
+| Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
+| Inventory operations dashboard | [`dashboard/`](dashboard/) | One page across inventory operations: stock on hand, cycle count accuracy, pick and putaway accuracy, open inventory differences, HU consolidation, overdue actions and tasks confirmed. It adds up what the other tools hold and links each part to its tool. |
+| Data upload | [`data/`](data/) | One place to load the SAP warehouse task export. The file is read once and every tool that uses it (warehouse transactions, inventory differences, putaway audit, picking audit) is updated together. Also takes the SAP stock export for HU consolidation. Shows what each tool holds now. |
+| Access and people | [`access/`](access/) | One page to sign in, request access, see what your user group opens in each tool and change your password. Admins approve requests, place people in user groups and set each group's access to each tool here. |
+| Warehouse transactions | [`transactions/`](transactions/) | Dashboard of SAP EWM warehouse tasks: completed work by hour, activity, process type and associate, open task aging, and trends over time. A supervisor loads the SAP export and everyone signed in sees it. |
 
-Shared files live in [`assets/`](assets/): `ceva-logo-whitered.png` is the white-and-red logo used on the dark headers and sign-in cards; `ceva-logo.svg` (navy and red) is only the browser-tab icon. Every page shares one look, matched to the Whitsett KPI dashboard: dark navy, card panels, CEVA red accent.
+The home page ([`index.html`](index.html), live at `https://nickwendel.github.io/ceva-tools/`) is the launcher: a card for every web tool, download cards for the templates in [`templates/`](templates/) (8D report in Word and Excel, action plan in Word, weekly staff meeting 4 Block deck in PowerPoint; the blank Inventory Action Tracker workbook there is what the action tracker's Excel export is built from), and a list of the site workbooks that are not published here because they hold site data. A search box filters the cards. To add a tool, copy a card in `index.html` and give it `data-tags` words for the search. Only blank templates belong in `templates/`; this repository is public.
+
+Shared files live in [`assets/`](assets/): `sap-export.js` is the one loader for the SAP warehouse task export (see [Data upload](#data-upload)); `ceva-logo-whitered.png` is the white-and-red logo used on the dark headers and sign-in cards; `ceva-logo.svg` (navy and red) is only the browser-tab icon. Every page shares one look, matched to the Whitsett KPI dashboard: dark navy, card panels, CEVA red accent.
 
 ## Firebase (shared by all tools)
 
@@ -23,17 +40,21 @@ All tools use one Firebase project, **`ceva-tools`** (console: [console.firebase
 
 | Field | Values |
 |---|---|
-| `role` | `viewer` (see only), `supervisor` (dock board updates + inbound issues), `user` (inbound issues only), `admin` (everything, settings, people) |
+| `role` | `viewer` (see only), `supervisor` (dock board updates + inbound issues + load transaction exports), `user` (inbound issues only), `admin` (everything, settings, people) |
 | `company` | `ceva` or `partner` (NCI/Grief). Used by the inbound tool. |
 | `name` | Shown on boards and in update threads |
 
 **Passwords.** The sign-in screen has **Forgot password?**, which emails a reset link, and signed-in people can change their password under **Settings → Account**. For the reset link to open the tool's own "set new password" screen (instead of Firebase's generic page, which some mail clients break), set the email action URL once in the console: **Authentication → Templates → Password reset → pencil icon → Customize action URL** → `https://nickwendel.github.io/ceva-tools/nci-inbound/` → **Save**.
 
-**Getting access.** New people tap **New here? Request access** on either tool's sign-in screen, enter their name, work email, a password and (on the inbound tool) which company they work for. That creates their login and files a request. Admins see a count on the **Settings** tab and an **Access requests** list at the top of Settings → People, pick a role and tap **Approve**; the requester is let in automatically, even if they left the page open. **Decline** removes the request. Someone who already has a login but no role sees the same request form after signing in.
+**User groups.** Access to each tool is set by user group. Every account is placed in one group on the access page, and each group has a level for each tool: **No access**, **View**, **Edit** (change things) or **Full** (also delete and change the tool's settings). The starting groups are **Lenovo**, **CEVA White Collar** and **CEVA Blue Collar**; admins change their levels, rename them and add more under **User groups** on the access page. The built-in **Admin** group has full access to everything and is the only group that can change people and groups. Loading a SAP export fills several tools at once, so it follows the **Data upload** row. Groups are stored in the Firestore collection `groups` and a person's group in the `group` field of their `roles` document. The tool list and levels live in `assets/access.js`, and `firestore.rules` enforces the same levels. Accounts that are not in a group yet keep the access of their old `role` until an admin places them in a group. Where the sections below mention viewers, supervisors and admins, read View, Edit and Full.
+
+**Access page.** `https://nickwendel.github.io/ceva-tools/access/` is the one link to send to new people. They request access there (or on any tool's sign-in screen), and once approved it lists what their role can do in each tool. Admins get the **Access requests** list and the full **People** list on the same page, and can change a person's role or company, remove them, or add a TV login by User UID. It uses the existing `roles` and `requests` rules, so no rules change is needed.
+
+**Getting access.** New people tap **New here? Request access** on the access page or any tool's sign-in screen, enter their name, work email, a password and (on the inbound tool) which company they work for. That creates their login and files a request. Admins see a count on the **Settings** tab and an **Access requests** list at the top of Settings → People, pick a role and tap **Approve**; the requester is let in automatically, even if they left the page open. **Decline** removes the request. Someone who already has a login but no role sees the same request form after signing in.
 
 Admins can still add people by hand from **Settings → People**: Firebase console → **Authentication → Users → Add user**, copy the User UID, then paste it in with a name, company and role. That is the way to set up TV screens, which don't request access themselves.
 
-**Network:** screens and phones need to reach `gstatic.com`, `googleapis.com` and `firebaseapp.com`.
+**Network:** screens and phones need to reach `gstatic.com`, `googleapis.com` and `firebaseapp.com`. The transactions dashboard, the inventory differences tool and the part number lookup also need `cdnjs.cloudflare.com`.
 
 ---
 
@@ -105,3 +126,336 @@ Each email names the shipment, issue type, who posted and what they wrote, with 
 ### Limits
 
 Firebase's free Spark plan allows 50,000 reads and 20,000 writes a day across both tools, far more than a few people working exceptions will use. Admins can delete resolved issues older than 30 days from **Settings**.
+
+
+---
+
+## Warehouse transactions
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/transactions/`
+
+Warehouse task activity from SAP EWM, by day and over time. Sign in with the same account as the other tools.
+
+The page has three sections:
+
+- **Completed:** confirmed task lines, units, associates and peak hour; a chart of confirmations by hour; breakdowns by activity and warehouse process type; a sortable associate table (select a row to filter the page to that person); and exceptions, or quantity differences when the export has no exception codes.
+- **Open tasks:** every task line with a blank or `B` status in the most recent export, oldest first with its age since creation, counted in five age bands and broken down by activity and by who created it. Age runs to the latest activity time in that file. Amber from 4 hours, red from 8 hours.
+- **Trends:** lines, units, lines per associate hour and exceptions, **By day** for the selected range or **By month** for every day that has been loaded, plus a day by day or month over month table. Each chart has a dashed average line and a solid red straight-line trend (it needs at least 3 days or months), with the average and the rate of change written underneath. In By month the current month is drawn lighter and left out of the average and trend because it is not finished. With the Pick activity selected, By day also draws a dotted line at the expected picking capacity of 300 pick lines a day (`PICK_CAP` in `transactions/index.html`), and Completed shows pick lines as a percentage of that capacity. **Export to PowerPoint** saves a deck of the charts as shown: a title slide, then one slide per chart with the chart as a picture and the average, trend, highest and latest figures. The deck is built in the browser, so nothing is uploaded.
+
+**Date range:** Today, Week (last 7 days), Month (last 30 days), All, or pick one day. The range applies to Completed and Trends. With a single day selected, Trends shows the 14 days up to it. The tabs under the tiles limit the page to one activity (pick, putaway, internal move, posting change, goods issue, goods receipt).
+
+### Loading exports
+
+A supervisor or admin selects **Load export** (or drops the file on the page) and picks the SAP warehouse task export (`.xlsx`). The page reads the file in the browser and saves a summary of each day to Firebase, and every signed-in screen updates on its own.
+
+- **History builds up.** Each load adds the days in the file to what is already saved. A file can hold one day or many, so a historical export loads the same way as today's.
+- **Loading a day again replaces it.** Every day that appears in a file is replaced by that file's lines for that day, so load whole days. Reloading today's export through the day is fine.
+- **Duplicates are removed.** A line that appears more than once in the file, identical in every column, is kept once. When SAP lists one task as two lines, one with only the source bin or handling unit and one with only the destination bin or handling unit, and everything else the same, they are joined into one line. The message after a load says how many lines were removed.
+- **Open tasks follow the newest file.** The open task list is replaced only when the file is at least as recent as the one it came from, so loading old history doesn't wipe today's open tasks.
+- **Very large files:** the file is read in the browser, so a file with hundreds of thousands of lines can be slow or run out of memory. Load history a month or a quarter at a time.
+
+### The export
+
+Run the warehouse task list in SAP EWM, include open and confirmed tasks, and export to Excel. Columns are matched by name, so their order doesn't matter. Two layouts are accepted:
+
+| Needed | Column names |
+|---|---|
+| Always | `Warehouse Task`, `Warehouse Task Status`, `Confirmed By`, `Confirmation Date`, `Confirmation Time`, `Created On`, `Created At`, `Whse Process Type` |
+| Activity | `Whse Process Category Desc.` (preferred) or `Activity` |
+| Quantity | `Act Dest Qty Alt UoM` or `Act. Qty Dest. BUoM` |
+| Optional | `Src Trgt Qty AUoM` / `Src Trgt Qty BUoM`, `Diff. Qty in Alt.Un`, `Exception Code`, `Created By`, `Product`, `Product Short Description`, `Source Storage Bin`, `Destination Bin`, `Warehouse Order`, `Wave`, `Pull header ID`, `Queue` |
+
+### Who can do what
+
+| Role | Can do |
+|---|---|
+| Viewer, User | See the dashboard |
+| Supervisor, Admin | Also load exports for everyone |
+
+### Data and limits
+
+No task data is stored in this repository. In Firestore:
+
+| Where | What |
+|---|---|
+| `wtdays/{YYYY-MM-DD}` | One document per confirmation date: line and unit counts per associate, activity, process type and hour, each associate's first and last confirmation, and up to 300 exception lines. The confirmed task lines themselves are not kept. |
+| `wt/open`, `wt/open/chunks` | The open task lines from the most recent export. |
+
+To remove a day that was loaded by mistake, an admin deletes its document under `wtdays` in the Firebase console.
+
+Loading a file is one write per day in it. A screen reads one document per day in the range it shows (Today reads one, All reads every day), which stays far inside the free Spark plan for a handful of screens. The page loads the SheetJS spreadsheet reader from `cdnjs.cloudflare.com`, so screens need to reach that host as well as the Firebase ones.
+
+---
+
+## Data upload
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/data/`
+
+Every SAP pull is the same warehouse task export, so it is loaded once for all tools.
+
+- **Load:** a supervisor or admin selects **Load SAP export** on the Data upload page (or drags the file onto it). The page lists what each tool received from that file, and a table shows what each tool holds now, who loaded it and when.
+- **Same result from inside a tool:** the load buttons in Warehouse transactions and Inventory differences run the same loader, so a file loaded anywhere updates every tool.
+- **What is saved:** warehouse transactions gets one summary per confirmation date and the open task list; inventory differences gets the lines with a quantity difference, added to its running list. Loading the same days again refreshes them and does not double anything.
+- **How it is built:** [`assets/sap-export.js`](assets/sap-export.js) reads the workbook once and holds each tool's parse and save step. `SapExport.loadAll(...)` runs them all and reports per tool. To feed another tool from the export, add its step there and to `loadAll`; no page needs its own upload code. It writes the same Firestore documents as before, so no rules change is needed.
+- An older export layout without a difference quantity column still loads into warehouse transactions; the page says inventory differences was not updated.
+
+---
+
+## Inventory action tracker
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/action-tracker/`
+
+The Inventory Action Tracker workbook as a shared page, so everyone works from one list instead of passing a file around. The Excel workbook is kept: the page exports to it and imports from it.
+
+- **Actions:** number, category, action item, details, owner, frequency, priority, start and due date, status, percent complete, days left and notes, the same columns as the workbook's Action Tracker sheet. Search, filter by status, category and owner, and sort by any heading. Overdue dates are red.
+- **Priority:** worked out by the page, so it moves on its own as dates pass and actions are updated. It starts from the importance set on the action (High 4, Medium 3, Low 2; none set counts as Medium, and a sub-action with none uses its main action's), then adds 2 when overdue, 1 when due within 7 days, 1 when blocked and 1 when behind schedule (the share of the start to due window that has passed is more than 25 points ahead of the percent complete), and takes off 1 when on hold or due more than 30 days out. 6 or more is Critical, 4 or 5 High, 3 Medium, 2 or less Low. A main action is never below its most urgent open sub-action, and closed actions have none. Pointing at a priority shows the reason.
+- **Order to complete:** separate from the priority. The Order column is the order the open actions should be done in, set by hand: **Rank** adds an action to the end, the arrows move it earlier or later, and typing a position in the action moves it there and shifts the rest. Sorting by Order lists them in that order. When an action is completed or cancelled the ones after it move up. The Excel export has it as an Order column after Notes, and import reads that column back.
+- **Sub-actions:** an action can sit under a main action and is numbered from it (2.1, 2.2). Open an action and choose **Sub-action of**, or use **Add sub-action** on a main action. **Group similar** looks for open main actions in the same category or with the same words in the action item and details, and offers them as groups; nothing changes until the ones to group are ticked and confirmed. Update log lines follow an action when its number changes. One level only, and a main action with sub-actions cannot be deleted until they are moved or deleted.
+- **Totals:** total actions, not started, in progress, complete, on hold or blocked, overdue and overall percent complete, counted the same way as the workbook's summary row.
+- **Updating:** a supervisor or admin selects an action to change it, or **New action** to add one. A line can be added to the update log while saving.
+- **Update log:** date, action number, update and who made it, the workbook's Update Log sheet. **Add update** adds a line; select a line to correct it.
+- **Export Excel:** downloads the tracker in the original workbook layout: logo, summary row with its formulas, colour rules, dropdowns, frozen panes and print setup, with the Action Tracker and Update Log sheets filled in. The export is built in the browser from the blank copy in [`templates/CEVA_Inventory_Action_Tracker.xlsx`](templates/CEVA_Inventory_Action_Tracker.xlsx), so to change the workbook's look, change that file. The sheets grow when there are more than 22 actions or 50 log lines. Sub-actions are written under their main action as 2.1 with an arrow before the name, and the Priority column holds the priority the page worked out.
+- **Import Excel:** reads the workbook (or an export) back in. Actions are matched on their number: a number already in the tracker is overwritten with the workbook's row, new numbers are added, and nothing is removed. Log lines already present are skipped. A number like 2.1 is read as a sub-action of action 2. The importance set on an action is kept unless the Priority cell was changed in Excel. The page shows what it found before anything is saved.
+
+**Roles.** Viewers see everything and can export. Supervisors and admins add and update actions and log lines and import. Admins delete and set the site name.
+
+**Data.** `atrk/{id}` holds one action, `atrklog/{id}` one log line, `atrkcfg/settings` the site name. Publish [`firestore.rules`](firestore.rules) after merging, or saving and importing will be refused.
+
+---
+
+## Training documents
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/training-docs/`
+
+The site's training library: work instructions, procedures, guides and other training material in one place, with every version kept.
+
+- **Finding a document:** search by title, number, category or owner, or pick a category. The list shows the current version, when it was updated and by whom, and the review date. Sort by any heading.
+- **Opening:** select a document to see its details and version history. PDFs and images open in a browser tab with **View**; every file can be saved with **Download**. A document can also be a link (for large files and video kept in SharePoint, OneDrive or Teams), which opens in a new tab.
+- **Adding:** a supervisor or admin selects **Add document**, fills in the title, optional document number, category, owner, review date and description, and uploads a file or pastes a link. **Add several** takes many files at once: each becomes its own document, with the title, document number and category read from the file name (for example `WI LNV NC-0003 PUTAWAY.docx`) and shown for checking before anything is saved. A file whose number or title is already in the library is left unticked.
+- **Updating:** open the document and select **Upload new version**. The new file or link becomes the current version with the next version number, and a note on what changed is required. Older versions stay in the history and can still be downloaded. **Edit details** changes the title, category and the other details without making a new version.
+- **Review dates:** a document with a review date turns amber in its last 30 days and red once overdue, and both are counted at the top of the page.
+- **Archive and delete (admins):** **Archive** takes a document out of the list and puts it under the **Archived** filter, where it can be restored. **Delete** removes the document and every version. An admin can also **Remove** an old version to free space.
+- **Categories (admins):** the **Categories** button edits the list. It starts as Safety, Onboarding, Inbound and receiving, Putaway, Picking, Outbound and shipping, Inventory control, Quality, Equipment (PIT), SAP EWM and Other.
+
+**Roles.** Viewers and users open and download. Supervisors and admins add documents, edit details and upload new versions. Admins archive, restore, delete and set the categories. Partner (NCI/Grief) accounts cannot see the library, in the page or in the rules.
+
+**Files and limits.** Files are stored in the same Firestore database as the other tools, in pieces, so a file can be up to 20 MB. Larger files go in as a link. Program and web page files (`.exe`, `.js`, `.html` and similar) are refused. The free Firebase plan holds 1 GiB in total and allows 20,000 writes and 50,000 reads a day; a 10 MB file is 15 writes to upload and 15 reads to open (a 20 MB file, 30), so the library has room for a few hundred typical documents before old versions need removing. The files sit behind the sign-in; nothing uploaded is in this public repository.
+
+**Data.** `tdocs/{id}` holds one document and a copy of its current version's details, `tdocs/{id}/vers/{verId}` one version (written once, never edited), `tdocs/{id}/vers/{verId}/chunks/{i}` the file in pieces, and `tdoccfg/settings` the category list. Publish [`firestore.rules`](firestore.rules) after merging, or the page will say the documents can't be read.
+
+---
+
+## Inventory differences
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/inventory-differences/`
+
+Pulls the differences out of the SAP warehouse task export (the same layout used for every SAP pull, and the same file the transactions dashboard loads) and keeps them as a running list to work.
+
+- **What a difference is:** a task line whose `Diff. Qty in Alt.Un` is not zero. Positive is a **short pick** (less confirmed than the task asked for), negative an **over pick** (more confirmed than asked).
+- **Load:** a supervisor or admin selects **Load SAP export** (or drags the file onto the page). The page reads the tab with the task lines and adds its differences to the list. Nothing already on the list is removed, and loading the same days again does not double up: a difference is kept once, by warehouse task, product and bin, on its confirmation date.
+- **Action list:** date, product, bin, asked and confirmed quantity, difference, associate, document and priority. Search, filter by priority, short or over and status, sort by any heading, and switch between the last 7 days, 30 days and everything.
+- **Working a difference:** select a row to set its status (New, Recount, Researching, Ready to post, Closed), an owner and notes.
+- **By bin, By product, By associate, By day:** counts and units short and over. Bins and products with three or more differences are marked **Repeat**; those are the likeliest to need a count.
+- **Export action list:** downloads the filtered list as Excel. Columns A to I follow the Inventory Action Tracker (category, action item, details, owner, priority, status, notes).
+
+**Columns used:** `Warehouse Task`, `Product`, `Source Storage Bin`, `Confirmation Date`, `Confirmation Time`, `Confirmed By`, `Diff. Qty in Alt.Un` (or `Diff. Qty in BUoM`), `Src Trgt Qty AUoM`, `Act Dest Qty Alt UoM`, plus `Warehouse Order`, `Document`, `Wave`, `Pull header ID`, `Whse Process Type`, `Whse Process Category Desc.` and `Activity Area` for the detail view. Columns are found by name, so their order does not matter.
+
+**Priority.** P1 from 500 units, P2 from 50 units, otherwise P3. Admins change these under **Thresholds**.
+
+**Roles.** Viewers see everything. Supervisors and admins load exports and work differences. Admins set thresholds.
+
+**Data.** `invdays/{YYYY-MM-DD}` holds the differences confirmed on each date, `invact/{task|product|bin}` the action on each one, `invcfg/settings` the thresholds. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
+
+---
+
+## Putaway audit
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/putaway-audit/`
+
+Lists the putaways from the SAP warehouse task export so they can be audited on the floor, and tracks the errors found by associate. It is fed by the same load as the other tools: load the export on the Data upload page or inside any tool and this list updates.
+
+- **What a putaway is:** confirmed stock that left the goods receipt zone (a source bin ending in `GR-ZONE`, such as `9010-GR-ZONE`) for another bin. SAP often lists the pick-up from the zone and the drop into the bin as two tasks in one warehouse order; they are joined on warehouse order, product and quantity into one line with the final bin. The associate is the person who confirmed the drop. Moves that stay inside the GR-ZONE, posting changes and open tasks are left out.
+- **Putaway list:** date and time, associate, product, quantity, bin, warehouse order and task. Show the latest day, one chosen day, 7 days, 30 days or everything; search; filter by associate and audit result; sort by any heading.
+- **Print audit sheet:** prints the list as filtered and sorted (landscape, CEVA document style) with an Error box and room to write what was found. A line with nothing marked counts as correct.
+- **Entering results:** every putaway counts as Correct unless an error is entered against it, so only the errors need entering. Select a line, choose the error type (wrong bin, wrong quantity, wrong product, not found in bin, label or handling unit, damaged, other) and add notes. **Save and next** moves down the list. An error can be set back to Correct.
+- **Close out:** once the errors from the audit sheets are entered, the Close out tab shows the errors entered for the chosen dates and how many putaways are not closed out yet. **Close out** records that the audit for those dates is finished and saves the lines with no error as Correct. A dialog first asks to confirm that every error has been entered, and the button stays off until the box is ticked.
+- **Errors by associate:** putaways, correct, errors and error rate (errors out of all putaways shown) for each associate, plus errors by type. Select an associate to see their lines.
+- **Export to Excel:** the filtered list with audit results, and a By associate tab.
+
+**Columns used:** `Warehouse Task`, `Warehouse Order`, `Product`, `Source Storage Bin`, `Destination Bin`, `Confirmation Date`, `Confirmation Time`, `Confirmed By`, `Warehouse Task Status`, the quantity column, `Whse Process Type` and `Whse Process Category Desc.` or `Activity`.
+
+**Roles.** Viewers see everything. Groups with Edit on the tool enter audit results and close out an audit; loading an export follows the Data upload level.
+
+**Data.** `putdays/{YYYY-MM-DD}` holds the putaways confirmed on each date, `putaud/{task|product}` the audit result on each one. Loading adds to the list and never removes a line. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
+
+---
+
+## Picking audit
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/picking-audit/`
+
+Lists the picks from the SAP warehouse task export so the pick locations can be audited on the floor, and tracks the errors found by associate. It works the same way as the Putaway audit and is fed by the same load: load the export on the Data upload page or inside any tool and this list updates.
+
+- **What a pick is:** a confirmed stock removal task out of a storage bin, with the bin it was picked from and the associate who confirmed it. The drop into the goods issue zone (a second task with no source bin), the goods issue posting and open tasks are left out. When the quantity confirmed differs from the quantity asked, the quantity asked is shown beside it.
+- **Two lists, two forms:** **Variances** lists the short picks and over picks (the quantity confirmed is not the quantity the task asked for) with the quantity asked, picked and the difference, plus any pick a variance was entered against by hand. **Correct bins** lists every other pick. Show the latest day, one chosen day, 7 days, 30 days or everything; search; filter by associate; sort by any heading (bin order by default, to walk the bins).
+- **Printed forms:** on Correct bins, **Print correct bins form** prints the walk list with one Checked box per line and nothing to write. On Variances, **Print variance form** prints the short and over picks with room to write the quantity found in the bin and what was found, followed by a few blank lines for any other bin that does not match (landscape, CEVA document style).
+- **Entering what was found:** select a line under Variances and enter the quantity found in the bin and notes. To record a variance on a pick that SAP shows as matching, select it under Correct bins (or **Enter a variance** on the Variances tab) and choose what was wrong (wrong bin, wrong quantity, wrong product, bin count off, label or handling unit, damaged, other). That line moves to Variances. **Save and next** moves down the list.
+- **Close out:** once the variances from the forms are entered, the Close out tab shows the variances entered for the chosen dates and how many picks are not closed out yet. **Close out** records that the audit for those dates is finished and saves the lines with no variance as Correct. A dialog first asks to confirm that every variance has been entered, and the button stays off until the box is ticked.
+- **Variances by associate:** picks, correct, variances and variance rate (variances out of all picks shown) for each associate, plus variances by kind (short pick, over pick, and the kinds entered by hand). Select an associate to see their lines.
+- **Export to Excel:** every line with its audit result, quantity found and notes, and a By associate tab.
+
+**Columns used:** `Warehouse Task`, `Warehouse Order`, `Product`, `Source Storage Bin`, `Destination Bin`, `Confirmation Date`, `Confirmation Time`, `Confirmed By`, `Warehouse Task Status`, the quantity columns, `Whse Process Type`, `Wave` and `Whse Process Category Desc.` or `Activity`.
+
+**Roles.** Viewers see everything. Groups with Edit on the tool enter audit results and close out an audit; loading an export follows the Data upload level.
+
+**Data.** `pickdays/{YYYY-MM-DD}` holds the picks confirmed on each date, `pickaud/{task|bin}` the audit result on each one. Loading adds to the list and never removes a line. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
+
+## Rewards board
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/rewards/`
+
+A board that rewards people for taking part in the things that make the site better. It is not driven by productivity numbers: nothing is read from SAP or from the audit tools. Points come only from activities a supervisor logs.
+
+- **Activities:** the starting list is 5S an area (10 points), Bin check (5), Safety Committee meeting (15), Employee Engagement meeting (10), Weekend support volunteering (25), Safety observation or near miss reported (10), Improvement idea submitted (10) and Trained or helped a teammate (10). Admins add, rename, re-point or retire activities on the Settings tab.
+- **Log an activity:** choose the activity and the date, tick everyone who took part (a whole meeting can be logged at once) and add a note if wanted. A name that is not on the list can be typed in. Someone already logged for that activity on that date is skipped, so nobody is counted twice.
+- **Leaderboard:** the top three on a podium, then everyone ranked with points, number of activities, what they took part in and badges. Show a week (Sunday to Saturday), a month, a year or everything; the date box picks which one. Select a row to see that person's entries.
+- **Badges:** Regular (5 or more activities in the period), All-rounder (3 or more different kinds), Go-to person (the same activity 3 or more times) and Every week (at least one activity in each of the last 4 weeks).
+- **Activity log:** every entry for the period, filtered by activity, with who logged it.
+- **TV view:** only the podium and the top places, in large type, for a floor display. Esc or **Exit TV view** leaves it.
+- **Export to Excel:** the standings and the activity log for the period showing.
+
+**Roles.** View sees the board. Edit logs activities and can remove an entry they logged themselves. Full also removes any entry and changes the settings.
+
+**Data.** `rewlog/{id}` holds one entry per person, activity and date, with the points it was worth when logged, so changing an activity's points later does not change the past. `rewcfg/settings` holds the activities and the list of names. Names are kept in Firestore, not in this repository. Publish [`firestore.rules`](firestore.rules) after merging and set each user group's level for **Rewards board** on the Access page; existing groups start at No access.
+
+## HU consolidation
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/consolidation/`
+
+Shows, SKU by SKU, how to get the stock onto as few handling units (HUs) as possible. It is fed by the SAP stock export (stock by storage bin and handling unit), which is a different file from the warehouse task export. Load it with **Load stock export** on the page, or on the Data upload page; the shared loader tells the two files apart by their columns.
+
+- **What a SKU is here:** a product in one stock type, so unrestricted, quality and blocked stock are never merged together. Stock with no handling unit, and HUs that hold more than one product or stock type, are left out.
+- **Full HU quantity:** the export does not say how much a full HU holds, so it is worked out from the stock: the quantity most of the SKU's units sit at. HUs below it are partial. Select a SKU to set the full quantity by hand when the worked-out one is wrong; the plan is redone with it.
+- **The plan:** largest first, each partial HU is merged into the first kept partial it still fits in without going over the full quantity. An HU is never split. The HUs merged away are the HUs freed.
+- **List:** SKU, stock type, HUs now, full HU quantity, partial HUs, quantity in partials, HUs after and HUs freed, biggest opportunity first. Search; filter by status; sort by any heading. Choosing a storage type plans only the HUs in that storage type.
+- **Status:** select a SKU to see every partial HU with its location and what to do with it, and mark the SKU Open, Consolidated or Leave as is, with notes. **Save and next** moves down the list. Consolidated holds only while the SKU keeps the same partial HUs: on the next load it drops off once they are gone, and opens again if they changed.
+- **Print move sheet:** one line per HU to move (landscape, CEVA document style): the HU and its location, the HU and location it goes into, the quantity after, a Done box and room for notes.
+- **Export to Excel:** a SKUs tab, a Moves tab and a Handling units tab.
+
+**Columns used:** `Storage Bin`, `Handling Unit`, `Product`, `Quantity`, `Product Short Description`, `Stock Type`, `Storage Type` and `Goods Receipt Date`.
+
+**Data.** `hucons/current` holds the SKUs on two or more HUs from the newest stock export (each load replaces it), `huconsst/{product|stock type}` the status of each SKU and any full quantity set by hand. The rules for both did not change when the tool moved from locations to SKUs.
+
+## Inventory view
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/inventory-view/`
+
+Shows what is in stock right now and where the opportunities are. It is a view of stock on hand only; it does not use transactions.
+
+It is fed by three SAP exports (the third, the warehouse task export, is only needed for the pick heat map and for velocity), all read by the shared loader (use **Load export** on the page, or the Data upload page):
+
+- **SAP storage bin export** (needed): one line per storage bin, with or without stock. Columns used: `Storage Bin`, `Storage Type`, `No. of HUs`, `Empty Storage Bin`, `Putaway Block`, `Stock Removal Block`, `Date of Last Movement`, `Date of First Putaway` and `Weight Used`.
+- **SAP stock export** (optional, the file HU consolidation uses): adds the products, handling units and quantities in each location, and the search by product.
+
+The eight views:
+
+- **Overview:** how full each storage type, rack level and aisle is, and how long stock has been sitting (days since the last movement, and since the first putaway).
+- **Warehouse map:** one block per aisle with a square per location, bays left to right and levels bottom to top. Colour by what is in it (one handling unit, two or more, stock with no handling unit, empty, blocked) or by days since the last movement. Find a product, handling unit or location and the rest of the map dims. Select a square for the detail. Floor, staging and work locations are listed under the map.
+- **Opportunities:** each with a count, why it matters and the list behind it: empty locations ready to use, aisles less than half full, rack locations with more than one handling unit (links to HU consolidation), handling units outside the racks, stock not moved in more than 30, 60, 90 or 180 days, blocked locations, locations with stock but no handling unit, rack locations holding more than one product (needs the stock export) and rack locations never used.
+- **Pick heat map** (needs the warehouse task export): picks per location over the last 30, 90 or 120 days on a map of the aisles, picks by rack level and aisle, the fast locations that sit above easy reach with the nearest quiet easy reach location, and easy reach stock with no picks. A location is fast when it is in the busiest fifth of the picked rack locations; the easy reach levels are chosen on the page.
+- **Commodity and velocity** (needs the stock export, better with the task export): every part number in stock is given a commodity, and each commodity is ranked by picks and by the room it takes (class A is the first 80% of picks, B the next 15%, C the rest), with where it sits and a suggestion. The commodity is the Basic Name in the part number report loaded in Part number lookup; without it, the word the SAP description starts with.
+- **SKU consolidation** (needs the stock export): every SKU sitting in more than one location and the moves that would put it into the fewest, on a map of the aisles (moves out, receives, stays), with a product search, a move map and the SKU list. It is worked out again with every stock export loaded and also shows as a line under Opportunities. SAP holds no capacity for a location, so the largest quantity of the SKU found in one location is taken as the amount known to fit: a move that fits ends at or below it, a move to check ends within the allowance chosen on the page (25% unless changed). Only rack locations holding one SKU and not blocked take part, stock stays in its storage area (storage types 1040 and 2010 count as one), stock types are not mixed and a location moves whole.
+- **Clear an aisle:** pick an aisle and every location with stock in it is given an empty, unblocked rack location of the same storage type, on the same level when one exists, in the nearest aisle.
+- **Locations:** every location, with search, filters and sorting.
+
+**Export to Excel** gives storage types, aisles, one tab per opportunity, every location, the SKU consolidation moves and the SKUs in several locations.
+
+**How it reads the file.** A location has stock when SAP does not mark it empty. A rack location is one named aisle-bay-level and position (`06-08-E1`, `HVP1-02-A2`); everything else is a floor, staging or work location. Days are counted to the day the storage bin export was loaded. The storage bin export carries no capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is.
+
+**Data.** `invview/bins` holds the storage bins and `invview/stock` the stock lines; each load replaces the one before. `invview/picks` holds picks per location and per product for each of the last 120 days; every warehouse task export loaded adds to it, and a day loaded twice is not counted twice. The yearly task export is too large to read in a browser, so load it a month or two at a time. Access follows the `invview` level in a user group; loading follows Data upload.
+
+## Cycle count requests
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/count-requests/`
+
+A shared queue of requests for cycle counts. Anyone whose user group has access asks for a count; inventory control works the queue.
+
+**Asking.** **New request** takes a reason, a priority (Standard, High, Urgent), an optional needed by date, a note, and up to 60 lines to count. A line is a part number, a storage bin, or both; a part number with no bin means every bin it is in. A Teams message or email can be pasted in whole: **Pull out the part numbers** turns the part numbers (and any storage bins) in it into lines, keeps the message as the note, and sets Urgent when it says ASAP or urgent. Rows copied from Excel can be pasted into the lines. The form warns when a part number or bin is already on an open request. Someone with edit access can enter a request for someone else and name who asked. Each request gets a number: `CR-1001`, `CR-1002`, and so on.
+
+**Statuses.** Requested → Scheduled → Counted → Closed, or Cancelled. Setting a planned count date or the person it is assigned to makes a request Scheduled. It becomes Counted when every line has a result. Closing needs how it was resolved (no difference, recounted with no difference, stock found or moved, adjusted in SAP, could not count, other), and a reply can be left for the requester. The list shows how long each open request has been open.
+
+**Locations and counts.** Every line of a request carries its locations. The tool reads the newest SAP stock export (the Inventory view's copy): a part number line gets a row for every bin holding that part number, a bin line a row for every part number in that bin, each with its system quantity. Someone with edit access opens the request, types the count for each location and saves; the difference shows as it is typed. Another bin (or part number) found during the count can be added on the line. A request is Counted when every location has a count.
+
+**Recounts.** A location whose count does not match the system quantity is marked "Recount needed". **Recount sheet** on the request (or **Recount sheets** for every open request on screen) prints only those locations. The recount is typed in beside the first count and becomes the physical quantity; a difference that is still there after the recount stands as the result.
+
+**Saved counts.** Counts saved by the [Cycle count resolution](#cycle-count-resolution) tool for the same bin and part number, made after the request was sent, also fill a location (the newest count wins), unless that location was typed by hand. Counter names are never copied onto a request. The SAP count document number is not asked for or shown; it is left for a later SAP integration.
+
+**Warehouse locations.** The tool also reads the SAP storage bin export (the Inventory view's copy). The new request form says when a bin is not a warehouse location, when the stock export does not show the part number in that bin, or when the part number is not in stock at all, and sheets carry each bin's storage type and whether it is blocked.
+
+**Count sheets.** **Count sheet** on a request (or **Count sheets** for every open request on screen) makes one sheet per request with a table for each line listing its locations, plus a row for anything else found. It is a blind count, so system quantities are not printed. Needs edit access.
+
+**Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. People with edit access tick the CEVA box; only people in the Lenovo user group tick the Lenovo box (the page and the rules both check the group, so CEVA and admin accounts cannot set it). The list shows how many lines each side has ticked.
+
+**Copy results** on a request copies the result as plain text, system against physical for each part number and location, for an email or a message.
+
+**Who sees what.** Follows the `countreq` level in a user group. **View**: ask for counts, see the requests from your own user group, cancel your own request while it is still Requested. **Edit**: see and work every request. **Full**: also delete requests and set the list of reasons. So the customer's group gets view, and sees its own requests and their results but not CEVA's internal ones.
+
+**Export Excel** downloads the requests on screen, one row per location, with the count, the recount and the difference.
+
+**Data.** `ccreq/{id}` is one request, `ccreqcfg/counter` the last number given out and `ccreqcfg/settings` the reasons.
+
+## Cycle count resolution
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/cycle-counts/`
+
+Follows every cycle count from its first count to its end, so the accuracy and resolution figures are worked out from the counts themselves.
+
+It is fed by the **SAP physical inventory export** with every status in it (counted, sent for recount, open and deleted documents), read by the shared loader (use **Load count export** on the page, or the Data upload page). The same load also updates the cycle counts on the Inventory operations dashboard. Columns used: `Physical Inventory Document`, `Storage Bin`, `Product`, `Product Short Description`, `Stock Type`, `Counter`, `Count Date`, `Count Time`, `Book Quantity`, `Counted Quantity`, `Difference Quantity` and `Physical Inventory Status`.
+
+**Dates.** Every view and both exports follow the dates chosen at the top: the whole file, the last 7, 30 or 90 days in the file, a month, or any from and to dates. A count cycle belongs to the day of its first count.
+
+The five views:
+
+- **Summary:** first pass accuracy, how the first pass variances ended, the picture by month and the count lines in the file.
+- **By SKU:** per product, the count cycles, first pass accuracy, variances, how many were cleared, and the book, counted, net and absolute quantities with a quantity accuracy.
+- **First pass variances:** every cycle whose first count differed from book, with its recounts and outcome. Select a line for its history.
+- **By counter** and **By aisle:** the same measures per counter, aisle and rack level.
+
+**Export to Excel** gives the working file with every view. **Lenovo workbook** builds the CEVA branded file for the customer for the chosen dates: Summary, By SKU, By Aisle, Variances, All Counts and Definitions. It leaves out the counter names. Both need edit access on the tool.
+
+**How it reads the file.** A count is a line with a counter and a count date; lines of one document for the same location, product and stock type are added up. A count cycle is a first count and the recounts that follow it: the chain carries on while SAP marks the count before as sent to recount (`RECO`). First pass accuracy is the cycles whose first count equals the book quantity. A cycle ends as matches book, variance stands (counted, difference not zero), recount not done, or deleted with variance (the document was deleted in SAP after a count that differed).
+
+**Data.** The counts from every load are kept, so the history builds up over the year. `cchist/current` says what is saved and `cchist/{gen-i}` hold the lines, gzipped. A load reads what is saved and adds the file to it. A count is known by its document, location, product and stock type: one that is already saved is not added again, one whose status changed in SAP (open to counted, counted to recount or deleted) is brought up to date, and an older export loaded after a newer one does not undo it. A line repeated in every column inside one file is kept once. The Summary lists every load with how many lines were new. A year is about 26,000 lines and fills a third of one piece; there is room for eight pieces. The page shows counter names, so give a customer group the workbook, not access to the tool. Access follows the `cyclecount` level in a user group; loading follows Data upload.
+
+## Part number lookup
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/parts/`
+
+A searchable cross reference of part numbers, fed by the customer part number report exported from Lenovo's parts system (one line per Lenovo part number). It answers "what is this number?" from whichever number is on the label or the paperwork.
+
+- **Search:** type or scan a Lenovo part number, a customer part number, a FRU or a manufacturer part number, or words from the part name. Numbers match with or without the dashes. An exact number comes first, then numbers that start with it. Enter (what a scanner sends) opens the part when one number matches and selects the box for the next scan.
+- **Filters:** state (Released, In work or changing, Obsolete), kind of part, and only parts that have a customer part number.
+- **One part:** select a row for the full details: every number it goes by, revision, state, kind, the other Lenovo part numbers under the same customer part number, where it is used, and the parts in the report that go into it. Numbers that are in the report are links.
+- **Look up a list:** paste many numbers at once; each is matched exactly and the ones that are not in the report are flagged.
+- **Export to Excel:** the list as filtered, or the result of a list lookup.
+- **Link to a search:** the address keeps the search (`parts/#q=...`), so a link can be sent to someone.
+
+**Loading the report.** Someone whose user group has Edit on this tool uses **Load part number report** or drags the Excel file onto the page. Each load replaces the one before. The file is not the SAP export, so it is not loaded on the Data upload page.
+
+**Columns used:** `Lpart Number`, `Customer PN` and `Part Name` (needed), plus `FRU Part`, `MPart Number`, `Basic Name`, `Revision`, `State`, `Part Soft Type`, `Where Used` and `Last Modified On`. The other columns, including people's names and email addresses, are not saved. Customer part numbers that are fillers in the report (`NA`, `MSF-XXXXXX`, a spreadsheet formula) are shown in grey and are not searchable as customer part numbers.
+
+**Data.** This repository is public, so the report is never committed. `partsmeta/current` says what is loaded (file, when, who, how many parts) and `partsdata/{gen-i}` holds the parts as gzipped JSON cut into pieces of up to 720 KB (about 23,000 parts fit in two pieces). A load writes new pieces, points `partsmeta/current` at them and then removes the old ones.
+
+## Inventory operations dashboard
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/dashboard/`
+
+One page that shows where inventory operations stand. It keeps almost nothing of its own: it reads what the other tools already hold and adds it up with the same rules each tool uses, so a number here matches the tool it links to.
+
+- **Headline tiles:** stock on hand, cycle count accuracy, pick accuracy, putaway accuracy, open differences, HUs that can be freed, overdue actions, open warehouse tasks and tasks confirmed. Each tile links to its tool.
+- **Date range:** 7, 30 or 90 days, counted back from today. It applies to the numbers kept by day (differences, audits, transactions). Stock on hand, cycle counts, HU consolidation and the action tracker show where things stand now.
+- **Stock on hand:** from the SAP stock export, the same file HU consolidation uses, so one load fills both. Units, products, bins, handling units, lines with no HU, stock by stock type, by storage type and by age since goods receipt, shelf life, and the products on the most stock lines. The loader saves this summary as `snap` on `hucons/current`.
+- **Cycle counts:** from the SAP physical inventory export, loaded on the Data upload page (the loader tells it apart by its columns). An item is a storage bin, product and stock type, and its result is its latest count, so a recount replaces the count before it. Open documents (status ACTI) are counted as open, not as counted. Location accuracy is items with no variance out of items counted; unit accuracy is 1 minus the absolute variance over the book quantity. Saved as `ccount/current`; each load replaces the one before.
+- **Pick accuracy:** picks with no short or over pick and no audit variance, out of all picks from storage bins. **Putaway accuracy:** putaways with no audit error, out of all putaways from the GR-ZONE; a putaway nobody has audited counts as correct, so read it next to "Not closed out yet".
+- **Access:** the `dashboard` level in a user group opens the page and the cycle counts. Every other part follows the group's level on the tool behind it (stock on hand follows HU consolidation), and says so when the group cannot see it.
+

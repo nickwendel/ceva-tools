@@ -1,0 +1,663 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Warehouse Transactions</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, section tabs (Completed, Open tasks, Trends) with a date range, KPI tiles, activity filter tabs, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Warehouse transactions</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>transactions/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- DASHBOARD -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Warehouse transactions</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <label class="btn primary" id="loadBtn" hidden>Load export<input type="file" id="file" accept=".xlsx,.xls,.csv"></label>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <div class="navrow">
+    <div class="views" role="tablist" aria-label="Sections" id="views"></div>
+    <div class="range" id="range">
+      <div class="segm" id="rangeBtns" role="group" aria-label="Date range"></div>
+      <input type="date" class="dayinp" id="dayPick" aria-label="Pick one day">
+    </div>
+  </div>
+  <dl class="b-stats" id="stats"></dl>
+  <div class="bar" id="chips"></div>
+  <div class="msg" id="msg" hidden></div>
+  <div id="noData" class="empty" hidden></div>
+
+  <!-- Completed -->
+  <div class="panels" id="vDone" hidden>
+    <section class="b-panel"><header class="p-head"><h2>Confirmed by hour</h2><span class="p-count" id="cHour"></span><span class="p-page">Hour of confirmation</span></header>
+      <div class="p-body"><div class="scroll"><div id="chart" style="min-width:640px"></div></div><div class="legend" id="legend"></div></div></section>
+    <div class="two">
+      <section class="b-panel"><header class="p-head"><h2>By activity</h2></header><div class="p-body scroll"><table id="tAct"></table></div></section>
+      <section class="b-panel"><header class="p-head"><h2>By process type</h2></header><div class="p-body scroll"><table id="tPt"></table></div></section>
+    </div>
+    <section class="b-panel"><header class="p-head"><h2>By associate</h2><span class="p-count" id="cAs"></span><span class="p-page">Select a row to filter, a heading to sort</span></header>
+      <div class="p-body scroll"><table id="tAs"></table></div></section>
+    <section class="b-panel"><header class="p-head"><h2 id="hEx">Exceptions</h2><span class="p-count" id="cEx"></span></header><div class="p-body scroll"><table id="tEx"></table></div><div class="gate-p" id="exNote" hidden></div></section>
+  </div>
+
+  <!-- Open tasks -->
+  <div class="panels" id="vOpen" hidden>
+    <section class="b-panel"><header class="p-head"><h2>Open task aging</h2><span class="p-count" id="cOpen"></span><span class="p-page" id="asOf"></span></header>
+      <div class="p-body" id="aging"></div></section>
+    <div class="two">
+      <section class="b-panel"><header class="p-head"><h2>Open by activity</h2></header><div class="p-body scroll"><table id="tOpAct"></table></div></section>
+      <section class="b-panel"><header class="p-head"><h2>Open by creator</h2></header><div class="p-body scroll"><table id="tOpBy"></table></div></section>
+    </div>
+    <section class="b-panel"><header class="p-head"><h2>Open tasks, oldest first</h2><span class="p-count" id="cOpen2"></span></header><div class="p-body" id="openList"></div></section>
+  </div>
+
+  <!-- Trends -->
+  <div class="panels" id="vTrends" hidden>
+    <div class="trbar">
+      <div class="segm" id="trMode" role="group" aria-label="Trend grouping"></div>
+      <button type="button" class="btn" id="pptBtn">Export to PowerPoint</button>
+    </div>
+    <div class="grid4">
+      <section class="b-panel"><header class="p-head"><h2 id="hTr1"></h2></header><div class="p-body"><div id="tr1"></div><div class="cap" id="cp1"></div><div class="legend" id="trLegend"></div></div></section>
+      <section class="b-panel"><header class="p-head"><h2 id="hTr2"></h2></header><div class="p-body"><div id="tr2"></div><div class="cap" id="cp2"></div></div></section>
+      <section class="b-panel"><header class="p-head"><h2 id="hTr3"></h2><span class="p-page">Lines ÷ hours from first to last confirmation</span></header><div class="p-body"><div id="tr3"></div><div class="cap" id="cp3"></div></div></section>
+      <section class="b-panel"><header class="p-head"><h2 id="hTr4"></h2></header><div class="p-body"><div id="tr4"></div><div class="cap" id="cp4"></div></div></section>
+    </div>
+    <section class="b-panel"><header class="p-head"><h2 id="hDays">Day by day</h2><span class="p-count" id="cDays"></span><span class="p-page" id="daysHint">Select a day to open it</span></header><div class="p-body scroll"><table id="tDays"></table></div></section>
+  </div>
+
+  <div class="note">A transaction is one confirmed warehouse task line (status C), counted on its confirmation date. Type comes from the warehouse process category when the export has it, otherwise from the activity code. Units use the actual destination quantity. Associate is the Confirmed By user. Hours run from an associate’s first to last confirmation each day, and lines per hour is blank under 30 minutes. When the export has no exception codes, lines where the actual quantity differs from the planned quantity are listed instead. Week is the last 7 days and Month the last 30 days, both including today. Loading an export replaces every day that appears in it, so load whole days. Open tasks are the lines with a blank or B status in the most recent export. Their age runs from Created On and Created At to the latest activity time in that file, shown amber from 4 hours and red from 8 hours. On Trends, the dashed line is the average and the solid red line is a straight-line trend fitted through the days or months shown (it needs at least 3). By month uses every day that has been loaded; the current month is shown lighter and left out of the average and trend because it is not finished.</div>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../assets/sap-export.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const TLIST=["Pick","Putaway","Internal move","Posting change","Goods issue","Goods receipt","Other"],TC={Pick:"--s1",Putaway:"--s2","Internal move":"--s3","Posting change":"--s4","Goods issue":"--s5","Goods receipt":"--s6",Other:"--s7"};
+const PICK_CAP=300; // expected picking capacity, pick lines per day
+const AMBER=4*3600,REDAGE=8*3600,MAXEXC=300;
+const BUCKETS=[["Under 1 hour",0,3600,"ok"],["1 to 4 hours",3600,AMBER,""],["4 to 8 hours",AMBER,REDAGE,"p2"],["8 to 24 hours",REDAGE,86400,"p1"],["Over 24 hours",86400,Infinity,"p1"]];
+const RANGES=[["today","Today"],["week","Week"],["month","Month"],["all","All"]];
+const S={days:new Map(),daysReady:false,open:null,openMeta:null,openVer:null,view:"done",range:"today",day:null,type:"All",user:null,sort:"tot",dir:-1,tmode:"day",trend:null,
+  fb:null,authUser:null,role:null,myName:"",canLoad:false,conn:"connecting",busy:false,pendingReq:null,unsubs:[],daysUnsub:null,subStart:null};
+const $=id=>document.getElementById(id),nf=n=>Math.round(n).toLocaleString("en-US"),pc=x=>(x*100).toFixed(1)+"%",p2=n=>String(n).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const hm=s=>s<0?"":p2(Math.floor(s/3600))+":"+p2(Math.floor(s%3600/60));
+const typ=SapExport.typ;
+const wallNow=()=>Math.floor(Date.now()/1000)-new Date().getTimezoneOffset()*60;
+const ymd=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+const today=()=>ymd(new Date());
+const addDays=(s,n)=>{const d=new Date(s+"T12:00:00");d.setDate(d.getDate()+n);return ymd(d)};
+const mdy=s=>s.replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"),md=s=>s.slice(5).replace("-","/");
+function age(s){const m=Math.max(0,Math.floor(s/60));if(m<60)return m+"m";const h=Math.floor(m/60);return h<24?h+"h "+p2(m%60)+"m":Math.floor(h/24)+"d "+(h%24)+"h"}
+function tsFmt(t){if(t<0)return "";const d=new Date(t*1000);return p2(d.getUTCMonth()+1)+"/"+p2(d.getUTCDate())+" "+p2(d.getUTCHours())+":"+p2(d.getUTCMinutes())}
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
+const TH=a=>"<thead><tr>"+a.map(x=>`<th${x[1]?' class="t"':""}>${x[0]}</th>`).join("")+"</tr></thead>";
+
+/* ---------- one summary per day ----------
+   The SAP export is read and saved by ../assets/sap-export.js, the loader every tool shares, so one load updates all of them.
+   A day keeps a "cube" of counts, one entry per associate, type, process type and hour: [user, type, processType, hour, lines, units].
+   Every table and chart on the Completed and Trends sections is added up from those entries, so the task lines themselves are not stored. */
+const round3=x=>Math.round(x*1000)/1000;
+function readDay(id,x,old){
+  if(old&&old.at===x.at)return old;
+  let cube=[],spans={},exc=[];try{cube=JSON.parse(x.cube||"[]");spans=JSON.parse(x.spans||"{}");exc=JSON.parse(x.exc||"[]")}catch(_){}
+  return {date:str(x.date,10)||id,n:+x.n||0,units:+x.units||0,cube,spans,exc,excKind:x.excKind==="code"?"code":"diff",file:str(x.file,80),byName:str(x.byName,40),at:+x.at||0}}
+
+/* ---------- shared data ----------
+   wtdays/{YYYY-MM-DD}             one summary per confirmation date (history builds up as exports are loaded)
+   wt/open + wt/open/chunks/{v}_{n} the open task lines from the most recent export, as JSON text */
+async function pullOpen(m){
+  const {Fs,fs}=S.fb,rows=[];
+  for(let i=0;i<(m.chunks||0);i++){const s=await Fs.getDoc(Fs.doc(fs,"wt","open","chunks",m.ver+"_"+i));if(!s.exists())throw new Error("missing");rows.push(...JSON.parse(s.data().rows))}
+  return {asOf:+m.asOf||0,file:str(m.file,80),byName:str(m.byName,40),at:+m.at||0,rows}}
+function span(){const t=today();return S.range==="today"?[t,t]:S.range==="week"?[addDays(t,-6),t]:S.range==="month"?[addDays(t,-29),t]:S.range==="day"&&S.day?[S.day,S.day]:["0000-00-00","9999-99-99"]}
+function trendSpan(){const [a,b]=span();return a===b?[addDays(b,-13),b]:[a,b]}
+function needStart(){if(S.view==="trends"&&S.tmode==="month")return "0000-00-00";const a=span()[0],t=trendSpan()[0];return S.view==="trends"&&t<a?t:a}
+function watchDays(){
+  if(!S.fb||!S.role)return;const start=needStart();
+  if(S.subStart!==null&&S.subStart<=start)return;
+  if(S.daysUnsub){S.daysUnsub();S.daysUnsub=null}
+  S.subStart=start;S.daysReady=false;const {Fs,fs}=S.fb;
+  S.daysUnsub=Fs.onSnapshot(Fs.query(Fs.collection(fs,"wtdays"),Fs.where("date",">=",start),Fs.orderBy("date")),snap=>{
+    S.conn=snap.metadata.fromCache?"offline":"live";
+    const m=new Map();snap.docs.forEach(x=>{const d=readDay(x.id,x.data()||{},S.days.get(x.id));m.set(d.date,d)});
+    S.days=m;S.daysReady=true;
+    render();
+  },()=>{S.conn="error";S.daysReady=true;render()});
+}
+function startData(){
+  const {Fs,fs}=S.fb;
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"wt","open"),async snap=>{
+    if(!snap.exists()){S.openMeta=null;S.openVer=null;S.open=null;render();return}
+    const m=snap.data();S.openMeta=m;
+    if(m.ver!==S.openVer){try{const o=await pullOpen(m);if(S.openMeta&&S.openMeta.ver===m.ver){S.open=o;S.openVer=m.ver}}catch(_){}}
+    render();
+  },()=>{}));
+  watchDays();
+  // "Today" starts with nothing loaded for today, so look once for the most recent day that has data.
+  Fs.getDocs(Fs.query(Fs.collection(fs,"wtdays"),Fs.orderBy("date","desc"),Fs.limit(1))).then(s=>{
+    if(s.docs.length&&S.range==="today"&&!S.days.has(today())&&!S.pickedRange){S.range="day";S.day=s.docs[0].id;render()}},()=>{});
+}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];if(S.daysUnsub){S.daysUnsub();S.daysUnsub=null}
+  S.subStart=null;S.days=new Map();S.daysReady=false;S.open=null;S.openMeta=null;S.openVer=null;S.pickedRange=false;S.view="done";S.tmode="day";S.trend=null;S.range="today";S.day=null;S.type="All";S.user=null}
+function load(f){
+  if(!f)return;
+  if(!S.canLoad){toast("Your user group cannot load an export.");return}
+  if(S.busy)return;
+  const rd=new FileReader();rd.onload=async()=>{
+    S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),t=r.tasks;
+      if(t.error){$("msg").textContent=t.error;$("msg").hidden=false;$("toast").hidden=true;return}
+      S.type="All";S.user=null;S.pickedRange=true;
+      if(t.dates.length===1){S.range=t.dates[0]===today()?"today":"day";S.day=t.dates[0]}else if(t.dates.length>1){S.range="all"}
+      toast(SapExport.summary(r),15000);render()}
+    catch(e){$("msg").textContent=e.message;$("msg").hidden=false;$("toast").hidden=true}
+    finally{S.busy=false;$("loadBtn").classList.remove("busy")}
+  };rd.readAsArrayBuffer(f)}
+$("file").addEventListener("change",e=>{load(e.target.files[0]);e.target.value=""});
+const W=$("app");["dragenter","dragover"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();if(S.canLoad)W.classList.add("drop")}));
+["dragleave","drop"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();W.classList.remove("drop")}));
+W.addEventListener("drop",e=>load(e.dataTransfer.files[0]));
+
+/* ---------- adding up days ---------- */
+function total(ds,type,user){
+  const o={n:0,u:0,t:{},tu:{},H:Array.from({length:24},()=>({n:0,t:{}})),P:{},users:new Set(),hrs:0};
+  for(const d of ds){const seen=new Set();
+    for(const e of d.cube){if(type!=="All"&&e[1]!==type)continue;if(user&&e[0]!==user)continue;seen.add(e[0]);
+      o.n+=e[4];o.u+=e[5];o.t[e[1]]=(o.t[e[1]]||0)+e[4];o.tu[e[1]]=(o.tu[e[1]]||0)+e[5];
+      const h=o.H[e[3]]||o.H[0];h.n+=e[4];h.t[e[1]]=(h.t[e[1]]||0)+e[4];
+      const p=o.P[e[2]]||(o.P[e[2]]=[0,0]);p[0]+=e[4];p[1]+=e[5];o.users.add(e[0])}
+    for(const u of seen){const s=d.spans[u];if(s)o.hrs+=(s[1]-s[0])/3600}
+  }
+  return o}
+const excOf=(ds,type,user)=>{const out=[];for(const d of ds)for(const x of d.exc){if(type!=="All"&&x[3]!==type)continue;if(user&&x[1]!==user)continue;out.push([d.date,d.excKind].concat(x))}return out};
+/* Straight-line (least squares) trend through the values. null values and the index in `skip` are left out. Needs 3 points for a slope. */
+function fitLine(v,skip){
+  const p=[];v.forEach((y,i)=>{if(y!=null&&i!==skip)p.push([i,y])});if(!p.length)return null;
+  const n=p.length,avg=p.reduce((s,q)=>s+q[1],0)/n;if(n<3)return {avg,n};
+  const mx=p.reduce((s,q)=>s+q[0],0)/n;let a=0,b=0;p.forEach(q=>{a+=(q[0]-mx)*(q[1]-avg);b+=(q[0]-mx)*(q[0]-mx)});
+  const m=b?a/b:0,c=avg-m*mx,at=i=>Math.max(0,m*i+c),i0=p[0][0],i1=p[n-1][0];
+  return {avg,n,m,c,at,i0,i1,y0:at(i0),y1:at(i1),change:at(i0)>0?(at(i1)-at(i0))/at(i0):null}}
+const small=v=>Math.abs(v)<10?(+v).toFixed(1):nf(v);
+function trendWords(f,unit){
+  if(!f||f.m==null)return "needs at least 3 "+unit+"s";
+  if(f.change!=null&&Math.abs(f.change)<.02)return "flat";
+  return (f.m>0?"up ":"down ")+small(Math.abs(f.m))+" per "+unit+(f.change!=null?" ("+(f.change>0?"+":"")+Math.round(f.change*100)+"% over the period)":"")}
+function bars(days,stacks,opt){
+  opt=opt||{};const w=opt.w||640,h=opt.h||220,L=46,B=24,T=18,cap=opt.cap||0,pw=w-L-8,ph=h-B-T,n=Math.max(1,days.length),bw=pw/n,f=opt.fit,lb=opt.lab||md;
+  const tot=days.map((_,i)=>stacks.reduce((a,s)=>a+(s.v[i]||0),0)),mx=Math.max(opt.min||1,cap*1.08,...tot,f&&f.m!=null?Math.max(f.y0,f.y1):0),e=Math.pow(10,Math.floor(Math.log10(mx))),fr=mx/e,step=e*(fr>5?2:fr>2?1:.5);
+  const fmt=opt.fmt||nf,ax=opt.fmt||(v=>!v?"0":mx>=1e6?+(v/1e6).toFixed(2)+"M":mx>=1e4?+(v/1e3).toFixed(1)+"k":nf(v));let sv=`<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="${esc(opt.label||"")}">`;
+  for(let v=0;v<=mx*1.0001;v+=step){const y=T+ph-ph*v/mx;sv+=`<line x1="${L}" x2="${w-8}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${ax(v)}</text>`}
+  const every=Math.ceil(n/12),lab=n<=16;let top="";
+  days.forEach((d,i)=>{let y=T+ph;const x=L+i*bw+bw*.15,bwid=Math.max(1,bw*.7),op=i===opt.dim?' opacity=".45"':"";
+    stacks.forEach(s=>{const val=s.v[i]||0,bh=ph*val/mx;if(bh>0){y-=bh;sv+=`<rect x="${x}" y="${y}" width="${bwid}" height="${bh}" fill="var(${s.c})"${op}><title>${lb(d)} ${esc(s.name)}: ${fmt(val)}</title></rect>`}});
+    if(lab&&tot[i])top+=`<text class="tl" x="${x+bwid/2}" y="${y-4}" text-anchor="middle">${fmt(tot[i])}</text>`;
+    if(i%every===0)sv+=`<text x="${x+bwid/2}" y="${h-6}" text-anchor="middle">${lb(d)}</text>`});
+  if(f){const Y=v=>T+ph-ph*v/mx,X=i=>L+i*bw+bw/2;
+    sv+=`<line x1="${L}" x2="${w-8}" y1="${Y(f.avg)}" y2="${Y(f.avg)}" stroke="var(--warn)" stroke-width="1.5" stroke-dasharray="6 4"><title>Average ${fmt(f.avg)}</title></line>`;
+    if(f.m!=null)sv+=`<line x1="${X(f.i0)}" x2="${X(f.i1)}" y1="${Y(f.y0)}" y2="${Y(f.y1)}" stroke="var(--bg)" stroke-width="5" stroke-linecap="round"/><line x1="${X(f.i0)}" x2="${X(f.i1)}" y1="${Y(f.y0)}" y2="${Y(f.y1)}" stroke="var(--accent)" stroke-width="2.5" stroke-linecap="round"><title>Trend</title></line>`}
+  if(cap){const y=T+ph-ph*cap/mx;sv+=`<line x1="${L}" x2="${w-8}" y1="${y}" y2="${y}" stroke="var(--info)" stroke-width="2" stroke-dasharray="2 4" stroke-linecap="round"><title>Expected capacity ${fmt(cap)}</title></line>`;
+    top+=`<text class="tl" x="${L+6}" y="${y-6}" style="fill:var(--info)">Expected capacity ${fmt(cap)}</text>`}
+  return sv+top+"</svg>"}
+
+/* ---------- drawing ---------- */
+function render(){
+  watchDays();
+  $("loadBtn").hidden=!S.canLoad;
+  const all=[...S.days.values()].sort((a,b)=>a.date<b.date?-1:1),[a,b]=span(),ds=all.filter(d=>d.date>=a&&d.date<=b),single=a===b;
+  const openRows=S.open?S.open.rows.filter(r=>S.type==="All"||typ(r)===S.type):[];
+  // header
+  const dot=S.conn==="live"?"ok":S.conn==="error"?"bad":"",ct=S.conn==="live"?"Live":S.conn==="offline"?"Offline, showing the last saved data":S.conn==="error"?"Connection lost. Reload this page.":"Connecting…";
+  let st=`<span><span class="dot ${dot}"></span>${ct}</span>`;
+  if(S.view==="open"){if(S.open)st+=`<span>Open tasks from <b>${esc(S.open.file)}</b></span>`+(S.open.at?`<span>Loaded by <b>${esc(S.open.byName||"someone")}</b> ${esc(new Date(S.open.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))}</span>`:"")}
+  else{const [x,y]=S.view==="trends"?trendSpan():[a,b],every=S.range==="all"||(S.view==="trends"&&S.tmode==="month");st+=`<span>Showing <b>${every?(all.length?mdy(all[0].date)+" to "+mdy(all[all.length-1].date):"all days"):x===y?mdy(x):mdy(x)+" to "+mdy(y)}</b></span>`;
+    const lastD=ds.slice().sort((p,q)=>q.at-p.at)[0];if(lastD&&lastD.at)st+=`<span>Last load by <b>${esc(lastD.byName||"someone")}</b> ${esc(new Date(lastD.at).toLocaleString(undefined,{month:"short",day:"numeric",hour:"2-digit",minute:"2-digit"}))}</span>`}
+  $("status").innerHTML=st;
+  $("views").innerHTML=[["done","Completed",""],["open","Open tasks",S.open?nf(S.open.rows.length):""],["trends","Trends",""]].map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]}${v[2]!==""?`<span class="n">${v[2]}</span>`:""}</button>`).join("");
+  $("range").hidden=S.view==="open"||(S.view==="trends"&&S.tmode==="month");
+  $("rangeBtns").innerHTML=RANGES.map(r=>`<button type="button" data-r="${r[0]}" aria-pressed="${S.range===r[0]}">${r[1]}</button>`).join("");
+  const dp=$("dayPick");dp.classList.toggle("on",S.range==="day");if(document.activeElement!==dp)dp.value=S.range==="day"&&S.day?S.day:"";
+  // activity tabs
+  const src=S.view==="open"?null:(S.view==="trends"?S.tmode==="month"?all:all.filter(d=>d.date>=trendSpan()[0]&&d.date<=trendSpan()[1]):ds);
+  const present=new Set();if(src)src.forEach(d=>d.cube.forEach(e=>present.add(e[1])));else if(S.open)S.open.rows.forEach(r=>present.add(typ(r)));
+  const TYPES=TLIST.filter(t=>present.has(t));
+  let ch=["All"].concat(TYPES).map(t=>`<button class="tab" data-t="${t}" aria-pressed="${S.type===t}">${t}</button>`).join("");
+  if(S.user&&S.view!=="open")ch+=`<button class="tab" data-u="1" aria-pressed="true">Associate: ${esc(S.user)} ✕</button>`;
+  $("chips").innerHTML=ch;$("chips").hidden=!TYPES.length;
+  ["vDone","vOpen","vTrends"].forEach(id=>$(id).hidden=true);$("noData").hidden=true;$("stats").hidden=false;
+  if(S.view==="open")return renderOpen(openRows,TYPES);
+  if(!S.daysReady){$("stats").hidden=true;$("noData").hidden=false;$("noData").innerHTML="<strong>Loading…</strong>";return}
+  if(S.view==="trends")return renderTrends(all,TYPES);
+  if(!ds.length){$("stats").hidden=true;$("noData").hidden=false;const latest=all.length?all[all.length-1].date:null;
+    $("noData").innerHTML=`<strong>Nothing loaded for ${single?mdy(a):"this range"}</strong><span>${S.canLoad?"Select “Load export” and choose the SAP warehouse task export (.xlsx), or drop the file on this page. A file can hold one day or many; every day in it is saved.":"Someone with edit access loads the SAP warehouse task export. This page updates on its own when they do."}${latest?` The most recent day with data in view is <button type="button" class="linkbtn" data-day="${latest}">${mdy(latest)}</button>.`:""}</span>`;return}
+  $("vDone").hidden=false;
+  const diff=ds.every(d=>d.excKind==="diff"),A=total(ds,S.type,S.user),ex=excOf(ds,S.type,S.user),mx=Math.max(1,...A.H.map(h=>h.n)),pk=A.H.findIndex(h=>h.n===mx);
+  $("stats").innerHTML=[["Confirmed",nf(A.n),""],["Units",nf(A.u),""],["Associates",A.users.size,""],[diff?"Qty differences":"Exceptions",nf(ex.length),ex.length?"warn":""],["Peak hour",A.n?p2(pk)+":00":"—",""],[single?"Lines per assoc. hour":"Days with data",single?(A.hrs>=.5?(A.n/A.hrs).toFixed(1):"—"):ds.length,""],
+    ...(S.type==="Pick"&&!S.user?[["Of capacity ("+nf(PICK_CAP)+" a day)",Math.round(100*A.n/(PICK_CAP*ds.length))+"%",A.n>PICK_CAP*ds.length?"warn":""]]:[])]
+    .map(k=>`<div class="${k[2]}"><dt>${k[0]}</dt><dd>${k[1]}</dd></div>`).join("");
+  const w=960,h=250,L=40,B=24,T=20,pw=w-L-8,ph=h-B-T,bw=pw/24,e=Math.pow(10,Math.floor(Math.log10(mx))),f=mx/e,step=mx<=10?2:e*(f>5?2:f>2?1:.5);
+  let sv=`<svg viewBox="0 0 ${w} ${h}" width="100%" role="img" aria-label="Confirmed task lines by hour">`;
+  for(let v=0;v<=mx;v+=step){const y=T+ph-ph*v/mx;sv+=`<line x1="${L}" x2="${w-8}" y1="${y}" y2="${y}" stroke="var(--line)"/><text x="${L-6}" y="${y+4}" text-anchor="end">${nf(v)}</text>`}
+  A.H.forEach((hr,i)=>{let y=T+ph;const x=L+i*bw+bw*.15;TYPES.forEach(t=>{const bh=ph*(hr.t[t]||0)/mx;if(bh>0){y-=bh;sv+=`<rect x="${x}" y="${y}" width="${bw*.7}" height="${bh}" fill="var(${TC[t]})"><title>${p2(i)}:00 ${t}: ${hr.t[t]}</title></rect>`}});
+    if(hr.n)sv+=`<text class="tl" x="${x+bw*.35}" y="${y-5}" text-anchor="middle">${nf(hr.n)}</text>`;
+    sv+=`<text x="${x+bw*.35}" y="${h-6}" text-anchor="middle">${p2(i)}</text>`});
+  $("chart").innerHTML=sv+"</svg>";$("cHour").textContent=nf(A.n);
+  $("legend").innerHTML=TYPES.map(t=>`<span><i style="background:var(${TC[t]})"></i>${t}</span>`).join("");
+  $("tAct").innerHTML=TH([["Activity",1],["Task lines",0],["% of total",0],["Units",0]])+"<tbody>"+
+    TYPES.map(t=>`<tr><td>${t}${t==="Other"?" (no activity code)":""}</td><td class="n">${nf(A.t[t]||0)}</td><td>${A.n?pc((A.t[t]||0)/A.n):""}</td><td>${nf(A.tu[t]||0)}</td></tr>`).join("")+
+    `<tr class="tot"><td>Total</td><td class="n">${nf(A.n)}</td><td>${A.n?"100.0%":""}</td><td>${nf(A.u)}</td></tr></tbody>`;
+  $("tPt").innerHTML=TH([["Process type",1],["Task lines",0],["% of total",0],["Units",0]])+"<tbody>"+
+    Object.entries(A.P).sort((p,q)=>q[1][0]-p[1][0]).map(([k,v])=>`<tr><td>${esc(k)}</td><td class="n">${nf(v[0])}</td><td>${A.n?pc(v[0]/A.n):""}</td><td>${nf(v[1])}</td></tr>`).join("")+"</tbody>";
+  // associates: filtered by activity, never by the selected associate
+  const U={};for(const d of ds){const seen=new Set();
+    for(const c of d.cube){if(S.type!=="All"&&c[1]!==S.type)continue;const u=U[c[0]]||(U[c[0]]={name:c[0],tot:0,u:0,ex:0,a:1e9,b:-1,hrs:0,days:0});u[c[1]]=(u[c[1]]||0)+c[4];u.tot+=c[4];u.u+=c[5];seen.add(c[0])}
+    for(const n of seen){const u=U[n],s=d.spans[n];u.days++;if(s){u.hrs+=(s[1]-s[0])/3600;u.a=Math.min(u.a,s[0]);u.b=Math.max(u.b,s[1])}}}
+  excOf(ds,S.type,null).forEach(x=>{if(U[x[3]])U[x[3]].ex++});
+  const list=Object.values(U);list.forEach(u=>{u.lph=u.hrs>=.5?u.tot/u.hrs:-1;TYPES.forEach(t=>u[t]=u[t]||0)});
+  list.sort((x,y)=>S.sort==="name"?S.dir*x.name.localeCompare(y.name):S.dir*((x[S.sort]||0)-(y[S.sort]||0))||y.tot-x.tot);
+  const cols=[["name","Associate"],...TYPES.map(t=>[t,t]),["tot","Total"],["u","Units"],["ex",diff?"Qty diffs":"Exceptions"],...(single?[["a","First"],["b","Last"]]:[["days","Days"]]),["hrs","Hours"],["lph","Lines per hour"]];
+  const mt=Math.max(1,...list.map(u=>u.tot));$("cAs").textContent=list.length||"";
+  $("tAs").innerHTML="<thead><tr><th>#</th>"+cols.map(c=>`<th class="s${c[0]==="name"?" t":""}" data-s="${esc(c[0])}">${c[1]}${S.sort===c[0]?(S.dir<0?" ▼":" ▲"):""}</th>`).join("")+"</tr></thead><tbody>"+
+    list.map((u,i)=>`<tr class="click${S.user===u.name?" sel":""}" data-u="${esc(u.name)}"><td>${i+1}</td><td class="t n">${esc(u.name)}</td>${TYPES.map(t=>`<td>${nf(u[t])}</td>`).join("")}
+    <td class="n"><span class="meter" style="width:${4*u.tot/mt}em"></span>${nf(u.tot)}</td><td>${nf(u.u)}</td><td>${u.ex?`<span class="pill p2">${u.ex}</span>`:"0"}</td>${single?`<td>${u.b>=0?hm(u.a):""}</td><td>${hm(u.b)}</td>`:`<td>${u.days}</td>`}<td>${u.hrs.toFixed(1)}</td><td>${u.lph<0?"":u.lph.toFixed(1)}</td></tr>`).join("")+"</tbody>";
+  // exceptions: x = [date, kind, sec, user, code, type, pt, product, planned-or-description, actual, src, dst, task]
+  ex.sort((p,q)=>p[0]<q[0]?-1:p[0]>q[0]?1:p[2]-q[2]);$("cEx").textContent=ex.length?nf(ex.length):"";$("hEx").textContent=diff?"Quantity differences":"Exceptions";
+  const exShow=ex.slice(0,300);
+  $("tEx").innerHTML=ex.length?TH([...(single?[]:[["Date",0]]),["Time",0],["Associate",1],[diff?"Difference":"Code",0],["Type",1],["Process type",0],["Product",1],[diff?"Planned":"Description",diff?0:1],[diff?"Actual":"Units",0],["Source bin",1],["Destination bin",1],["Warehouse task",0]])+"<tbody>"+
+    exShow.map(x=>`<tr>${single?"":`<td>${md(x[0])}</td>`}<td class="n">${hm(x[2])}</td><td class="t">${esc(x[3])}</td><td><span class="pill p2">${esc(x[4])}</span></td><td class="t">${esc(x[5])}</td><td>${esc(x[6])}</td><td class="t">${esc(x[7])}</td>${x[1]==="diff"?`<td>${nf(+x[8]||0)}</td>`:`<td class="t">${esc(x[8])}</td>`}<td>${nf(x[9])}</td><td class="t">${esc(x[10])}</td><td class="t">${esc(x[11])}</td><td>${esc(x[12])}</td></tr>`).join("")+"</tbody>"
+    :`<tbody><tr><td class="t">${diff?"No quantity differences":"No exceptions"} in this selection.</td></tr></tbody>`;
+  $("exNote").hidden=ex.length<=exShow.length;$("exNote").textContent="Showing the first "+exShow.length+" of "+nf(ex.length)+". Each day keeps up to "+MAXEXC+".";
+}
+function renderOpen(open,TYPES){
+  $("vOpen").hidden=false;
+  if(!S.open){$("stats").hidden=true;$("vOpen").hidden=true;$("noData").hidden=false;
+    $("noData").innerHTML=`<strong>No open task list yet</strong><span>Open tasks come from the most recent SAP export that is loaded. Run the export with open tasks included, then load it.</span>`;return}
+  const asOf=S.open.asOf||wallNow();open.forEach(r=>r.age=r[13]<0?-1:Math.max(0,asOf-r[13]));open.sort((a,b)=>b.age-a.age);
+  const dated=open.filter(r=>r.age>=0),oldest=dated.length?dated[0].age:0,over4=dated.filter(r=>r.age>=AMBER).length,over8=dated.filter(r=>r.age>=REDAGE).length;
+  $("stats").innerHTML=[["Open tasks",nf(open.length),""],["Oldest open",dated.length?age(oldest):"—",oldest>=REDAGE?"hot":oldest>=AMBER?"warn":""],["Over 4 hours",nf(over4),over4?"warn":""],["Over 8 hours",nf(over8),over8?"hot":""],["Open units",nf(open.reduce((s,r)=>s+(r[16]||r[4]||0),0)),""]]
+    .map(k=>`<div class="${k[2]}"><dt>${k[0]}</dt><dd>${k[1]}</dd></div>`).join("");
+  $("cOpen").textContent=open.length?nf(open.length):"";$("cOpen2").textContent=$("cOpen").textContent;
+  $("asOf").textContent="Ages as of "+tsFmt(asOf)+", the latest activity in the file";
+  const bm=Math.max(1,...BUCKETS.map(b=>dated.filter(r=>r.age>=b[1]&&r.age<b[2]).length));
+  $("aging").innerHTML=open.length?'<div class="ag" style="margin-bottom:0">'+BUCKETS.map(b=>{const n=dated.filter(r=>r.age>=b[1]&&r.age<b[2]).length;return `<div class="${n?b[3]:""}"><div class="k">${b[0]}</div><div class="v">${nf(n)}</div><div class="b"><i style="width:${100*n/bm}%"></i></div></div>`}).join("")+"</div>"
+    :`<div class="empty"><strong>No open tasks</strong><span>${S.open.rows.length?"No open task lines match this activity.":"The most recent export has no open task lines. Every task in it is confirmed."}</span></div>`;
+  const grp=(key)=>{const g={};open.forEach(r=>{const k=key(r)||"(blank)",o=g[k]||(g[k]={n:0,u:0,old:0});o.n++;o.u+=r[16]||r[4]||0;if(r.age>o.old)o.old=r.age});return Object.entries(g).sort((p,q)=>q[1].n-p[1].n)};
+  const gt=(rows,head)=>TH([[head,1],["Open tasks",0],["Units",0],["Oldest",0]])+"<tbody>"+(rows.length?rows.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${nf(o.n)}</td><td>${nf(o.u)}</td><td><span class="pill ${o.old>=REDAGE?"p1":o.old>=AMBER?"p2":""}">${age(o.old)}</span></td></tr>`).join(""):`<tr><td class="t">None</td><td></td><td></td><td></td></tr>`)+"</tbody>";
+  $("tOpAct").innerHTML=gt(grp(typ),"Activity");$("tOpBy").innerHTML=gt(grp(r=>r[15]).slice(0,15),"Created by");
+  const show=open.slice(0,300);
+  $("openList").innerHTML=open.length?'<div class="scroll"><table>'+TH([["Age",0],["Created",0],["Created by",1],["Type",1],["Wave",0],["Pull header",0],["Process type",0],["Product",1],["Units",0],["Source bin",1],["Destination bin",1],["Warehouse order",0],["Warehouse task",0]])+"<tbody>"+
+    show.map(r=>`<tr class="${r.age>=REDAGE?"hot":""}"><td><span class="pill ${r.age>=REDAGE?"p1":r.age>=AMBER?"p2":""}">${r.age<0?"No date":age(r.age)}</span></td><td>${tsFmt(r[13])}</td><td class="t">${esc(r[15])}</td><td class="t">${typ(r)}</td><td>${esc(r[19])}</td><td>${esc(r[20])}</td><td>${esc(r[3])}</td><td class="t" title="${esc(r[7])}">${esc(r[6])}</td><td>${nf(r[16]||r[4])}</td><td class="t">${esc(r[8])}</td><td class="t">${esc(r[9])}</td><td>${esc(r[10])}</td><td>${esc(r[11])}</td></tr>`).join("")+"</tbody></table></div>"+
+    (open.length>show.length?`<div class="gate-p" style="margin-top:.6em">Showing the ${show.length} oldest of ${nf(open.length)} open tasks.</div>`:""):`<div class="gate-p">Nothing to list.</div>`;
+}
+const monLab=k=>new Date(k+"-15T12:00:00").toLocaleDateString("en-US",{month:"short",year:"2-digit"});
+function renderTrends(all,TYPES){
+  const month=S.tmode==="month",unit=month?"month":"day",[a,b]=trendSpan(),ds=month?all:all.filter(d=>d.date>=a&&d.date<=b);
+  $("trMode").innerHTML=[["day","By day"],["month","By month"]].map(m=>`<button type="button" data-m="${m[0]}" aria-pressed="${S.tmode===m[0]}">${m[1]}</button>`).join("");
+  S.trend=null;
+  if(!ds.length){$("stats").hidden=true;$("noData").hidden=false;$("noData").innerHTML=`<strong>No days loaded in this range</strong><span>Trends are drawn from every day that has been loaded. Choose a wider range, or load exports for more days.${S.range==="today"||S.range==="day"?" With one day selected, Trends shows the 14 days up to it.":""}</span>`;return}
+  $("vTrends").hidden=false;
+  const groups=new Map();ds.forEach(d=>{const k=month?d.date.slice(0,7):d.date;(groups.get(k)||groups.set(k,[]).get(k)).push(d)});
+  const diff=ds.every(d=>d.excKind==="diff"),exName=diff?"Quantity differences":"Exceptions";
+  const rows=[...groups].map(([key,g])=>{const A=total(g,S.type,S.user),ex=excOf(g,S.type,S.user).length,mx=Math.max(...A.H.map(h=>h.n));return {key,days:g.length,A,ex,lph:A.hrs>=.5?A.n/A.hrs:null,pk:A.n?A.H.findIndex(h=>h.n===mx):-1}});
+  const keys=rows.map(r=>r.key),lab=month?monLab:md,dim=month&&keys[keys.length-1]===today().slice(0,7)?keys.length-1:-1;
+  const T=rows.reduce((s,r)=>({n:s.n+r.A.n,u:s.u+r.A.u,h:s.h+r.A.hrs,ex:s.ex+r.ex}),{n:0,u:0,h:0,ex:0}),best=rows.slice().sort((p,q)=>q.A.n-p.A.n)[0];
+  const one=v=>(+v).toFixed(1);
+  const M=[
+    {title:(S.type==="Pick"?"Pick lines per ":"Confirmed lines per ")+unit,stacks:TYPES.map(t=>({name:t,c:TC[t],v:rows.map(r=>r.A.t[t]||0)})),vals:rows.map(r=>r.A.n),say:nf,cap:S.type==="Pick"&&!month?PICK_CAP:0},
+    {title:"Units per "+unit,stacks:[{name:"Units",c:"--s2",v:rows.map(r=>r.A.u)}],vals:rows.map(r=>r.A.u),say:nf},
+    {title:"Lines per associate hour",stacks:[{name:"Lines per associate hour",c:"--s3",v:rows.map(r=>r.lph||0)}],vals:rows.map(r=>r.lph),say:one,fmt:v=>(+v).toFixed(v<10?1:0)},
+    {title:exName+" per "+unit,stacks:[{name:exName,c:"--s5",v:rows.map(r=>r.ex)}],vals:rows.map(r=>r.ex),say:small,min:4}];
+  M.forEach((m,i)=>{m.fit=fitLine(m.vals,dim);
+    $("hTr"+(i+1)).textContent=m.title;
+    $("tr"+(i+1)).innerHTML=bars(keys,m.stacks,{label:m.title,fmt:m.fmt,min:m.min,lab,dim,fit:m.fit,cap:m.cap});
+    m.over=m.cap?m.vals.filter(v=>v>m.cap).length:0;
+    $("cp"+(i+1)).innerHTML=m.fit?`<span><i></i>Average <b>${m.say(m.fit.avg)}</b></span><span><i class="t"></i>Trend <b>${trendWords(m.fit,unit)}</b></span>`+(m.cap?`<span><i class="c"></i>Expected capacity <b>${nf(m.cap)}</b>, over on <b>${m.over} of ${m.vals.length}</b> days</span>`:""):""});
+  $("trLegend").innerHTML=TYPES.map(t=>`<span><i style="background:var(${TC[t]})"></i>${t}</span>`).join("");
+  $("stats").innerHTML=[[month?"Months with data":"Days with data",rows.length,""],["Confirmed",nf(T.n),""],["Average per "+unit,M[0].fit?nf(M[0].fit.avg):"—",""],["Busiest "+unit,best&&best.A.n?lab(best.key):"—",""],["Lines per assoc. hour",T.h>=.5?(T.n/T.h).toFixed(1):"—",""],[diff?"Qty differences":"Exceptions",nf(T.ex),T.ex?"warn":""]]
+    .map(k=>`<div class="${k[2]}"><dt>${k[0]}</dt><dd>${k[1]}</dd></div>`).join("");
+  $("cDays").textContent=rows.length;$("hDays").textContent=month?"Month over month":"Day by day";$("daysHint").hidden=month;
+  const chg=(x,y)=>y>0?`<span class="pill ${x<y?"p2":""}">${x>=y?"+":""}${Math.round((x-y)/y*100)}%</span>`:"";
+  $("tDays").innerHTML=month
+    ?TH([["Month",1],["Days loaded",0],["Confirmed",0],["Per day",0],["Per day vs prior month",0],["Units",0],["Units per day",0],["Assoc. hours",0],["Lines per assoc. hour",0],[diff?"Qty diffs":"Exceptions",0]])+"<tbody>"+
+      rows.map((r,i)=>{const p=rows[i-1];return `<tr><td class="n">${new Date(r.key+"-15T12:00:00").toLocaleDateString("en-US",{month:"long",year:"numeric"})}${i===dim?" (to date)":""}</td><td>${r.days}</td><td class="n">${nf(r.A.n)}</td><td>${nf(r.A.n/r.days)}</td><td>${p?chg(r.A.n/r.days,p.A.n/p.days):""}</td><td>${nf(r.A.u)}</td><td>${nf(r.A.u/r.days)}</td><td>${r.A.hrs.toFixed(1)}</td><td>${r.lph?r.lph.toFixed(1):""}</td><td>${r.ex?`<span class="pill p2">${r.ex}</span>`:"0"}</td></tr>`}).reverse().join("")+"</tbody>"
+    :TH([["Date",1],["Confirmed",0],["Units",0],["Associates",0],["Assoc. hours",0],["Lines per assoc. hour",0],[diff?"Qty diffs":"Exceptions",0],["Peak hour",0]])+"<tbody>"+
+      rows.slice().reverse().map(r=>`<tr class="click" data-day="${r.key}"><td class="n">${mdy(r.key)} ${new Date(r.key+"T12:00:00").toLocaleDateString(undefined,{weekday:"short"})}</td><td class="n">${nf(r.A.n)}</td><td>${nf(r.A.u)}</td><td>${r.A.users.size}</td><td>${r.A.hrs.toFixed(1)}</td><td>${r.lph?r.lph.toFixed(1):""}</td><td>${r.ex?`<span class="pill p2">${r.ex}</span>`:"0"}</td><td>${r.pk<0?"":p2(r.pk)+":00"}</td></tr>`).join("")+"</tbody>";
+  S.trend={unit,dim,keys,lab,labels:keys.map((k,i)=>lab(k)+(i===dim?" (to date)":"")),metrics:M,
+    period:mdy(ds[0].date)+" to "+mdy(ds[ds.length-1].date),filter:[S.type==="All"?"All activities":S.type,S.user?"Associate "+S.user:""].filter(Boolean).join(", ")};
+}
+
+/* ---------- Trends to PowerPoint: a title slide, then one slide per chart, built in the browser ---------- */
+const PPTX_SRC="https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js";
+const PCOL={Pick:"021D49",Putaway:"407EC9","Internal move":"6CACE4","Posting change":"999999","Goods issue":"1D4289","Goods receipt":"BDD6E6",Other:"E3E3E3"};
+function needPptx(){return window.PptxGenJS?Promise.resolve():new Promise((ok,no)=>{const x=document.createElement("script");x.src=PPTX_SRC;x.onload=()=>ok();x.onerror=()=>no(new Error("lib"));document.head.appendChild(x)})}
+async function pic(src,w,h){try{const im=new Image();im.src=src;await im.decode();const c=document.createElement("canvas");c.width=w;c.height=h;c.getContext("2d").drawImage(im,0,0,w,h);return c.toDataURL("image/png")}catch(_){return null}}
+/* A chart for a slide: the same drawing as on the page, recoloured for a white slide and turned into a picture, so it opens in any version of PowerPoint. */
+const LIGHT={"--line":"#E3E3E3","--bg":"#FFFFFF","--card":"#FFFFFF","--fg":"#021D49","--muted":"#666666","--warn":"#666666","--accent":"#FF0000","--info":"#407EC9","--s2":"#407EC9","--s3":"#407EC9","--s5":"#407EC9"};
+async function chartPng(t,m){
+  const W=920,H=510,CH=462,col=n=>"#"+(PCOL[n]||"407EC9");
+  let ch=bars(t.keys,m.stacks.map(k=>({name:k.name,v:k.v,c:"--x"+k.name})),{w:W,h:CH,fmt:m.fmt,min:m.min,lab:t.lab,dim:t.dim,fit:m.fit,cap:m.cap});
+  ch=ch.replace('width="100%"',`width="${W}" height="${CH}"`).replace(/var\(--x([^)]*)\)/g,(_,n)=>m.stacks.length>1||PCOL[n]?col(n):"#407EC9").replace(/var\((--[a-z0-9-]+)\)/g,(_,k)=>LIGHT[k]||"#666666");
+  const used=m.stacks.filter(k=>k.v.some(v=>v>0)),items=used.map(k=>[k.name,m.stacks.length>1||PCOL[k.name]?col(k.name):"#407EC9","box"]);
+  if(m.fit){items.push(["Average","#666666","dash"]);if(m.fit.m!=null)items.push(["Trend","#FF0000","line"])}
+  if(m.cap)items.push(["Expected capacity","#407EC9","dot"]);
+  const wid=items.map(k=>k[0].length*7.6+46),tw=wid.reduce((a,b)=>a+b,0);let x=Math.max(8,(W-tw)/2),lg="";
+  items.forEach((k,i)=>{const y=H-20;
+    lg+=k[2]==="box"?`<rect x="${x}" y="${y-10}" width="16" height="11" fill="${k[1]}"/>`:`<line x1="${x-4}" x2="${x+18}" y1="${y-4}" y2="${y-4}" stroke="${k[1]}" stroke-width="${k[2]==="line"?3:2}"${k[2]==="dash"?' stroke-dasharray="6 4"':k[2]==="dot"?' stroke-dasharray="2 4" stroke-linecap="round"':""}/>`;
+    lg+=`<text x="${x+24}" y="${y}">${esc(k[0])}</text>`;x+=wid[i]});
+  const svg=`<svg xmlns="http://www.w3.org/2000/svg" width="${W*2}" height="${H*2}" viewBox="0 0 ${W} ${H}"><style>text{font-family:Arial,Helvetica,sans-serif;font-size:13px;fill:#666666}.tl{fill:#021D49;font-weight:700;paint-order:stroke;stroke:#FFFFFF;stroke-width:3px;stroke-linejoin:round}</style><rect width="${W}" height="${H}" fill="#FFFFFF"/>${ch}${lg}</svg>`;
+  return pic("data:image/svg+xml;charset=utf-8,"+encodeURIComponent(svg),W*2,H*2)}
+async function exportPpt(){
+  const t=S.trend;if(!t||S.pptBusy)return;S.pptBusy=true;$("pptBtn").classList.add("busy");toast("Building the PowerPoint…",true);
+  try{
+    await needPptx();
+    const [logo,logoW]=await Promise.all([pic("../assets/ceva-logo.svg",640,201),pic("../assets/ceva-logo-whitered.png",640,201)]);
+    const P=new window.PptxGenJS(),BLUE="021D49",RED="FF0000",GREY="666666",F="Arial",made=new Date().toLocaleDateString("en-US",{month:"long",day:"numeric",year:"numeric"});
+    P.layout="LAYOUT_WIDE";P.title="Warehouse transaction trends";P.company="CEVA Logistics";
+    P.defineSlideMaster({title:"METRIC",background:{color:"FFFFFF"},objects:[
+      {rect:{x:.5,y:1.2,w:5.6,h:.06,fill:{color:RED}}},{rect:{x:6.1,y:1.2,w:2.8,h:.06,fill:{color:BLUE}}},
+      ...(logo?[{image:{x:10.95,y:.35,w:1.9,h:.6,data:logo}}]:[]),
+      {text:{text:"Warehouse transactions  |  "+t.period+"  |  "+t.filter,options:{x:.5,y:6.98,w:10,h:.3,fontFace:F,fontSize:9,color:GREY}}}],
+      slideNumber:{x:12.2,y:6.98,w:.7,h:.3,fontFace:F,fontSize:9,color:GREY,align:"right"}});
+    const s0=P.addSlide();s0.background={color:BLUE};
+    if(logoW)s0.addImage({data:logoW,x:.7,y:.6,w:2.55,h:.8});
+    s0.addText("WAREHOUSE TRANSACTION TRENDS",{x:.7,y:2.6,w:11.9,h:1,fontFace:F,fontSize:38,bold:true,color:"FFFFFF"});
+    s0.addShape(P.ShapeType.rect,{x:.7,y:3.65,w:2.4,h:.08,fill:{color:RED},line:{color:RED,width:0}});
+    s0.addText([{text:(t.unit==="month"?"Month over month":"Day by day")+", "+t.period,options:{breakLine:true}},{text:t.filter,options:{breakLine:true}},{text:"Prepared "+made}],{x:.7,y:3.95,w:11.9,h:1.5,fontFace:F,fontSize:18,color:"BDD6E6",valign:"top",paraSpaceAfter:6});
+    for(const m of t.metrics){
+      const sl=P.addSlide({masterName:"METRIC"}),f=m.fit;
+      sl.addText(m.title.toUpperCase(),{x:.5,y:.4,w:10.2,h:.7,fontFace:F,fontSize:26,bold:true,color:RED});
+      const png=await chartPng(t,m);
+      if(png)sl.addImage({data:png,x:.4,y:1.45,w:9.2,h:5.1});
+      const live=m.vals.map((v,i)=>[v,i]).filter(q=>q[0]!=null&&q[1]!==t.dim),hi=live.slice().sort((p,q)=>q[0]-p[0])[0],last=live[live.length-1];
+      const facts=[["AVERAGE",f?m.say(f.avg):"—","per "+t.unit+" shown"],["TREND",f&&f.m!=null?(f.change!=null&&Math.abs(f.change)<.02?"Flat":(f.m>0?"Up ":"Down ")+small(Math.abs(f.m))):"—",f&&f.m!=null?"per "+t.unit+(f.change!=null?", "+(f.change>0?"+":"")+Math.round(f.change*100)+"% over the period":""):"needs at least 3 "+t.unit+"s"],
+        ["HIGHEST",hi?m.say(hi[0]):"—",hi?t.labels[hi[1]]:""],m.cap?["EXPECTED CAPACITY",nf(m.cap),"over on "+m.over+" of "+m.vals.length+" days"]:["LATEST",last?m.say(last[0]):"—",last?t.labels[last[1]]:""]];
+      facts.forEach((k,i)=>{const y=1.6+i*1.3;
+        sl.addShape(P.ShapeType.rect,{x:9.9,y,w:.06,h:1.05,fill:{color:i===1?RED:BLUE},line:{color:i===1?RED:BLUE,width:0}});
+        sl.addText(k[0],{x:10.1,y,w:2.8,h:.28,fontFace:F,fontSize:10,bold:true,color:GREY});
+        sl.addText(String(k[1]),{x:10.1,y:y+.26,w:2.8,h:.5,fontFace:F,fontSize:24,bold:true,color:BLUE});
+        sl.addText(k[2],{x:10.1,y:y+.74,w:2.8,h:.3,fontFace:F,fontSize:10,color:GREY})});
+      if(t.dim>=0)sl.addText("The current month is not finished, so it is left out of the average and the trend.",{x:.5,y:6.62,w:9,h:.25,fontFace:F,fontSize:9,italic:true,color:GREY});
+    }
+    await P.writeFile({fileName:"CEVA Warehouse Transaction Trends "+(t.unit==="month"?"by month ":"by day ")+today()+".pptx"});
+    toast("PowerPoint saved to your downloads. "+(t.metrics.length+1)+" slides.");
+  }catch(e){toast(e&&e.message==="lib"?"The PowerPoint builder could not be downloaded. Check the connection and try again.":"The PowerPoint could not be built. Try again.")}
+  finally{S.pptBusy=false;$("pptBtn").classList.remove("busy")}
+}
+$("pptBtn").addEventListener("click",exportPpt);
+$("trMode").addEventListener("click",e=>{const b=e.target.closest("button[data-m]");if(b){S.tmode=b.dataset.m;render()}});
+const goDay=d=>{S.range=d===today()?"today":"day";S.day=d;S.view="done";S.pickedRange=true;render()};
+$("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b){S.view=b.dataset.v;render()}});
+$("rangeBtns").addEventListener("click",e=>{const b=e.target.closest("button[data-r]");if(b){S.range=b.dataset.r;S.pickedRange=true;render()}});
+$("dayPick").addEventListener("change",e=>{if(e.target.value){S.range="day";S.day=e.target.value;S.pickedRange=true;render()}});
+$("noData").addEventListener("click",e=>{const b=e.target.closest("[data-day]");if(b)goDay(b.dataset.day)});
+$("tDays").addEventListener("click",e=>{const tr=e.target.closest("tr[data-day]");if(tr)goDay(tr.dataset.day)});
+$("chips").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.u)S.user=null;else S.type=b.dataset.t;render()});
+$("tAs").addEventListener("click",e=>{const th=e.target.closest("th[data-s]");if(th){const k=th.dataset.s;if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=k==="name"?1:-1}render();return}
+  const tr=e.target.closest("tr[data-u]");if(tr){S.user=S.user===tr.dataset.u?null:tr.dataset.u;render()}});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canLoad=false;S.myReq=null;S.conn="connecting";
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"transactions",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      if(first){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>
