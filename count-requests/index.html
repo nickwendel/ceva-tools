@@ -430,7 +430,7 @@ const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
 let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
-const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+const saveErr=e=>CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
 function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">${esc(first)}</option>`)+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("")+(cur&&!list.includes(cur)?`<option selected>${esc(cur)}</option>`:"")}
 
 /* ---------- shared data ----------
@@ -446,7 +446,7 @@ function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">
                       for a part number lists every bin to count. */
 function startData(){
   const {Fs,fs}=S.fb,col=Fs.collection(fs,"ccreq");
-  S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},()=>{S.reqs=S.reqs||[];S.loadErr=true;render()}));
+  S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},e=>{S.reqs=S.reqs||[];S.loadErr=true;S.quota=CevaAccess.isQuota(e);render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccreqcfg","settings"),snap=>{const l=snap.exists()&&Array.isArray(snap.data().reasons)?snap.data().reasons.map(x=>str(x,60)).filter(Boolean):[];S.reasons=l.length?l:REASONS;render()},()=>{}));
   if(S.canEdit&&S.canCounts){let seq=0;
     S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),async snap=>{const me=++seq,meta=snap.exists()?snap.data():null;
@@ -550,7 +550,7 @@ function render(){
     last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
     `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${esc(S.who||ROLE_LABEL[S.role])}</span>`].join("");
   $("rsBtn").hidden=!S.isAdmin;$("fGrp").hidden=$("prAll").hidden=$("prRe").hidden=!S.canEdit;
-  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent="The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
+  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent=S.quota?CevaAccess.QUOTA:"The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
   $("stats").innerHTML=[["Open requests",m.open,""],["To schedule",m.rq,""],["Scheduled",m.sc,""],["Counted, to close",m.cn,m.cn?"warn":""],["Closed, 30 days",m.cl30,""],["Past needed by",m.late,m.late?"hot":""],["Oldest open",m.open?(m.old?cnt(m.old,"day"):"Today"):"–",m.old>=7?"hot":m.old>=3?"warn":""],["Avg days to close",m.days==null?"–":m.days.toFixed(1),""]]
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("stChips").innerHTML=chip("Open","Open "+m.open)+chip("Requested","Requested "+m.rq)+chip("Scheduled","Scheduled "+m.sc)+chip("Counted","Counted "+m.cn)+chip("Overdue","Overdue "+m.late)+chip("Closed","Closed")+chip("Cancelled","Cancelled")+chip("All","All "+A.length);
@@ -631,7 +631,7 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
   $("nSave").disabled=true;
   try{await Fs.runTransaction(fs,async tx=>{const c=await tx.get(cref);n=c.exists()?(+c.data().n||1000)+1:1001;tx.set(cref,{n});tx.set(ref,{...d,n})});
     $("nw").close();toast("Request CR-"+n+" sent")}
-  catch(e){bad(e&&e.code==="permission-denied"?saveErr(e):"Couldn’t send the request. It needs a connection, so check the network and try again.")}finally{$("nSave").disabled=false}});
+  catch(e){bad(CevaAccess.isQuota(e)||(e&&e.code==="permission-denied")?saveErr(e):"Couldn’t send the request. It needs a connection, so check the network and try again.")}finally{$("nSave").disabled=false}});
 
 /* ---------- one request ---------- */
 function openReq(id){
