@@ -51,6 +51,8 @@ const DEFAULT_GROUPS=[
   {id:"ceva-white",name:"CEVA White Collar",order:2,tools:all("edit")},
   {id:"ceva-blue",name:"CEVA Blue Collar",order:3,tools:Object.assign(all("none"),{dock:"view",consolidation:"view",countreq:"view",parts:"view",training:"view",rewards:"view"})}
 ];
+/* Firebase answers resource-exhausted when the project is over its free quota. It is not a connection problem, so pages say so. */
+const QUOTA="The tools’ database has reached its free usage limit, so it is refusing reads and saves until the limit resets (the daily limits reset at midnight Pacific time). Your connection is fine. Tell the tool owner.",isQuota=e=>!!e&&e.code==="resource-exhausted";
 const NO_ACCESS="Your user group does not have access to this tool. Ask an admin if you need it.";
 
 function legacyLevel(d,key){
@@ -100,5 +102,19 @@ function watch(Fs,fs,uid,key,onSnap,onErr){
   return ()=>{dead=true;stopG();try{rUn()}catch(_){}};
 }
 
-window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
+/* The CEVA logo on every page that loads this file goes back to the tools page. The link is added here, not in each page, so a
+   new tool gets it without doing anything. Printed sheets use the other logo file (ceva-logo.svg) and are left alone. */
+const HOME=(()=>{try{return new URL("../",document.currentScript.src).href}catch(_){return "../"}})();
+function linkLogos(){
+  document.querySelectorAll('img[src*="ceva-logo-whitered"],#logoImg').forEach(img=>{
+    if(img.closest("a"))return;
+    const a=document.createElement("a");
+    a.href=HOME;a.title="All tools";a.setAttribute("aria-label","CEVA Logistics, all tools");
+    a.style.cssText="display:flex;align-items:center;height:100%;flex:none";
+    img.parentNode.insertBefore(a,img);a.appendChild(img);
+  });
+}
+if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",linkLogos);else linkLogos();
+
+window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,QUOTA,isQuota,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
 })();
