@@ -4,7 +4,7 @@ rules_version = '2';
 // Covers every tool: the receiving dock board, the NCI/Grief inbound exceptions tool, the
 // warehouse transactions dashboard, the inventory differences tool, the putaway audit tool, the
 // picking audit tool, the HU consolidation tool, the part number lookup, the inventory action
-// tracker, the cycle count requests and the training documents library.
+// tracker, the cycle count requests, the training documents library and the overtime tracker.
 // Deployed with `firebase deploy --only firestore:rules`, or paste into
 // Firebase console → Firestore Database → Rules → Publish.
 //
@@ -20,7 +20,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -537,6 +537,36 @@ service cloud.firestore {
         && request.resource.data.acts is string && request.resource.data.acts.size() < 60000
         && request.resource.data.people is string && request.resource.data.people.size() < 100000
         && request.resource.data.size() <= 8;
+    }
+
+    // ───────── Overtime tracker ─────────
+
+    // Pay data, so the group is checked here as well as the level: only the CEVA White Collar group
+    // and admins get in, whatever level another group is given on the Access page.
+    function otGroup() {
+      return grp() in ['admin', 'ceva-white'] || (grp() == '' && me().get('role', '') == 'admin');
+    }
+    // otweeks/{week start, YYYY-MM-DD} is one weekly Kronos overtime export: one row per employee
+    // ID with the name and the overtime hours. Loading the same week again replaces the document.
+    match /otweeks/{weekId} {
+      allow read: if canView('overtime') && otGroup();
+      allow create, update: if canEdit('overtime') && otGroup()
+        && weekId.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.start == weekId
+        && request.resource.data.end is string && request.resource.data.end.size() == 10
+        && request.resource.data.rows is list && request.resource.data.rows.size() > 0 && request.resource.data.rows.size() <= 3000
+        && request.resource.data.h is number && request.resource.data.h >= 0
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.size() <= 12;
+      allow delete: if canFull('overtime') && otGroup();
+    }
+
+    // otcfg/settings holds a name and a billing rate for each employer group.
+    match /otcfg/{docId} {
+      allow read: if canView('overtime') && otGroup();
+      allow write: if canFull('overtime') && otGroup()
+        && request.resource.data.src is map && request.resource.data.src.size() <= 60
+        && request.resource.data.size() <= 5;
     }
 
     // ───────── Training documents ─────────

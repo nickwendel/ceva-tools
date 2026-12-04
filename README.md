@@ -17,6 +17,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
+| Overtime tracker | [`overtime/`](overtime/) | Overtime hours per employee per week from the weekly Kronos export, for billing. Every week is kept, a week loaded again replaces itself, and totals show by employer, by employee and by week. Open to the CEVA White Collar group and admins only. |
 | Inventory operations dashboard | [`dashboard/`](dashboard/) | One page across inventory operations: stock on hand, cycle count accuracy, pick and putaway accuracy, open inventory differences, HU consolidation, overdue actions and tasks confirmed. It adds up what the other tools hold and links each part to its tool. |
 | Data upload | [`data/`](data/) | One place to load the SAP warehouse task export. The file is read once and every tool that uses it (warehouse transactions, inventory differences, putaway audit, picking audit) is updated together. Also takes the SAP stock export for HU consolidation. Shows what each tool holds now. |
 | Access and people | [`access/`](access/) | One page to sign in, request access, see what your user group opens in each tool and change your password. Admins approve requests, place people in user groups and set each group's access to each tool here. |
@@ -327,6 +328,25 @@ A board that rewards people for taking part in the things that make the site bet
 **Roles.** View sees the board. Edit logs activities and can remove an entry they logged themselves. Full also removes any entry and changes the settings.
 
 **Data.** `rewlog/{id}` holds one entry per person, activity and date, with the points it was worth when logged, so changing an activity's points later does not change the past. `rewcfg/settings` holds the activities and the list of names. Names are kept in Firestore, not in this repository. Publish [`firestore.rules`](firestore.rules) after merging and set each user group's level for **Rewards board** on the Access page; existing groups start at No access.
+
+## Overtime tracker
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/overtime/`
+
+Tracks overtime hours for each employee, week by week, for billing. It is fed by the Kronos **Overtime** export (CSV): a few header lines with the time period and the site, then one line per employee with the employee ID, the name and the overtime hours. An empty hours cell means no overtime.
+
+- **Load Kronos export:** choose the file for one week. The page reads the week from the Time Period line, shows the week, the head count and the total hours, and saves after you confirm. The export must cover exactly 7 days.
+- **No duplicates:** a week is stored once, under its start date. Loading the same week again replaces it and shows the change in hours first. An export that overlaps a different week already loaded is refused.
+- **Week:** total hours, people with overtime, the average, the highest, the change from the week before, then totals by employer and the list of employees. Select a name to see all their weeks.
+- **All weeks:** a bar for each week split by employer, and the list of weeks with who loaded each one.
+- **By employee:** one line per employee ID with a column for each of the last 4, 8, 13 or 26 weeks, or every week loaded.
+- **Employers and billing rates:** the export has no employer column, so people are grouped by the start of the employee ID. All digits is a CEVA employee; an ID that starts with letters is an agency badge, grouped by those letters. Someone with full access names each group and can set a rate per overtime hour, which adds amounts to every tab. Rates apply to every week, including the past.
+- **Same name, two IDs:** the same name can appear under two employee IDs. The lines are never added together; each is marked so you can decide.
+- **Export to Excel:** the week showing, the by employee list and the list of weeks.
+
+**Access.** This tool holds pay data, so it is open to the **CEVA White Collar** group and admins only. The security rules check the group as well as the level, so another group cannot be given access from the Access page. View sees it, Edit also loads exports, Full also removes weeks and sets the rates.
+
+**Data.** `otweeks/{week start}` holds one document per week with every line of the export. `otcfg/settings` holds the employer names and rates. The page reads the weeks once when it opens and keeps no listener open. Names and hours are kept in Firestore only, never in this repository. Publish [`firestore.rules`](firestore.rules) after merging and set the CEVA White Collar level for **Overtime tracker** on the Access page; it starts at No access.
 
 ## HU consolidation
 

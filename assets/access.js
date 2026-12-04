@@ -14,6 +14,9 @@
    Accounts that are not in a group yet keep working from their old role (viewer, user, supervisor,
    admin) until an admin places them in a group.
 
+   A tool with `only` (the overtime tracker) is closed to every group that is not listed there, whatever level is set, because
+   it holds pay data. Admin always has it. Accounts with no group need the old admin role.
+
    Keep in step with firestore.rules, which enforces the same levels.
 
    A page calls CevaAccess.watch(Fs, fs, uid, toolKey, onSnap, onErr) where it used to listen to
@@ -38,6 +41,7 @@ const TOOLS=[
   {key:"tracker",name:"Inventory action tracker",href:"action-tracker/",view:"View actions and export Excel",edit:"Add and update actions, import Excel",full:"Update, import, delete, set the site name"},
   {key:"training",name:"Training documents",href:"training-docs/",view:"Open and download documents",edit:"Add documents and upload new versions",full:"Add, update, archive, delete, set categories"},
   {key:"rewards",name:"Rewards board",href:"rewards/",view:"View the board",edit:"Log who took part in an activity",full:"Log and remove entries, set the activities, points and names"},
+  {key:"overtime",name:"Overtime tracker",href:"overtime/",only:["ceva-white"],view:"View overtime hours by week and by employee",edit:"View, and load the weekly Kronos export",full:"View, load, remove weeks, set the billing rates"},
   {key:"data",name:"Data upload",href:"data/",view:"See what is loaded",edit:"Load SAP exports for every tool",full:"Load SAP exports for every tool"}
 ];
 const LEVELS=["none","view","edit","full"];
@@ -55,8 +59,11 @@ const DEFAULT_GROUPS=[
 const QUOTA="The tools’ database has reached its free usage limit, so it is refusing reads and saves until the limit resets (the daily limits reset at midnight Pacific time). Your connection is fine. Tell the tool owner.",isQuota=e=>!!e&&e.code==="resource-exhausted";
 const NO_ACCESS="Your user group does not have access to this tool. Ask an admin if you need it.";
 
+const onlyOf=key=>{const t=TOOLS.find(x=>x.key===key);return t&&t.only||null};
+const closedTo=(key,groupId)=>{const o=onlyOf(key);return !!o&&groupId!==ADMIN&&!o.includes(groupId)};
 function legacyLevel(d,key){
   const r=d.role;
+  if(onlyOf(key))return r==="admin"?"full":"none";
   if(key==="training"&&d.company==="partner")return "none";
   return r==="admin"?"full":r==="supervisor"?"edit":r==="user"?(key==="inbound"?"edit":"view"):r==="viewer"?"view":"none";
 }
@@ -64,6 +71,7 @@ function legacyLevel(d,key){
 function levelOf(d,group,key){
   if(!d)return "none";
   if(d.group===ADMIN)return "full";
+  if(d.group&&closedTo(key,d.group))return "none";
   if(d.group){const l=group&&group.tools&&group.tools[key];return LEVELS.includes(l)?l:"none"}
   return legacyLevel(d,key);
 }
@@ -116,5 +124,5 @@ function linkLogos(){
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",linkLogos);else linkLogos();
 
-window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,QUOTA,isQuota,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
+window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,QUOTA,isQuota,closedTo,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
 })();
