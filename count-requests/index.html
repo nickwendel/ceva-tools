@@ -424,11 +424,13 @@ const lineDone=l=>hasRes(l)&&l.flag!=="reco"&&!(l.nleft>0);
 const openDays=r=>Math.max(0,Math.floor((Date.now()-(r.at||Date.now()))/864e5));
 const whoAsked=r=>r.forWho||r.byName||"";
 /* completion ticks, one per line for each side: okC (CEVA) and okL (the customer) are maps of line number -> {t, w} */
+/* the Lenovo complete tick belongs to the Lenovo user group alone (the id of that group on the Access page); firestore.rules holds the same line */
+const LENOVO="lenovo";
 const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
 let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
-const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+const saveErr=e=>CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
 function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">${esc(first)}</option>`)+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("")+(cur&&!list.includes(cur)?`<option selected>${esc(cur)}</option>`:"")}
 
 /* ---------- shared data ----------
@@ -444,7 +446,7 @@ function opts(el,first,list,cur){el.innerHTML=(first==null?"":`<option value="">
                       for a part number lists every bin to count. */
 function startData(){
   const {Fs,fs}=S.fb,col=Fs.collection(fs,"ccreq");
-  S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},()=>{S.reqs=S.reqs||[];S.loadErr=true;render()}));
+  S.unsubs.push(Fs.onSnapshot(S.canEdit?col:Fs.query(col,Fs.where("grp","==",S.group)),snap=>{S.reqs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));S.loadErr=false;render();autoMatch()},e=>{S.reqs=S.reqs||[];S.loadErr=true;S.quota=CevaAccess.isQuota(e);render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccreqcfg","settings"),snap=>{const l=snap.exists()&&Array.isArray(snap.data().reasons)?snap.data().reasons.map(x=>str(x,60)).filter(Boolean):[];S.reasons=l.length?l:REASONS;render()},()=>{}));
   if(S.canEdit&&S.canCounts){let seq=0;
     S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),async snap=>{const me=++seq,meta=snap.exists()?snap.data():null;
@@ -506,12 +508,15 @@ function buildLine(r,l){
   return roll({p:l.p,b:l.b,rows,nostock:!!(st&&p&&!b&&!st.byProd.has(p))})}
 const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
 const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
+/* The same content as text whatever order the fields are in. Firestore hands fields back in its own order, so comparing plain
+   JSON text made every saved request look changed and an open page saved each one again. */
+const canon=v=>JSON.stringify(v,(k,x)=>x&&typeof x==="object"&&!Array.isArray(x)?Object.keys(x).sort().reduce((o,f)=>(o[f]=x[f],o),{}):x);
 let matchT;function autoMatch(){clearTimeout(matchT);matchT=setTimeout(runMatch,400)}
 async function runMatch(){
   if(!S.canEdit||!S.reqs||(S.canCounts&&S.counts===undefined)||(S.canStock&&S.stock===undefined))return;const {Fs,fs}=S.fb;let done=0;
   for(const r of S.reqs){if(!isOpen(r))continue;
     const L=lines(r).map(l=>buildLine(r,l));
-    const sig=r.id+JSON.stringify(L);if(JSON.stringify(L)===JSON.stringify(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
+    const sig=r.id+canon(L);if(canon(L)===canon(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
     const u={lines:L,...stamp()};
     if(r.status!=="Counted"&&L.every(lineDone)){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Every location has a count.")}
     try{await Fs.updateDoc(Fs.doc(fs,"ccreq",r.id),u);done++}catch(_){}}
@@ -548,7 +553,7 @@ function render(){
     last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
     `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${esc(S.who||ROLE_LABEL[S.role])}</span>`].join("");
   $("rsBtn").hidden=!S.isAdmin;$("fGrp").hidden=$("prAll").hidden=$("prRe").hidden=!S.canEdit;
-  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent="The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
+  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent=S.quota?CevaAccess.QUOTA:"The requests could not be read. If this tool was just added, the latest security rules may not be published yet.";
   $("stats").innerHTML=[["Open requests",m.open,""],["To schedule",m.rq,""],["Scheduled",m.sc,""],["Counted, to close",m.cn,m.cn?"warn":""],["Closed, 30 days",m.cl30,""],["Past needed by",m.late,m.late?"hot":""],["Oldest open",m.open?(m.old?cnt(m.old,"day"):"Today"):"–",m.old>=7?"hot":m.old>=3?"warn":""],["Avg days to close",m.days==null?"–":m.days.toFixed(1),""]]
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("stChips").innerHTML=chip("Open","Open "+m.open)+chip("Requested","Requested "+m.rq)+chip("Scheduled","Scheduled "+m.sc)+chip("Counted","Counted "+m.cn)+chip("Overdue","Overdue "+m.late)+chip("Closed","Closed")+chip("Cancelled","Cancelled")+chip("All","All "+A.length);
@@ -629,12 +634,12 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
   $("nSave").disabled=true;
   try{await Fs.runTransaction(fs,async tx=>{const c=await tx.get(cref);n=c.exists()?(+c.data().n||1000)+1:1001;tx.set(cref,{n});tx.set(ref,{...d,n})});
     $("nw").close();toast("Request CR-"+n+" sent")}
-  catch(e){bad(e&&e.code==="permission-denied"?saveErr(e):"Couldn’t send the request. It needs a connection, so check the network and try again.")}finally{$("nSave").disabled=false}});
+  catch(e){bad(CevaAccess.isQuota(e)||(e&&e.code==="permission-denied")?saveErr(e):"Couldn’t send the request. It needs a connection, so check the network and try again.")}finally{$("nSave").disabled=false}});
 
 /* ---------- one request ---------- */
 function openReq(id){
   const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;
-  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&(S.isAdmin||(!ed&&r.grp===S.group));
+  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&S.group===LENOVO&&(ed||r.grp===S.group);
   $("dTitle").innerHTML=`Request ${esc(num(r))} ${pill(r.status)}`;
   const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
   if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
