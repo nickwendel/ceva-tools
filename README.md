@@ -394,7 +394,9 @@ A shared queue of requests for cycle counts. Anyone whose user group has access 
 
 **Count sheets.** **Count sheet** on a request (or **Count sheets** for every open request on screen) makes one sheet per request with a table for each line listing its locations, plus a row for anything else found. It is a blind count, so system quantities are not printed. Needs edit access.
 
-**Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. People with edit access tick the CEVA box; only people in the Lenovo user group tick the Lenovo box (the page and the rules both check the group, so CEVA and admin accounts cannot set it). The list shows how many lines each side has ticked.
+**Complete ticks.** Every line has two tick boxes, CEVA complete and Lenovo complete, saved with who ticked and when. Only the CEVA user groups (CEVA White Collar, CEVA Blue Collar) and the admins tick the CEVA box, and only the Lenovo user group ticks the Lenovo box; the page and the rules both check the group. A box can be ticked only once every location on its line has a count. The list shows how many lines each side has ticked.
+
+**Save.** Nothing in a request's window is kept until Save is selected: counts, recounts, ticks, status, plan and reply all go in together. Closing the window with changes that are not saved asks once before discarding them. A request can be marked Counted or Closed only once every count is entered, and cancelling one needs a reason, which is kept on the request. The page still fills in saved counts from the Cycle count resolution tool on its own.
 
 **Copy results** on a request copies the result as plain text, system against physical for each part number and location, for an email or a message.
 

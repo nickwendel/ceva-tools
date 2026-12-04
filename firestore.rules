@@ -403,8 +403,11 @@ service cloud.firestore {
         && d.hist is list && d.hist.size() <= 40
         && d.get('okC', {}) is map && d.get('okC', {}).size() <= 60
         && d.get('okL', {}) is map && d.get('okL', {}).size() <= 60
+        && d.get('cancelWhy', '') is string && d.get('cancelWhy', '').size() <= 200
         && d.size() <= 30;
     }
+    // the CEVA user groups, and the admins, are the ones who tick CEVA complete
+    function ccreqCeva() { return grp() in ['ceva-white', 'ceva-blue', 'admin']; }
     match /ccreq/{reqId} {
       allow read: if canEdit('countreq') || (canView('countreq') && resource.data.grp == grp());
       allow create: if canView('countreq')
@@ -422,19 +425,31 @@ service cloud.firestore {
         && request.resource.data.upBy == request.auth.uid
         // the Lenovo complete ticks change only in the hands of the Lenovo user group
         && (grp() == 'lenovo' || request.resource.data.get('okL', {}) == resource.data.get('okL', {}))
+        // and the CEVA complete ticks only in the hands of the CEVA user groups
+        && (ccreqCeva() || request.resource.data.get('okC', {}) == resource.data.get('okC', {}))
+        // a request is cancelled only with a reason
+        && (request.resource.data.status != 'Cancelled' || resource.data.status == 'Cancelled'
+          || request.resource.data.get('cancelWhy', '').size() > 0)
         && (canEdit('countreq')
           || (canView('countreq')
             && resource.data.by == request.auth.uid
             && resource.data.status == 'Requested'
             && request.resource.data.status == 'Cancelled'
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'closedAt', 'hist', 'upAt', 'upBy']))
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelWhy', 'closedAt', 'hist', 'upAt', 'upBy']))
           // the Lenovo user group ticks Lenovo complete on its own requests, and nothing else
           || (canView('countreq')
             && grp() == 'lenovo'
             && resource.data.grp == grp()
             && resource.data.status != 'Cancelled'
             && request.resource.data.okL is map && request.resource.data.okL.size() <= 60
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okL', 'upAt', 'upBy'])));
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okL', 'upAt', 'upBy']))
+          // a CEVA user group with view ticks CEVA complete on its own requests, and nothing else
+          || (canView('countreq')
+            && ccreqCeva()
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okC is map && request.resource.data.okC.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okC', 'upAt', 'upBy'])));
       allow delete: if canFull('countreq');
     }
 

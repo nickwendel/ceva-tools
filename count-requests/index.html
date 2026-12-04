@@ -368,9 +368,11 @@ td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-
       <div class="fld"><label for="dReply">Reply to the requester</label><textarea class="inp" id="dReply" maxlength="1000"></textarea></div>
     </div>
   </div>
+  <div class="fld" id="dWhyF" hidden style="margin-top:1em"><label for="dWhy">Reason for cancelling</label><input class="inp" id="dWhy" maxlength="200" autocomplete="off"></div>
   <div class="hist" id="dHist" hidden></div>
+  <p class="gate-p" id="dHint" hidden style="margin-top:1em">Nothing is kept until you select Save.</p>
   <div class="err" id="dErr" role="alert" hidden></div>
-  <div class="row"><button class="btn ghost" type="button" id="dDel" hidden style="margin-right:auto">Delete</button><button class="btn" type="button" id="dCancel" hidden>Cancel this request</button><button class="btn" type="button" id="dPrint" hidden>Count sheet</button><button class="btn" type="button" id="dRecount" hidden>Recount sheet</button><button class="btn" type="button" id="dCopy">Copy results</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close window</button><button class="btn primary" type="button" id="dSave" hidden>Save</button></div>
+  <div class="row"><button class="btn ghost" type="button" id="dDel" hidden style="margin-right:auto">Delete</button><button class="btn" type="button" id="dCancel" hidden>Cancel this request</button><button class="btn" type="button" id="dPrint" hidden>Count sheet</button><button class="btn" type="button" id="dRecount" hidden>Recount sheet</button><button class="btn" type="button" id="dCopy">Copy results</button><button class="btn ghost" value="cancel" type="submit" formnovalidate id="dClose">Close window</button><button class="btn primary" type="button" id="dSave" hidden>Save</button></div>
 </form></dialog>
 
 <dialog id="rs" class="sm" aria-labelledby="rTitle"><form method="dialog" class="dlg">
@@ -426,6 +428,8 @@ const whoAsked=r=>r.forWho||r.byName||"";
 /* completion ticks, one per line for each side: okC (CEVA) and okL (the customer) are maps of line number -> {t, w} */
 /* the Lenovo complete tick belongs to the Lenovo user group alone (the id of that group on the Access page); firestore.rules holds the same line */
 const LENOVO="lenovo";
+/* the CEVA complete tick belongs to the CEVA user groups (their ids on the Access page) and the admins; firestore.rules holds the same list */
+const CEVA_GROUPS=["ceva-white","ceva-blue","admin"];
 const okN=(r,k)=>{const m=r[k]||{};return lines(r).filter((_,i)=>m[i]).length};
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"rq"}">${esc(st||"Requested")}</span>`;
@@ -638,17 +642,18 @@ $("nSave").addEventListener("click",async()=>{const err=$("nErr"),bad=t=>{err.te
 
 /* ---------- one request ---------- */
 function openReq(id){
-  const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;
-  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",canC=ed&&live,canL=live&&S.group===LENOVO&&(ed||r.grp===S.group);
+  const r=(S.reqs||[]).find(x=>x.id===id);if(!r)return;S.cur=r;S.dStatus=r.status;S.dTouched=false;S.dirty=S.sure=false;S.ok={okC:{...(r.okC||{})},okL:{...(r.okL||{})}};
+  const ed=S.canEdit,mine=r.by===S.authUser.uid,L=lines(r),live=r.status!=="Cancelled",seen=ed||r.grp===S.group,canC=live&&seen&&CEVA_GROUPS.includes(S.group),canL=live&&seen&&S.group===LENOVO;
   $("dTitle").innerHTML=`Request ${esc(num(r))} ${pill(r.status)}`;
   const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
   if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
   if(!ed&&r.res)F.push(["How it was resolved",r.res]);
+  if(r.status==="Cancelled"&&r.cancelWhy)F.push(["Why it was cancelled",r.cancelWhy,1]);
   if(r.note)F.push(["Note",r.note,1]);if(!ed&&r.reply)F.push(["Reply from CEVA",r.reply,1]);
   $("dFacts").innerHTML=F.map(f=>`<div${f[2]?' class="wide"':""}><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join("");
   const inp=(id,v,lab,dis)=>`<input class="inp" id="${id}" type="number" step="any" inputmode="decimal" aria-label="${lab}" value="${v==null?"":v}"${dis?" disabled":""}>`;
   $("dLines").innerHTML=`<thead><tr><th class="t">Location</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th></tr></thead><tbody>`+L.map((l,i)=>{
-    const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<label class="okl"><input type="checkbox" data-ok="${k}" data-i="${i}"${v?" checked":""}${can?"":" disabled"} title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}">${name}</label>`};
+    const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<label class="okl"><input type="checkbox" data-ok="${k}" data-i="${i}"${can?' data-can="1"':""}${v?" checked":""} disabled title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}">${name}</label>`};
     const R=rowsOf(l),h=hasRes(l),tag=l.nostock&&!R.length?"Not in the stock export":!R.length?"No locations listed":l.nleft>0?cnt(l.nleft,"location")+" to count":"";
     return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
       +R.map((x,j)=>{const id=i+"_"+j,nm=(x.b||"")+" line "+(i+1),c=x.cnt!=null,note=needRe(x)?'<small class="w">Recount needed</small>':x.c2!=null?"<small>Recounted</small>":x.flag==="reco"?'<small class="w">Recount open in SAP</small>':x.flag==="dele"?"<small>Count deleted in SAP</small>":"";
@@ -659,7 +664,7 @@ function openReq(id){
       +(ed&&!(l.p&&l.b)&&R.length<MAX_BINS?`<tr class="xr"><td class="t">${l.p?`<input class="inp xb" id="xb_${i}" maxlength="24" placeholder="Other bin" aria-label="Another storage bin, line ${i+1}" autocomplete="off">`:`<input class="inp xb" id="xp_${i}" maxlength="40" placeholder="Other part number" aria-label="Another part number, line ${i+1}" autocomplete="off">`}</td><td>${inp("xs_"+i,null,"System quantity, other location, line "+(i+1))}</td><td>${inp("xc_"+i,null,"Count, other location, line "+(i+1))}</td><td></td><td></td></tr>`:"")
       +(R.length>1&&h?`<tr class="tot"><td class="t">Total counted</td><td>${nf(l.book)}</td><td colspan="2">${nf(l.cnt)}</td><td class="${l.diff?"bad":"good"}">${l.diff?sgn(l.diff):"0"}</td></tr>`:"")}).join("")+"</tbody>";
   $("dRecount").hidden=!(ed&&allRows(r).some(needRe));
-  $("dWork").hidden=!ed;$("dSave").hidden=$("dPrint").hidden=!ed;
+  $("dWork").hidden=!ed;$("dPrint").hidden=!ed;$("dSave").hidden=$("dHint").hidden=!(ed||canC||canL);$("dWhy").value="";$("dWhyF").hidden=true;syncTicks();
   if(ed){$("dPlan").value=r.plan||"";$("dWho").value=r.who||"";$("dReply").value=r.reply||"";opts($("dPri"),null,PRI,r.pri);opts($("dRes"),"Not resolved yet",RESOLVED,r.res||"");drawStatus()}
   $("dCancel").hidden=!(!ed&&mine&&r.status==="Requested");$("dCancel").textContent="Cancel this request";delete $("dCancel").dataset.sure;
   $("dDel").hidden=!S.isAdmin;$("dDel").textContent="Delete";delete $("dDel").dataset.sure;
@@ -670,15 +675,35 @@ function openReq(id){
 $("dLines").addEventListener("input",e=>{const tr=e.target.closest("tr[data-row]");if(!tr)return;const id=tr.dataset.row,v=i=>{const x=$(i+"_"+id);return x&&x.value.trim()!==""&&!isNaN(+x.value)?+x.value:null};
   const sys=tr.dataset.sys===""?v("sy"):+tr.dataset.sys,c1=v("c1"),c2=v("c2"),fin=c2==null?c1:c2,d=$("df_"+id);
   if(fin==null||sys==null){d.className="wait";d.textContent="To count"}else{const x=r3(fin-sys);d.className=x?"bad":"good";d.textContent=x?sgn(x):"0"}});
-/* a completion tick saves as soon as it is set */
-$("dLines").addEventListener("change",async e=>{const t=e.target,k=t.dataset.ok;if(!k||!S.cur)return;
-  const r=(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur,m={...(r[k]||{})},i=t.dataset.i;
-  if(t.checked)m[i]={t:Date.now(),w:S.myName||""};else delete m[i];
-  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{[k]:m,...stamp()})}catch(x){t.checked=!t.checked;$("dErr").textContent=saveErr(x);$("dErr").hidden=false}});
-function drawStatus(){$("dStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}">${s[0]}</button>`).join("")}
-$("dStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;S.dTouched=true;drawStatus()});
+/* A line can be ticked complete only once every location on it has a count: the saved one, or the one typed in the window
+   and not saved yet. Ticks wait for Save like everything else in the window. */
+function lineReady(i){const l=lines(S.cur)[i];if(!l)return false;if(!S.canEdit)return lineDone(l);const R=rowsOf(l);
+  return R.length>0&&l.flag!=="reco"&&R.every((x,j)=>{const e=$("c1_"+i+"_"+j);if(!e)return x.cnt!=null;const a=e.value.trim();return a===""?x.cnt!=null&&x.src!=="manual":!isNaN(+a)})}
+function syncTicks(){const r=S.cur;if(!r)return;
+  $("dLines").querySelectorAll("input[data-ok]").forEach(t=>{const k=t.dataset.ok,i=t.dataset.i,ok=!!t.dataset.can&&lineReady(+i),was=(r[k]||{})[i];
+    if(!ok&&!was&&S.ok[k][i]){delete S.ok[k][i];t.checked=false}
+    t.disabled=!ok;if(!was)t.title=!t.dataset.can?"":ok?"":"Enter every count on this line first"})}
+$("dLines").addEventListener("change",e=>{const t=e.target,k=t.dataset.ok;if(!k||!S.cur)return;const i=t.dataset.i,was=(S.cur[k]||{})[i];
+  if(t.checked)S.ok[k][i]=was||{t:Date.now(),w:S.myName||""};else delete S.ok[k][i]});
+/* the ticks as they should be saved: this window's changes laid over the latest saved ticks, or null when nothing changed */
+function tickChange(r,k){const was=r[k]||{},now=S.ok[k],ks=new Set([...Object.keys(was),...Object.keys(now)]),m={...(((S.reqs||[]).find(x=>x.id===r.id)||r)[k]||{})};let ch=false;
+  ks.forEach(i=>{if(!!was[i]===!!now[i])return;ch=true;if(now[i])m[i]=now[i];else delete m[i]});return ch?m:null}
+/* anything typed or ticked marks the window as not saved; closing it then asks once */
+$("dlg").addEventListener("input",()=>{S.dirty=true;S.sure=false;syncTicks()});
+$("dlg").addEventListener("change",()=>{S.dirty=true;S.sure=false});
+function holdClose(e){if(!S.dirty||S.sure||$("dSave").hidden)return;e.preventDefault();S.sure=true;$("dErr").textContent="Your changes are not saved yet. Select Save to keep them, or close the window again to discard them.";$("dErr").hidden=false}
+$("dClose").addEventListener("click",holdClose);$("dlg").addEventListener("cancel",holdClose);
+function drawStatus(){$("dStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}">${s[0]}</button>`).join("");
+  $("dWhyF").hidden=!(S.cur&&S.dStatus==="Cancelled"&&S.cur.status!=="Cancelled")}
+$("dStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;S.dTouched=true;S.dirty=true;S.sure=false;drawStatus()});
 $("dSave").addEventListener("click",async()=>{
-  const r=S.cur,err=$("dErr"),bad=t=>{err.textContent=t;err.hidden=false};if(!r||!S.canEdit)return;err.hidden=true;
+  const r=S.cur,err=$("dErr"),bad=t=>{err.textContent=t;err.hidden=false};if(!r)return;err.hidden=true;
+  if(!S.canEdit){ /* view level: the ticks are all this window can change */
+    const u={};for(const k of ["okC","okL"]){const m=tickChange(r,k);if(m)u[k]=m}
+    if(!Object.keys(u).length){S.dirty=false;$("dlg").close();return}
+    $("dSave").disabled=true;
+    try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{...u,...stamp()});S.dirty=false;$("dlg").close();toast(num(r)+" saved")}catch(e){bad(saveErr(e))}finally{$("dSave").disabled=false}
+    return}
   let typed=false,oops="";const now=wall(Date.now()),val=x=>x?x.value.trim():"",isN=t=>t!==""&&!isNaN(+t);
   const L=lines(r).map((l,i)=>{let ch=false;
     const rows=rowsOf(l).map((x,j)=>{const id=i+"_"+j,e1=$("c1_"+id);if(!e1)return x;
@@ -706,20 +731,29 @@ $("dSave").addEventListener("click",async()=>{
     if((st==="Requested"||st==="Scheduled")&&L.every(lineDone))st="Counted";
     if(st==="Counted"&&res)st="Closed"}
   if(st==="Closed"&&!res){bad("Choose how it was resolved before closing the request.");$("dRes").focus();return}
-  const u={lines:L,status:st,plan:plan||"",who,pri,res:RESOLVED.includes(res)?res:"",reply:str($("dReply").value,1000),...stamp()},notes=[];
-  if(st!==r.status){notes.push(st==="Closed"?"Closed: "+res:st);if(st==="Closed"||st==="Cancelled")u.closedAt=Date.now();if(st==="Counted")u.countedAt=Date.now()}
+  if((st==="Counted"||st==="Closed")&&st!==r.status&&!L.every(lineDone)){bad("Enter every count before marking the request "+st+".");return}
+  const why=str($("dWhy").value,200),cancel=st==="Cancelled"&&r.status!=="Cancelled";
+  if(cancel&&!why){bad("Give the reason for cancelling the request.");$("dWhy").focus();return}
+  const ticks={};for(const k of ["okC","okL"]){const m=tickChange(r,k);if(!m)continue;
+    const no=Object.keys(m).find(i=>!(r[k]||{})[i]&&S.ok[k][i]&&!lineDone(L[i]));if(no!=null){bad("Line "+(+no+1)+" cannot be ticked complete until every count on it is entered.");return}
+    ticks[k]=m}
+  const u={...ticks,lines:L,status:st,plan:plan||"",who,pri,res:RESOLVED.includes(res)?res:"",reply:str($("dReply").value,1000),...stamp()},notes=[];
+  if(cancel)u.cancelWhy=why;
+  if(st!==r.status){notes.push(st==="Closed"?"Closed: "+res:cancel?"Cancelled: "+why:st);if(st==="Closed"||st==="Cancelled")u.closedAt=Date.now();if(st==="Counted")u.countedAt=Date.now()}
   if(plan!==(r.plan||"")||who!==(r.who||""))notes.push(plan||who?"Planned"+(plan?" for "+mdy(plan):"")+(who?", assigned to "+who:""):"Plan cleared");
   if(typed)notes.push("Counts entered");
+  if(ticks.okC||ticks.okL)notes.push("Complete ticks changed");
   if(u.reply!==(r.reply||"")&&u.reply)notes.push("Reply added");
   if(notes.length)u.hist=histAdd(r,notes.join(". "));
   $("dSave").disabled=true;
-  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),u);const re=typed?L.flatMap(rowsOf).filter(needRe).length:0;
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),u);S.dirty=false;const re=typed?L.flatMap(rowsOf).filter(needRe).length:0;
     if(re&&st!=="Closed"&&st!=="Cancelled"){S.reqs=(S.reqs||[]).map(x=>x.id===r.id?{...x,...u}:x);$("dlg").close();openReq(r.id);toast(num(r)+" saved. "+cnt(re,"location")+" differ"+(re===1?"s":"")+": print the recount sheet, then enter the recounts.")}
     else{$("dlg").close();toast(num(r)+" saved"+(st!==r.status?" · "+st:""))}}
   catch(e){bad(saveErr(e))}finally{$("dSave").disabled=false}});
 $("dCancel").addEventListener("click",async()=>{const r=S.cur,b=$("dCancel");if(!r)return;
-  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to cancel "+num(r);return}
-  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{status:"Cancelled",closedAt:Date.now(),hist:histAdd(r,"Cancelled by the requester"),...stamp()});$("dlg").close();toast(num(r)+" cancelled")}
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Cancel "+num(r)+" now";$("dWhyF").hidden=false;$("dWhy").focus();return}
+  const why=str($("dWhy").value,200);if(!why){$("dErr").textContent="Give the reason for cancelling the request.";$("dErr").hidden=false;$("dWhy").focus();return}
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),{status:"Cancelled",cancelWhy:why,closedAt:Date.now(),hist:histAdd(r,"Cancelled by the requester: "+why),...stamp()});S.dirty=false;$("dlg").close();toast(num(r)+" cancelled")}
   catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
 $("dDel").addEventListener("click",async()=>{const r=S.cur,b=$("dDel");if(!r||!S.isAdmin)return;
   if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete "+num(r);return}
