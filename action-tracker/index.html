@@ -168,7 +168,29 @@ td.late{color:#ff6b61;font-weight:700}td.soon{color:var(--warn);font-weight:700}
 .pill.st-oh{background:rgba(167,139,250,.16);color:var(--purple);border-color:rgba(167,139,250,.5)}
 .pill.st-bl{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
 .pill.st-ca{color:var(--faint)}
-.pri-High{color:#ff6b61;font-weight:700}.pri-Low{color:var(--faint)}
+.pill.pr-Critical{background:var(--accent);color:#fff;border-color:transparent}
+.pill.pr-High{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.pr-Medium{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.pr-Low{color:var(--faint)}
+#tAct tr.sub td.item{padding-left:2.1em;position:relative}
+#tAct tr.sub td.item::before{content:"↳";position:absolute;left:.8em;top:.5em;color:var(--faint);font-weight:700}
+#tAct td.ord{white-space:nowrap}#tAct td.ord b{display:inline-block;min-width:1.4em;font-size:1.05em}
+.ob{background:var(--row);border:1px solid var(--line-light);color:var(--muted);border-radius:6px;min-width:1.9em;min-height:1.9em;padding:0 .4em;font:700 .8em/1 var(--f);cursor:pointer;margin-left:.2em}
+.ob:hover:not(:disabled){color:var(--fg);border-color:var(--accent)}.ob:disabled{opacity:.3;cursor:default}
+#tAct td.item em{font-style:normal;font-weight:600;font-size:.82em;color:var(--faint);margin-left:.5em}
+.dlg .prinow{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.6em .8em;font-size:.92em;color:var(--muted);line-height:1.5}
+.dlg .prinow b{color:var(--fg)}
+.dlg .kids{display:flex;flex-direction:column;gap:.35em}
+.dlg .kids button.kid{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.5em .7em;text-align:left;cursor:pointer;display:flex;gap:.7em;align-items:center;font-size:.92em}
+.dlg .kids button.kid:hover{border-color:var(--line-light)}
+.dlg .kids button.kid .pill{flex:none}.dlg .kids button.kid b{min-width:2.4em}.dlg .kids button.kid span{flex:1;min-width:0}
+.gsug{border:1px solid var(--line);border-radius:10px;padding:.7em .8em;display:flex;flex-direction:column;gap:.35em;background:var(--row)}
+.gsug .gh{display:flex;gap:.6em;align-items:baseline;justify-content:space-between;font-weight:700}
+.gsug .gh small{font-weight:600;color:var(--faint)}
+.gsug .gr{display:grid;grid-template-columns:5.2em 5.2em 1fr;gap:.5em;align-items:start;padding:.3em 0;border-top:1px solid var(--line)}
+.gsug .gr label{display:inline-flex;gap:.35em;align-items:center;font-size:.85em;color:var(--muted);white-space:nowrap}
+.gsug .gr div b{margin-right:.5em}.gsug .gr div span{display:block;color:var(--faint);font-size:.88em}
+#gList{display:flex;flex-direction:column;gap:.7em;max-height:60vh;overflow:auto}
 .pct{display:inline-flex;align-items:center;gap:.5em;min-width:6.5em}
 .pct i{flex:1;height:.45em;background:var(--line);border-radius:3px;overflow:hidden;display:block}
 .pct i u{display:block;height:100%;background:var(--info)}
@@ -244,6 +266,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
     </div>
     <div class="controls">
       <button type="button" class="btn" id="siteBtn" hidden>Site name</button>
+      <button type="button" class="btn" id="grpBtn" hidden>Group similar</button>
       <label class="btn" id="impBtn" hidden>Import Excel<input type="file" id="file" accept=".xlsx,.xlsm,.xls"></label>
       <button type="button" class="btn" id="xlsBtn">Export Excel</button>
       <button type="button" class="btn primary" id="newBtn" hidden>New action</button>
@@ -284,18 +307,22 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
     <div class="fld"><label for="aCat">Category</label><input class="inp" id="aCat" maxlength="60" list="catList" autocomplete="off"><datalist id="catList"></datalist></div>
     <div class="fld"><label for="aOwn">Owner (one per line)</label><textarea class="inp" id="aOwn" maxlength="300" style="min-height:2.6rem" rows="1"></textarea></div>
     <div class="fld"><label for="aFreq">Frequency</label><select class="inp" id="aFreq"></select></div>
-    <div class="fld"><label for="aPri">Priority</label><select class="inp" id="aPri"></select></div>
+    <div class="fld"><label for="aPri">Importance</label><select class="inp" id="aPri"></select></div>
     <div class="fld"><label for="aStart">Start date</label><input class="inp" id="aStart" type="date"></div>
     <div class="fld"><label for="aDue">Due date</label><input class="inp" id="aDue" type="date"></div>
     <div class="fld"><label for="aPct">% complete</label><input class="inp" id="aPct" type="number" min="0" max="100" step="5" inputmode="numeric"></div>
+    <div class="fld"><label for="aPar">Sub-action of</label><select class="inp" id="aPar"></select></div>
+    <div class="fld"><label for="aRank">Order to complete (1 = first)</label><input class="inp" id="aRank" type="number" min="1" step="1" inputmode="numeric" placeholder="Not ranked"></div>
   </div>
+  <div class="prinow" id="aPriNow"></div>
   <div class="fld"><label>Status</label><div class="segm" id="aStatus" role="group" aria-label="Status"></div></div>
   <div class="fld"><label for="aNotes">Notes / updates</label><textarea class="inp" id="aNotes" maxlength="2000"></textarea></div>
   <div class="fld" id="aLogFld"><label for="aLog">Add a line to the update log (optional)</label><input class="inp" id="aLog" maxlength="1000" autocomplete="off"></div>
+  <div class="fld" id="aKidsFld" hidden><label id="aKidsLbl">Sub-actions</label><div class="kids" id="aKids"></div></div>
   <div class="hist" id="aHist" hidden></div>
   <div class="who" id="dWho"></div>
   <div class="err" id="dErr" role="alert" hidden></div>
-  <div class="row"><button class="btn ghost" type="button" id="aDel" hidden style="margin-right:auto">Delete</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="dSave">Save</button></div>
+  <div class="row"><button class="btn ghost" type="button" id="aDel" hidden>Delete</button><button class="btn" type="button" id="aAddSub" hidden>Add sub-action</button><span style="margin-right:auto"></span><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="dSave">Save</button></div>
 </form></dialog>
 
 <dialog id="lg" class="sm" aria-labelledby="lTitle"><form method="dialog" class="dlg">
@@ -313,9 +340,17 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
 <dialog id="imp" class="sm" aria-labelledby="iTitle"><form method="dialog" class="dlg">
   <h2 id="iTitle">Import from Excel</h2>
   <ul id="iList"></ul>
-  <p class="gate-p">Actions are matched on their number (#). A number already in the tracker is overwritten with the workbook's row, and new numbers are added. Nothing is removed.</p>
+  <p class="gate-p">Actions are matched on their number (#), and a number like 2.1 is read as a sub-action of action 2. A number already in the tracker is overwritten with the workbook's row, and new numbers are added. Nothing is removed.</p>
   <div class="err" id="iErr" role="alert" hidden></div>
   <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" type="button" id="iGo">Import</button></div>
+</form></dialog>
+
+<dialog id="grp" aria-labelledby="gTitle"><form method="dialog" class="dlg">
+  <h2 id="gTitle">Group similar actions</h2>
+  <p class="gate-p" id="gIntro"></p>
+  <div id="gList"></div>
+  <div class="err" id="gpErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="gGo">Group the ticked actions</button></div>
 </form></dialog>
 
 <dialog id="site" class="sm" aria-labelledby="sTitle"><form method="dialog" class="dlg">
@@ -336,10 +371,10 @@ const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
 // Same lists as the dropdowns in the Excel tracker.
 const STATUS=[["Not Started","ns"],["In Progress","ip"],["Complete","co"],["On Hold","oh"],["Blocked","bl"],["Cancelled","ca"]],ST_CLS=Object.fromEntries(STATUS);
-const FREQ=["One-time","Daily","Weekly","Monthly","Ongoing"],PRI=["High","Medium","Low"];
+const FREQ=["One-time","Daily","Weekly","Monthly","Ongoing"],PRI=["High","Medium","Low"],LEVELS=["Critical","High","Medium","Low"];
 const TEMPLATE="../templates/CEVA_Inventory_Action_Tracker.xlsx";
 const S={acts:null,logs:[],site:"",view:"act",q:"",st:"All",cat:"",own:"",sort:"n",dir:1,
-  fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,pendingReq:null,unsubs:[],cur:null,dStatus:"Not Started",curLog:null,pending:null};
+  P:new Map(),K:new Map(),R:new Map(),fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,pendingReq:null,unsubs:[],cur:null,dStatus:"Not Started",curLog:null,pending:null};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
@@ -353,6 +388,56 @@ const daysLeft=a=>!isIso(a.due)||isClosed(a)?null:dayNo(a.due)-dayNo(todayIso())
 const isLate=a=>{const d=daysLeft(a);return d!=null&&d<0};
 const owners=a=>String(a.own||"").split(/\n+/).map(s=>s.trim()).filter(Boolean);
 const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+/* ---------- actions and sub-actions ----------
+   A sub-action is an action whose `par` is the id of its main action. Its own number counts within that action, so the second
+   sub-action of action 2 shows as 2.2. One level only: a sub-action cannot have sub-actions of its own. */
+function reindex(){const A=S.acts||[],m=new Map(A.map(a=>[a.id,a]));S.P=new Map();S.K=new Map();
+  for(const a of A){const p=a.par&&a.par!==a.id?m.get(a.par):null;if(p&&!(p.par&&p.par!==p.id&&m.has(p.par))){S.P.set(a.id,p);if(!S.K.has(p.id))S.K.set(p.id,[]);S.K.get(p.id).push(a)}}
+  for(const k of S.K.values())k.sort((a,b)=>(a.n||0)-(b.n||0));
+  S.R=new Map(rankList().map((a,i)=>[a.id,i+1]))}
+/* ---------- order to complete ----------
+   Separate from the priority: someone with edit access puts the open actions in the order they should be done. Each ranked action
+   stores `rank`; the page shows the position among the ranked actions that are still open, so closing one moves the rest up without
+   anything being rewritten. Moving an action rewrites only the ranks that change. */
+function rankList(){const pos=new Map(sortedActsRaw().map((a,i)=>[a.id,i]));return (S.acts||[]).filter(a=>a.rank>0&&!isClosed(a)).sort((a,b)=>a.rank-b.rank||pos.get(a.id)-pos.get(b.id))}
+const posOf=a=>S.R.get(a.id)||0;
+// Puts action a at position pos (0 takes it out of the order), writes the other ranks that change and returns a's new rank.
+function orderWrites(b,a,pos){const {Fs,fs}=S.fb,L=rankList().filter(x=>x.id!==a.id);if(pos>0)L.splice(Math.min(pos,L.length+1)-1,0,a);
+  L.forEach((x,i)=>{if(x.id!==a.id&&x.rank!==i+1)b.update(Fs.doc(fs,"atrk",x.id),{rank:i+1,by:S.authUser.uid})});return pos>0?L.indexOf(a)+1:0}
+async function moveRank(id,how){const a=(S.acts||[]).find(x=>x.id===id);if(!a||!S.canEdit||isClosed(a))return;const cur=posOf(a),n=rankList().length,pos=how==="add"?n+1:how==="up"?cur-1:cur+1;
+  if(pos<1||(how!=="add"&&pos>n))return;const {Fs,fs}=S.fb,b=Fs.writeBatch(fs),r=orderWrites(b,a,pos);b.update(Fs.doc(fs,"atrk",a.id),{rank:r,by:S.authUser.uid});
+  try{await b.commit()}catch(e){toast(saveErr(e))}}
+const parentOf=a=>S.P.get(a.id)||null,kidsOf=a=>S.K.get(a.id)||[];
+const label=a=>{const p=parentOf(a);return p?p.n+"."+a.n:String(a.n)};
+const topActs=()=>(S.acts||[]).filter(a=>!parentOf(a)).sort((a,b)=>(a.n||0)-(b.n||0));
+const nextTop=()=>Math.max(0,...topActs().map(a=>a.n||0))+1,nextSub=p=>Math.max(0,...kidsOf(p).map(a=>a.n||0))+1;
+// A main action keeps its own percent complete; the dialog shows the average of its sub-actions next to it as a guide.
+const pctOf=a=>+a.pct||0;
+const kidsPct=a=>{const k=kidsOf(a).filter(x=>x.status!=="Cancelled");return k.length?Math.round(k.reduce((t,x)=>t+(+x.pct||0),0)/k.length):null};
+
+/* ---------- priority ----------
+   The priority is worked out every time the page draws, so it moves as dates pass and work is updated. It starts from the importance
+   someone set (High 4, Medium 3, Low 2; a sub-action with none uses its main action's, otherwise Medium), then:
+     overdue +2 · due within 7 days +1 · due more than 30 days out -1 · blocked +1 · on hold -1
+     behind schedule +1 (the share of the start to due window that has passed is more than 25 points ahead of the percent complete)
+   6 or more is Critical, 4 or 5 High, 3 Medium, 2 or less Low. A main action is never below its most urgent open sub-action.
+   Complete and cancelled actions have no priority. */
+const IMP={High:4,Medium:3,Low:2};
+function ownScore(a,p){
+  if(isClosed(a))return null;
+  const base=PRI.includes(a.pri)?a.pri:p&&PRI.includes(p.pri)?p.pri:"Medium",why=["importance "+base+(PRI.includes(a.pri)?"":p&&PRI.includes(p.pri)?" (from the main action)":" (none set)")];
+  let s=IMP[base];const d=daysLeft(a);
+  if(d!=null){
+    if(d<0){s+=2;why.push(cnt(-d,"day")+" overdue")}else if(d<=7){s+=1;why.push(d?"due in "+cnt(d,"day"):"due today")}else if(d>30){s-=1;why.push("due in more than 30 days")}
+    if(d>=0&&isIso(a.start)&&a.start<a.due){const span=dayNo(a.due)-dayNo(a.start),gone=Math.max(0,Math.min(1,(dayNo(todayIso())-dayNo(a.start))/span))*100;
+      if(gone-(+a.pct||0)>25){s+=1;why.push("behind schedule")}}}
+  if(a.status==="Blocked"){s+=1;why.push("blocked")}else if(a.status==="On Hold"){s-=1;why.push("on hold")}
+  return {s,why:why.join(", ")}}
+const lvlOf=s=>s>=6?"Critical":s>=4?"High":s===3?"Medium":"Low";
+function prio(a){const o=ownScore(a,parentOf(a));if(!o)return {lvl:"",s:-1,why:"Closed actions have no priority."};let s=o.s,why=o.why;
+  for(const k of kidsOf(a)){const x=ownScore(k,a);if(x&&x.s>s){s=x.s;why="raised by sub-action "+label(k)+" ("+x.why+")"}}
+  return {lvl:lvlOf(s),s,why:why.charAt(0).toUpperCase()+why.slice(1)+"."}}
+const priPill=a=>{const p=prio(a);return p.lvl?`<span class="pill pr-${p.lvl}" title="${esc(p.why)}">${p.lvl}</span>`:""};
 const pill=st=>`<span class="pill st-${ST_CLS[st]||"ns"}">${esc(st||"Not Started")}</span>`;
 let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
 const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
@@ -364,28 +449,30 @@ const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Y
    atrkcfg/settings   the site name shown in the header and in the export (admins) */
 function startData(){
   const {Fs,fs}=S.fb;
-  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"atrk"),snap=>{S.acts=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));render()},()=>{S.acts=S.acts||[];render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"atrk"),snap=>{S.acts=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));reindex();render()},()=>{S.acts=S.acts||[];reindex();render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"atrklog"),snap=>{S.logs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));render()},()=>{}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"atrkcfg","settings"),snap=>{S.site=snap.exists()?str(snap.data().site,80):"";render()},()=>{}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.acts=null;S.logs=[];S.site=""}
-const sortedActs=()=>(S.acts||[]).slice().sort((a,b)=>(a.n||0)-(b.n||0));
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.acts=null;S.logs=[];S.site="";reindex()}
+const sortedActs=()=>[].concat(...topActs().map(a=>[a,...kidsOf(a)]));
+const sortedActsRaw=()=>(S.acts||[]).slice().sort((a,b)=>(a.n||0)-(b.n||0));
 const sortedLogs=()=>S.logs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
-function actDoc(a){return {n:a.n,cat:str(a.cat,60),item:str(a.item,200),det:str(a.det,2000),own:str(a.own,300),freq:FREQ.includes(a.freq)?a.freq:"",pri:PRI.includes(a.pri)?a.pri:"",
+function actDoc(a){return {...(a.par?{par:str(a.par,40)}:{}),...(a.rank>0?{rank:Math.min(9999,Math.round(a.rank))}:{}),n:a.n,cat:str(a.cat,60),item:str(a.item,200),det:str(a.det,2000),own:str(a.own,300),freq:FREQ.includes(a.freq)?a.freq:"",pri:PRI.includes(a.pri)?a.pri:"",
   start:isIso(a.start)?a.start:"",due:isIso(a.due)?a.due:"",status:ST_CLS[a.status]?a.status:"Not Started",pct:Math.max(0,Math.min(100,Math.round(+a.pct||0))),notes:str(a.notes,2000),
   by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()}}
 function logDoc(l){return {date:isIso(l.date)?l.date:todayIso(),n:str(String(l.n==null?"":l.n),10),text:str(l.text,1000),who:str(l.who,40),by:S.authUser.uid,at:Date.now()}}
 
 /* ---------- screen ---------- */
 function summary(A){const c=s=>A.filter(a=>a.status===s).length;
-  return {total:A.length,ns:c("Not Started"),ip:c("In Progress"),co:c("Complete"),hold:c("On Hold")+c("Blocked"),late:A.filter(isLate).length,pct:A.length?A.reduce((t,a)=>t+(+a.pct||0),0)/A.length:0}}
+  return {total:A.length,ns:c("Not Started"),ip:c("In Progress"),co:c("Complete"),hold:c("On Hold")+c("Blocked"),late:A.filter(isLate).length,hot:A.filter(a=>prio(a).s>=4).length,pct:A.length?A.reduce((t,a)=>t+pctOf(a),0)/A.length:0}}
 function filtered(){
   const q=norm(S.q);
-  let R=(S.acts||[]).filter(a=>(S.st==="All"||(S.st==="Open"?!isClosed(a):S.st==="Overdue"?isLate(a):a.status===S.st))&&(!S.cat||a.cat===S.cat)&&(!S.own||owners(a).includes(S.own))
-    &&(!q||norm([a.n,a.cat,a.item,a.det,a.own,a.notes,a.status].join(" ")).includes(q)));
-  const K={n:a=>a.n||0,cat:a=>norm(a.cat),item:a=>norm(a.item),own:a=>norm(a.own),freq:a=>FREQ.indexOf(a.freq),pri:a=>{const i=PRI.indexOf(a.pri);return i<0?9:i},start:a=>a.start||"9",due:a=>a.due||"9",
-    st:a=>STATUS.findIndex(s=>s[0]===a.status),pct:a=>+a.pct||0,dl:a=>{const d=daysLeft(a);return d==null?1e9:d}},f=K[S.sort]||K.n;
-  return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:(a.n||0)-(b.n||0))*S.dir});
+  let R=(S.acts||[]).filter(a=>(S.st==="All"||(S.st==="Open"?!isClosed(a):S.st==="Overdue"?isLate(a):S.st==="Hot"?prio(a).s>=4:a.status===S.st))&&(!S.cat||a.cat===S.cat)&&(!S.own||owners(a).includes(S.own))
+    &&(!q||norm([label(a),a.cat,a.item,a.det,a.own,a.notes,a.status].join(" ")).includes(q)));
+  const pos=new Map(sortedActs().map((a,i)=>[a.id,i])),ord=a=>pos.has(a.id)?pos.get(a.id):1e9;
+  const K={n:ord,ord:a=>posOf(a)||1e9,cat:a=>norm(a.cat),item:a=>norm(a.item),own:a=>norm(a.own),freq:a=>FREQ.indexOf(a.freq),pri:a=>-prio(a).s,start:a=>a.start||"9",due:a=>a.due||"9",
+    st:a=>STATUS.findIndex(s=>s[0]===a.status),pct:pctOf,dl:a=>{const d=daysLeft(a);return d==null?1e9:d}},f=K[S.sort]||K.n;
+  return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:ord(a)-ord(b))*S.dir});
 }
 function render(){
   if(!S.role)return;
@@ -393,74 +480,138 @@ function render(){
   $("status").innerHTML=[`<span><span class="dot ${S.acts?"ok":""}"></span>${S.acts?"Live":"Loading…"}</span>`,S.site?`<span>Site <b>${esc(S.site)}</b></span>`:"",
     last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
     `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${(S.who||ROLE_LABEL[S.role])}</span>`].join("");
-  $("newBtn").hidden=$("impBtn").hidden=$("logBtn").hidden=!S.canEdit;$("siteBtn").hidden=!S.isAdmin;
-  $("stats").innerHTML=[["Total actions",m.total,""],["Not started",m.ns,""],["In progress",m.ip,""],["Complete",m.co,""],["On hold / blocked",m.hold,m.hold?"warn":""],["Overdue",m.late,m.late?"hot":""],["% complete (overall)",Math.round(m.pct)+"%",""]]
+  $("newBtn").hidden=$("impBtn").hidden=$("logBtn").hidden=$("grpBtn").hidden=!S.canEdit;$("siteBtn").hidden=!S.isAdmin;
+  $("stats").innerHTML=[["Total actions",m.total,""],["Not started",m.ns,""],["In progress",m.ip,""],["Complete",m.co,""],["On hold / blocked",m.hold,m.hold?"warn":""],["Overdue",m.late,m.late?"hot":""],["Critical / high priority",m.hot,m.hot?"warn":""],["% complete (overall)",Math.round(m.pct)+"%",""]]
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("views").innerHTML=[["act","Actions",A.length],["log","Update log",S.logs.length]].map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]} <span class="n">${v[2]}</span></button>`).join("");
   $("vAct").hidden=S.view!=="act";$("vLog").hidden=S.view!=="log";
   if(S.view==="act")renderActs(A,m);else renderLog();
-  $("note").textContent="This is the Inventory Action Tracker workbook as a shared page. Export Excel downloads it in the original workbook layout (Action Tracker and Update Log sheets, with the totals, colours and dropdowns), and Import Excel reads that workbook back in. "
+  $("note").textContent="This is the Inventory Action Tracker workbook as a shared page. Export Excel downloads it in the original workbook layout (Action Tracker and Update Log sheets, with the totals, colours and dropdowns), and Import Excel reads that workbook back in. Priority is worked out by the page: it starts from the importance set on the action and moves up when the action is overdue, due within 7 days, blocked or behind schedule, and down when it is on hold or due more than 30 days out. A main action takes the priority of its most urgent open sub-action. Point at a priority to see why. The Order column is separate from the priority: it is the order the open actions should be completed in, set by hand with the arrows or in the action, and it closes up when an action is completed. "
     +(S.canEdit?"Select an action to update it.":"Your user group can view the tracker. Groups with edit access update it.");
 }
 function chip(val,label){return `<button type="button" class="tab" data-st="${esc(val)}" aria-pressed="${S.st===val}">${label}</button>`}
 function opts(el,first,list,cur){el.innerHTML=`<option value="">${first}</option>`+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("")}
 function renderActs(A,m){
-  $("stChips").innerHTML=chip("All","All")+chip("Open","Open "+(m.total-m.co-A.filter(a=>a.status==="Cancelled").length))+chip("Overdue","Overdue "+m.late)+STATUS.map(s=>chip(s[0],s[0])).join("");
+  $("stChips").innerHTML=chip("All","All")+chip("Open","Open "+(m.total-m.co-A.filter(a=>a.status==="Cancelled").length))+chip("Overdue","Overdue "+m.late)+chip("Hot","Critical / high "+m.hot)+STATUS.map(s=>chip(s[0],s[0])).join("");
   const cats=[...new Set(A.map(a=>a.cat).filter(Boolean))].sort(),own=[...new Set([].concat(...A.map(owners)))].sort();
   if(S.cat&&!cats.includes(S.cat))S.cat="";if(S.own&&!own.includes(S.own))S.own="";
   opts($("fCat"),"All categories",cats,S.cat);opts($("fOwn"),"All owners",own,S.own);
   const R=filtered();$("cAct").textContent=R.length===A.length?A.length:R.length+" of "+A.length;$("actHint").textContent=S.canEdit?"Select an action to update it":"Select an action to see it";
-  const H=[["n","#","c"],["cat","Category",""],["item","Action item",""],["own","Owner",""],["freq","Frequency","c"],["pri","Priority","c"],["start","Start","c"],["due","Due","c"],["st","Status","c"],["pct","% complete",""],["dl","Days left","c"],["","Notes / updates",""]];
+  const H=[["n","#","c"],["ord","Order","c"],["cat","Category",""],["item","Action item",""],["own","Owner",""],["freq","Frequency","c"],["pri","Priority","c"],["start","Start","c"],["due","Due","c"],["st","Status","c"],["pct","% complete",""],["dl","Days left","c"],["","Notes / updates",""]];
   $("tAct").hidden=!R.length;$("noAct").hidden=!!R.length;
   if(!R.length){$("noAct").innerHTML=A.length?"<strong>No actions match</strong><span>Clear the search or the filters to see the full list.</span>"
     :S.acts?"<strong>No actions yet</strong><span>"+(S.canEdit?"Use Import Excel to load the Inventory Action Tracker workbook, or New action to start one here.":"Nobody with edit access has added any actions yet.")+"</span>":"<strong>Loading…</strong>";return}
   $("tAct").innerHTML="<thead><tr>"+H.map(h=>h[0]?`<th class="s ${h[2]}" data-s="${h[0]}">${h[1]}${S.sort===h[0]?(S.dir>0?" ▲":" ▼"):""}</th>`:`<th>${h[1]}</th>`).join("")+"</tr></thead><tbody>"+R.map(a=>{
-    const d=daysLeft(a),late=d!=null&&d<0;
-    return `<tr class="click${isClosed(a)?" done":""}" data-id="${esc(a.id)}"><td class="c n">${esc(a.n)}</td><td>${esc(a.cat)}</td><td class="item"><b>${esc(a.item)}</b>${a.det?`<span>${esc(a.det)}</span>`:""}</td><td class="own">${esc(owners(a).join("\n"))}</td>
-      <td class="c">${esc(a.freq)}</td><td class="c pri-${esc(a.pri)}">${esc(a.pri)}</td><td class="c">${mdy(a.start)}</td><td class="c${late?" late":""}">${mdy(a.due)}</td><td class="c">${pill(a.status)}</td>
-      <td><span class="pct"><i><u style="width:${+a.pct||0}%"></u></i>${+a.pct||0}%</span></td><td class="c${late?" late":d!=null&&d<=3?" soon":""}">${d==null?"":late?Math.abs(d)+" late":d}</td><td class="notes">${esc(a.notes)}</td></tr>`}).join("")+"</tbody>";
+    const d=daysLeft(a),late=d!=null&&d<0,k=kidsOf(a).length,pc=pctOf(a),rk=posOf(a),nR=S.R.size;
+    return `<tr class="click${isClosed(a)?" done":""}${parentOf(a)?" sub":""}" data-id="${esc(a.id)}"><td class="c n">${esc(label(a))}</td><td class="c ord">${rk?`<b>${rk}</b>`:""}${!S.canEdit||isClosed(a)?"":rk?`<button type="button" class="ob" data-ord="up" title="Move earlier" aria-label="Move action ${esc(label(a))} earlier"${rk===1?" disabled":""}>▲</button><button type="button" class="ob" data-ord="down" title="Move later" aria-label="Move action ${esc(label(a))} later"${rk===nR?" disabled":""}>▼</button>`:`<button type="button" class="ob" data-ord="add" title="Add to the end of the order">Rank</button>`}</td><td>${esc(a.cat)}</td><td class="item"><b>${esc(a.item)}${k?`<em>${cnt(k,"sub-action")}</em>`:""}</b>${a.det?`<span>${esc(a.det)}</span>`:""}</td><td class="own">${esc(owners(a).join("\n"))}</td>
+      <td class="c">${esc(a.freq)}</td><td class="c">${priPill(a)}</td><td class="c">${mdy(a.start)}</td><td class="c${late?" late":""}">${mdy(a.due)}</td><td class="c">${pill(a.status)}</td>
+      <td><span class="pct"><i><u style="width:${pc}%"></u></i>${pc}%</span></td><td class="c${late?" late":d!=null&&d<=3?" soon":""}">${d==null?"":late?Math.abs(d)+" late":d}</td><td class="notes">${esc(a.notes)}</td></tr>`}).join("")+"</tbody>";
 }
 function renderLog(){
   const L=sortedLogs().reverse();$("cLog").textContent=L.length;$("tLog").hidden=!L.length;$("noLog").hidden=!!L.length;
   if(!L.length){$("noLog").innerHTML="<strong>No updates yet</strong><span>"+(S.canEdit?"Use Add update, or add a line to the log when you save an action.":"Updates appear here as the actions are worked.")+"</span>";return}
-  const name=new Map((S.acts||[]).map(a=>[String(a.n),a.item]));
+  const name=new Map((S.acts||[]).map(a=>[label(a),a.item]));
   $("tLog").innerHTML=`<thead><tr><th class="c">Date</th><th class="c">Action #</th><th>Action item</th><th>Update</th><th>Updated by</th></tr></thead><tbody>`+L.map(l=>
     `<tr class="${S.canEdit?"click":""}" data-id="${esc(l.id)}"><td class="c">${mdy(l.date)}</td><td class="c n">${esc(l.n)}</td><td>${esc(name.get(String(l.n))||"")}</td><td class="upd">${esc(l.text)}</td><td>${esc(l.who)}</td></tr>`).join("")+"</tbody>";
 }
 
 /* ---------- one action ---------- */
-function openAct(id){
+function openAct(id,parId){
   const a=id?(S.acts||[]).find(x=>x.id===id):null;if(id&&!a)return;if(!id&&!S.canEdit)return;
-  S.cur=a||{id:null,n:Math.max(0,...(S.acts||[]).map(x=>x.n||0))+1,status:"Not Started",pct:0,start:todayIso()};const c=S.cur;S.dStatus=c.status||"Not Started";
-  $("dTitle").textContent=a?"Action "+c.n:"New action · "+c.n;
-  $("aItem").value=c.item||"";$("aDet").value=c.det||"";$("aCat").value=c.cat||"";$("aOwn").value=c.own||"";$("aStart").value=c.start||"";$("aDue").value=c.due||"";$("aPct").value=+c.pct||0;$("aNotes").value=c.notes||"";$("aLog").value="";
+  const np=!id&&parId?(S.acts||[]).find(x=>x.id===parId):null;
+  S.cur=a||(np?{id:null,par:np.id,n:nextSub(np),cat:np.cat,own:np.own,freq:np.freq,status:"Not Started",pct:0,start:todayIso()}:{id:null,n:nextTop(),status:"Not Started",pct:0,start:todayIso()});
+  const c=S.cur,p=a?parentOf(a):np,kids=a?kidsOf(a):[];S.curPar=p?p.id:"";S.dStatus=c.status||"Not Started";
+  $("dTitle").textContent=a?(p?"Sub-action ":"Action ")+label(a):p?"New sub-action · "+p.n+"."+c.n:"New action · "+c.n;
+  $("aItem").value=c.item||"";$("aDet").value=c.det||"";$("aCat").value=c.cat||"";$("aOwn").value=c.own||"";$("aStart").value=c.start||"";$("aDue").value=c.due||"";$("aPct").value=a?pctOf(a):+c.pct||0;$("aNotes").value=c.notes||"";$("aLog").value="";
   $("catList").innerHTML=[...new Set((S.acts||[]).map(x=>x.cat).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join("");
-  opts($("aFreq"),"",FREQ,c.freq);opts($("aPri"),"",PRI,c.pri);
-  ["aItem","aDet","aCat","aOwn","aFreq","aPri","aStart","aDue","aPct","aNotes"].forEach(i=>$(i).disabled=!S.canEdit);
+  opts($("aFreq"),"",FREQ,c.freq);opts($("aPri"),p?"Same as the main action":"Not set (counts as Medium)",PRI,c.pri);
+  $("aPar").innerHTML=`<option value="">None (main action)</option>`+topActs().filter(x=>x.id!==c.id).map(x=>`<option value="${esc(x.id)}"${x.id===S.curPar?" selected":""}>${esc(x.n+" · "+x.item)}</option>`).join("");
+  ["aItem","aDet","aCat","aOwn","aFreq","aPri","aStart","aDue","aPct","aNotes","aPar","aRank"].forEach(i=>$(i).disabled=!S.canEdit);
+  $("aRank").value=a&&posOf(a)?posOf(a):"";
+  if(kids.length)$("aPar").disabled=true;
+  $("aKidsLbl").textContent="Sub-actions"+(a&&kidsPct(a)!=null?" · "+kidsPct(a)+"% complete on average":"");
+  $("aKidsFld").hidden=!kids.length;$("aKids").innerHTML=kids.map(k=>`<button type="button" class="kid" data-id="${esc(k.id)}"><b>${esc(label(k))}</b><span>${esc(k.item)}</span>${priPill(k)}${pill(k.status)}</button>`).join("");
+  $("aAddSub").hidden=!(S.canEdit&&a&&!p);
   $("aLogFld").hidden=$("dSave").hidden=!S.canEdit;$("aDel").hidden=!(S.isAdmin&&a);$("aDel").textContent="Delete";delete $("aDel").dataset.sure;
-  const H=a?sortedLogs().filter(l=>String(l.n)===String(c.n)).reverse():[];$("aHist").hidden=!H.length;
+  const H=a?sortedLogs().filter(l=>String(l.n)===label(a)).reverse():[];$("aHist").hidden=!H.length;
   $("aHist").innerHTML=H.map(l=>`<div><b>${mdy(l.date)}${l.who?" · "+esc(l.who):""}</b>${esc(l.text)}</div>`).join("");
   $("dWho").textContent=c.at?"Last updated "+new Date(c.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+(c.byName?" by "+c.byName:""):"";
-  $("dErr").hidden=true;drawStatus();$("dlg").showModal()}
+  $("dErr").hidden=true;drawStatus();drawPri();if(!$("dlg").open)$("dlg").showModal()}
+// The priority line in the dialog follows the form, so it shows what the priority will be before saving.
+function drawPri(){const c=S.cur;if(!c)return;const p=(S.acts||[]).find(x=>x.id===$("aPar").value)||null,d={pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:+$("aPct").value||0};
+  let o=ownScore(d,p),why=o&&o.why;if(o&&c.id)for(const k of kidsOf(c)){const x=ownScore(k,d);if(x&&x.s>o.s){o={s:x.s};why="raised by sub-action "+label(k)+" ("+x.why+")"}}
+  $("aPriNow").innerHTML=o?`Priority now: <b>${lvlOf(o.s)}</b>. ${esc(why.charAt(0).toUpperCase()+why.slice(1))}. It is worked out from the importance, the dates, the status and the progress, and changes as they do.`:"Complete and cancelled actions have no priority."}
+["aPri","aStart","aDue","aPct","aPar"].forEach(i=>$(i).addEventListener("input",drawPri));
 function drawStatus(){$("aStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}"${S.canEdit?"":" disabled"}>${s[0]}</button>`).join("")}
-$("aStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;if(S.dStatus==="Complete")$("aPct").value=100;drawStatus()});
+$("aStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;if(S.dStatus==="Complete")$("aPct").value=100;drawStatus();drawPri()});
+$("aKids").addEventListener("click",e=>{const b=e.target.closest("button[data-id]");if(b)openAct(b.dataset.id)});
+$("aAddSub").addEventListener("click",()=>{const c=S.cur;if(c&&c.id)openAct(null,c.id)});
+// Log lines carry the action's number as text, so they follow an action when its number changes (2 becomes 3.1 and so on).
+function relabel(b,from,to){if(from===to)return;const {Fs,fs}=S.fb;
+  S.logs.filter(l=>String(l.n)===from).forEach(l=>b.set(Fs.doc(fs,"atrklog",l.id),{date:isIso(l.date)?l.date:todayIso(),n:to,text:str(l.text,1000)||"-",who:str(l.who,40),by:S.authUser.uid,at:l.at||Date.now()}))}
 $("dSave").addEventListener("click",async()=>{
   const c=S.cur;if(!c||!S.canEdit)return;const err=$("dErr");err.hidden=true;
   if(!str($("aItem").value)){err.textContent="Enter the action item.";err.hidden=false;$("aItem").focus();return}
-  const {Fs,fs}=S.fb,id=c.id||newId(),d=actDoc({n:c.n,cat:$("aCat").value,item:$("aItem").value,det:$("aDet").value,own:$("aOwn").value,freq:$("aFreq").value,pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:$("aPct").value,notes:$("aNotes").value});
+  const {Fs,fs}=S.fb,id=c.id||newId(),hasKids=!!(c.id&&kidsOf(c).length),np=hasKids?null:topActs().find(x=>x.id===$("aPar").value&&x.id!==c.id)||null,par=np?np.id:"";
+  const n=par===S.curPar?c.n:np?nextSub(np):nextTop(),lab=np?np.n+"."+n:String(n),was=c.id?label(c):lab;
+  const d=actDoc({par,n,cat:$("aCat").value,item:$("aItem").value,det:$("aDet").value,own:$("aOwn").value,freq:$("aFreq").value,pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:$("aPct").value,notes:$("aNotes").value});
   const line=str($("aLog").value,1000);$("dSave").disabled=true;
-  try{const b=Fs.writeBatch(fs);b.set(Fs.doc(fs,"atrk",id),d);if(line)b.set(Fs.doc(fs,"atrklog",newId()),logDoc({date:todayIso(),n:c.n,text:line,who:S.myName}));await b.commit();$("dlg").close();toast("Saved")}
+  try{const b=Fs.writeBatch(fs);
+    // The order: a closed action keeps what it had; otherwise the typed position, shifting the others only when it changed.
+    const want=Math.max(0,parseInt($("aRank").value,10)||0),me={...c,id};
+    if(ST_CLS[S.dStatus]==="co"||ST_CLS[S.dStatus]==="ca"){if(c.rank>0)d.rank=c.rank}
+    else if(c.id&&want===posOf(c)){if(c.rank>0)d.rank=c.rank}
+    else{const r=orderWrites(b,me,want);if(r)d.rank=r}
+    b.set(Fs.doc(fs,"atrk",id),d);relabel(b,was,lab);if(line)b.set(Fs.doc(fs,"atrklog",newId()),logDoc({date:todayIso(),n:lab,text:line,who:S.myName}));await b.commit();$("dlg").close();toast(was!==lab?"Saved. Action "+was+" is now "+lab:"Saved")}
   catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("dSave").disabled=false}});
 $("aDel").addEventListener("click",async()=>{const c=S.cur,b=$("aDel");if(!c||!c.id||!S.isAdmin)return;
-  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete action "+c.n;return}
-  try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"atrk",c.id));$("dlg").close();toast("Action "+c.n+" deleted")}catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+  if(kidsOf(c).length){$("dErr").textContent="This action has sub-actions. Move or delete them first.";$("dErr").hidden=false;return}
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete action "+label(c);return}
+  const was=label(c);try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"atrk",c.id));$("dlg").close();toast("Action "+was+" deleted")}catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+
+/* ---------- group similar actions ----------
+   Looks for main actions that are about the same thing (same category, or the same words in the action item and details) and offers
+   them as one main action with sub-actions. Nothing changes until someone ticks the ones to group and confirms. */
+const STOP=new Set("the and for all with from that this are was were has have into per any each who what when where will been being not but its their them than then also other more most over under very can may must should would could about after before during while only both such same new use used using based including include etc regarding regards within ensure ensuring make made take process processes action actions item items ceva lenovo review create update complete completed daily weekly monthly ongoing required area areas well back identified additional future date set better".split(" "));
+function words(t){return String(t||"").toLowerCase().replace(/\bcc\b/g,"cycle count").replace(/\bsops?\b/g,"sop").split(/[^a-z0-9]+/).map(w=>w.length>4&&w.endsWith("s")&&!w.endsWith("ss")?w.slice(0,-1):w).filter(w=>w.length>2&&!STOP.has(w)&&!/^\d+$/.test(w))}
+function suggest(){
+  const T=topActs().filter(a=>!isClosed(a)),W=T.map(a=>({a,it:new Set(words(a.item)),all:new Set(words(a.item+" "+a.det))})),df=new Map();
+  W.forEach(w=>w.all.forEach(x=>df.set(x,(df.get(x)||0)+1)));const common=Math.max(3,Math.ceil(T.length*.34));
+  const pairs=[];
+  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){const x=W[i],y=W[j],sh=[];let sc=0;
+    for(const w of x.all)if(y.all.has(w)&&df.get(w)<=common){const both=x.it.has(w)&&y.it.has(w),one=x.it.has(w)||y.it.has(w);sc+=both?3:one?1.5:1;sh.push(w)}
+    if(x.a.cat&&norm(x.a.cat)===norm(y.a.cat)){sc+=4;sh.unshift("category "+x.a.cat)}
+    if(sc>=4)pairs.push({i,j,sc,sh})}
+  pairs.sort((p,q)=>q.sc-p.sc);
+  // Strongest pairs first. An action joins one group and has to be like every action already in it; a group holds at most five actions and at most one that already has sub-actions.
+  const g=new Map(),G=[];
+  for(const p of pairs){const gi=g.get(p.i),gj=g.get(p.j);
+    if(gi==null&&gj==null){const o={m:[p.i,p.j],sh:new Set(p.sh)};if(kidsOf(W[p.i].a).length&&kidsOf(W[p.j].a).length)continue;G.push(o);g.set(p.i,o);g.set(p.j,o)}
+    else if(gi==null||gj==null){const o=gi||gj,k=gi==null?p.i:p.j;if(o.m.length>=5||kidsOf(W[k].a).length&&o.m.some(x=>kidsOf(W[x].a).length))continue;
+      if(!o.m.every(x=>pairs.some(q=>(q.i===x&&q.j===k)||(q.j===x&&q.i===k))))continue;o.m.push(k);p.sh.forEach(x=>o.sh.add(x));g.set(k,o)}}
+  return G.map(o=>{const A=o.m.map(x=>W[x].a).sort((a,b)=>(a.n||0)-(b.n||0)),main=A.find(a=>kidsOf(a).length)||A[0];return {acts:A,main:main.id,fixed:kidsOf(main).length>0,why:[...o.sh].slice(0,5).join(", ")}})}
+function drawGroups(){const G=S.sug||[];
+  $("gIntro").textContent=G.length?"These open actions look like they belong together. For each group, choose the main action, tick the ones to move under it as sub-actions, then confirm. Numbers change (for example 6 becomes 3.1) and the update log follows. Anything left unticked stays as it is.":"No open main actions look alike right now. To group by hand, open an action and choose its main action under “Sub-action of”.";
+  $("gGo").hidden=!G.length;
+  $("gList").innerHTML=G.map((x,gi)=>`<div class="gsug" data-g="${gi}"><div class="gh"><span>Group ${gi+1}</span><small>Shared: ${esc(x.why)}</small></div>`+x.acts.map(a=>{const k=kidsOf(a).length,isMain=a.id===x.main;
+    return `<div class="gr"><label><input type="radio" name="gm${gi}" value="${esc(a.id)}"${isMain?" checked":""}${x.fixed&&!isMain?" disabled":""}> Main</label><label><input type="checkbox" value="${esc(a.id)}"${isMain?" disabled":" checked"}> Sub</label><div><b>${esc(a.n)}</b>${esc(a.item)}<span>${esc([a.cat,owners(a).join(", "),k?cnt(k,"sub-action")+" already":""].filter(Boolean).join(" · "))}</span></div></div>`}).join("")+"</div>").join("")}
+$("grpBtn").addEventListener("click",()=>{if(!S.canEdit)return;S.sug=suggest();$("gpErr").hidden=true;drawGroups();$("grp").showModal()});
+$("gList").addEventListener("change",e=>{const r=e.target.closest('input[type=radio]');if(!r)return;const box=r.closest(".gsug"),x=S.sug[+box.dataset.g];x.main=r.value;
+  box.querySelectorAll("input[type=checkbox]").forEach(c=>{const m=c.value===x.main;if(m)c.checked=false;else if(c.disabled)c.checked=true;c.disabled=m})});
+$("gGo").addEventListener("click",async()=>{if(!S.canEdit||!S.sug)return;const {Fs,fs}=S.fb,b=Fs.writeBatch(fs),err=$("gpErr");err.hidden=true;let moved=0;
+  document.querySelectorAll("#gList .gsug").forEach(box=>{const x=S.sug[+box.dataset.g],main=x.acts.find(a=>a.id===x.main);if(!main||parentOf(main))return;let n=nextSub(main);
+    box.querySelectorAll("input[type=checkbox]:checked").forEach(c=>{const a=x.acts.find(y=>y.id===c.value);if(!a||a.id===main.id||kidsOf(a).length||parentOf(a))return;
+      b.set(Fs.doc(fs,"atrk",a.id),actDoc({...a,par:main.id,n}));relabel(b,label(a),main.n+"."+n);n++;moved++})});
+  if(!moved){err.textContent="Tick at least one action to move under a main action.";err.hidden=false;return}
+  $("gGo").disabled=true;
+  try{await b.commit();$("grp").close();toast(cnt(moved,"action")+" moved under a main action as sub-actions")}catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("gGo").disabled=false}});
 
 /* ---------- update log ---------- */
 function openLog(id){
   if(!S.canEdit)return;const l=id?S.logs.find(x=>x.id===id):null;if(id&&!l)return;S.curLog=l||{id:null};
   $("lTitle").textContent=l?"Edit update":"Add update";$("gDate").value=l?l.date:todayIso();$("gText").value=l?l.text:"";$("gBy").value=l?l.who||"":S.myName;
   const cur=l?String(l.n):"",A=sortedActs();
-  $("gAct").innerHTML=`<option value="">General</option>`+A.map(a=>`<option value="${esc(a.n)}"${String(a.n)===cur?" selected":""}>${esc(a.n+" · "+a.item)}</option>`).join("")+(cur&&!A.some(a=>String(a.n)===cur)?`<option selected>${esc(cur)}</option>`:"");
+  $("gAct").innerHTML=`<option value="">General</option>`+A.map(a=>`<option value="${esc(label(a))}"${label(a)===cur?" selected":""}>${esc(label(a)+" · "+a.item)}</option>`).join("")+(cur&&!A.some(a=>label(a)===cur)?`<option selected>${esc(cur)}</option>`:"");
   $("gDel").hidden=!(S.isAdmin&&l);$("gDel").textContent="Delete";delete $("gDel").dataset.sure;$("gErr").hidden=true;$("lg").showModal()}
 $("gSave").addEventListener("click",async()=>{const l=S.curLog,err=$("gErr");if(!l||!S.canEdit)return;err.hidden=true;
   if(!str($("gText").value)){err.textContent="Enter the update.";err.hidden=false;$("gText").focus();return}
@@ -494,11 +645,12 @@ function parseBook(bytes){
     const g=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:""});
     const hi=g.findIndex(r=>r.some(c=>norm(c)==="action item"));
     if(hi>=0&&!out.sheet){
-      out.sheet=name;const H=g[hi].map(norm),col=k=>H.findIndex(h=>h.startsWith(k)),C={n:col("#"),cat:col("category"),item:col("action item"),det:col("details"),own:col("owner"),freq:col("frequency"),pri:col("priority"),
+      out.sheet=name;const H=g[hi].map(norm),col=k=>H.findIndex(h=>h.startsWith(k)),C={n:col("#"),cat:col("category"),item:col("action item"),det:col("details"),own:col("owner"),freq:col("frequency"),pri:col("priority"),rank:col("order"),
         start:col("start"),due:col("due"),status:col("status"),pct:col("% complete"),notes:col("notes")},v=(r,k)=>C[k]<0?"":r[C[k]];
-      for(const r of g.slice(0,hi)){const i=r.findIndex(c=>/^site:?$/.test(norm(c)));if(i>=0){out.site=xText(r.slice(i+1).find(c=>xText(c))||"").slice(0,80);break}}
-      for(const r of g.slice(hi+1)){const item=xText(v(r,"item"));if(!item)continue;const n=parseInt(v(r,"n"),10);
-        out.acts.push({n:n>0?n:0,cat:xText(v(r,"cat")),item,det:xText(v(r,"det")),own:xText(v(r,"own")),freq:xPick(FREQ,v(r,"freq")),pri:xPick(PRI,v(r,"pri")),start:xDate(v(r,"start")),due:xDate(v(r,"due")),
+      for(const r of g.slice(0,hi)){const i=r.findIndex(c=>/^site:?$/.test(norm(c)));if(i>=0){const t=xText(r.slice(i+1).find(c=>xText(c))||"").slice(0,80);out.site=/^last updated/i.test(t)?"":t;break}}
+      for(const r of g.slice(hi+1)){const item=xText(v(r,"item")).replace(/^↳\s*/,"");if(!item)continue;const n=parseInt(v(r,"n"),10),sub=xText(v(r,"n")).match(/^(\d+)\.(\d+)$/);
+        // "2.1" in the # column is the first sub-action of action 2.
+        out.acts.push({n:sub?+sub[2]:n>0?n:0,pn:sub?+sub[1]:0,cat:xText(v(r,"cat")),item,det:xText(v(r,"det")),own:xText(v(r,"own")),freq:xPick(FREQ,v(r,"freq")),pri:xPick(LEVELS,v(r,"pri")),rank:C.rank<0?-1:Math.max(0,parseInt(v(r,"rank"),10)||0),start:xDate(v(r,"start")),due:xDate(v(r,"due")),
           status:xPick(STATUS.map(s=>s[0]),v(r,"status"))||"Not Started",pct:xPct(v(r,"pct")),notes:xText(v(r,"notes"))})}
       continue}
     const li=g.findIndex(r=>r.some(c=>norm(c)==="update")&&r.some(c=>norm(c)==="date"));
@@ -506,9 +658,18 @@ function parseBook(bytes){
       for(const r of g.slice(li+1)){const text=xText(r[cT]);if(!text)continue;out.logs.push({date:xDate(r[cD])||todayIso(),n:cN<0?"":xText(r[cN]).slice(0,10),text,who:cW<0?"":xText(r[cW])})}}
   }
   return out}
+// The workbook's Priority column holds the priority the page worked out. If it still says what the page would say, the importance
+// set on the action is kept; if someone changed it in Excel, that becomes the importance (Critical is stored as High).
+const impPri=(a,old)=>old&&a.pri===(prio(old).lvl||old.pri||"")?old.pri||"":a.pri==="Critical"?"High":a.pri;
 function planImport(bk){
-  const byN=new Map((S.acts||[]).map(a=>[a.n,a]));let next=Math.max(0,...byN.keys(),...bk.acts.map(a=>a.n));
-  const seen=new Set(),acts=bk.acts.map(a=>{let n=a.n;if(!n||seen.has(n))n=++next;seen.add(n);const old=byN.get(n);return {...a,n,id:old?old.id:newId(),isNew:!old}});
+  const byN=new Map(topActs().map(a=>[a.n,a]));let next=Math.max(0,...byN.keys(),...bk.acts.filter(a=>!a.pn).map(a=>a.n));
+  const seen=new Set(),first=new Map(),acts=[],row=(a,n,par,old)=>({...a,n,par,pri:impPri(a,old),rank:a.rank<0?(old&&old.rank)||0:a.rank,id:old?old.id:newId(),isNew:!old});
+  for(const a of bk.acts){if(a.pn)continue;let n=a.n;if(!n||seen.has(n))n=++next;seen.add(n);const r=row(a,n,"",byN.get(n));if(a.n&&!first.has(a.n))first.set(a.n,r);acts.push(r)}
+  const used=new Map();
+  for(const a of bk.acts){if(!a.pn)continue;const p=first.get(a.pn)||byN.get(a.pn);
+    if(!p){acts.push(row(a,++next,"",null));continue}
+    const kids=S.K.get(p.id)||[],u=used.get(p.id)||new Set();used.set(p.id,u);let n=a.n;if(!n||u.has(n))n=Math.max(0,...u,...kids.map(k=>k.n||0))+1;u.add(n);
+    acts.push(row(a,n,p.id,kids.find(k=>k.n===n)))}
   const have=new Set(S.logs.map(l=>[l.date,l.n,l.text].join("|"))),logs=bk.logs.filter(l=>{const k=[l.date,l.n,l.text].join("|");if(have.has(k))return false;have.add(k);return true});
   return {acts,logs,site:bk.site,skipped:bk.logs.length-logs.length}}
 $("file").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!S.canEdit)return;
@@ -539,14 +700,18 @@ async function buildXlsx(tplBytes,A,L,site){
   const last=Math.max(32,10+A.length),lastLog=Math.max(57,7+L.length),m=summary(A);
   const rows=[];
   for(let r=11;r<=last;r++){const a=A[r-11],st=a?X_ROW:r%2?X_ODD:X_EVEN,f=`<f>IF(OR(I${r}="",J${r}="Complete",J${r}="Cancelled"),"",I${r}-TODAY())</f>`,d=a?daysLeft(a):null;
-    rows.push(`<row r="${r}" spans="1:13">`+(a?[cT("A"+r,st[0],String(a.n)),cT("B"+r,st[1],a.cat),cT("C"+r,st[2],a.item),cT("D"+r,st[3],a.det),cT("E"+r,st[4],owners(a).join("\n")),cT("F"+r,st[5],a.freq),cT("G"+r,st[6],a.pri),
-      cN("H"+r,st[7],serial(a.start)),cN("I"+r,st[8],serial(a.due)),cT("J"+r,st[9],a.status),cN("K"+r,st[10],(+a.pct||0)/100)].join(""):"ABCDEFGHIJK".split("").map((c,i)=>`<c r="${c+r}" s="${st[i]}"/>`).join(""))
-      +(d==null?`<c r="L${r}" s="${st[11]}" t="str">${f}<v></v></c>`:`<c r="L${r}" s="${st[11]}">${f}<v>${d}</v></c>`)+(a?cT("M"+r,st[12],a.notes):`<c r="M${r}" s="${st[12]}"/>`)+"</row>")}
+    rows.push(`<row r="${r}" spans="1:13">`+(a?[cT("A"+r,st[0],label(a)),cT("B"+r,st[1],a.cat),cT("C"+r,st[2],(parentOf(a)?"    ↳ ":"")+a.item),cT("D"+r,st[3],a.det),cT("E"+r,st[4],owners(a).join("\n")),cT("F"+r,st[5],a.freq),cT("G"+r,st[6],prio(a).lvl||a.pri),
+      cN("H"+r,st[7],serial(a.start)),cN("I"+r,st[8],serial(a.due)),cT("J"+r,st[9],a.status),cN("K"+r,st[10],pctOf(a)/100)].join(""):"ABCDEFGHIJK".split("").map((c,i)=>`<c r="${c+r}" s="${st[i]}"/>`).join(""))
+      +(d==null?`<c r="L${r}" s="${st[11]}" t="str">${f}<v></v></c>`:`<c r="L${r}" s="${st[11]}">${f}<v>${d}</v></c>`)+(a?cT("M"+r,st[12],a.notes)+cN("N"+r,st[0],posOf(a)||""):`<c r="M${r}" s="${st[12]}"/><c r="N${r}" s="${st[0]}"/>`)+"</row>")}
   let s1=await rd("xl/worksheets/sheet1.xml");const a1=s1.indexOf('<row r="11"'),b1=s1.indexOf("</sheetData>");
   if(a1<0||b1<0)throw new Error("template");
   const grow=(s,cols,from,to)=>s.replace(new RegExp("(\\$?["+cols+"]\\$?)"+from+"\\b","g"),"$1"+to),val=(s,ref,v)=>s.replace(new RegExp('(<c r="'+ref+'" [^>]*><f[^>]*>[^<]*</f>)<v>[^<]*</v>'),"$1<v>"+v+"</v>");
-  let head=grow(s1.slice(0,a1),"A-M",32,last),tail=grow(s1.slice(b1),"A-M",32,last);
+  let head=grow(s1.slice(0,a1),"A-M",32,last),tail=grow(s1.slice(b1),"A-M",32,last).replace('"High,Medium,Low"','"Critical,High,Medium,Low"');
   head=head.replace('<c r="E4" s="2"/>',cT("E4",2,site));
+  // Column N, after the workbook's own columns, is the order to complete.
+  const h10=/(<c r="M10"[^>]*>(?:<v>[^<]*<\/v>)?<\/c>|<c r="M10"[^>]*\/>)/;if(!h10.test(head))throw new Error("template");
+  head=head.replace(h10,"$1"+cT("N10",5,"Order")).replace("</cols>",'<col min="14" max="14" width="8" customWidth="1"/></cols>').replace(/(<dimension ref="A\d+:)M/,"$1N");
+  tail=tail.replace(/(<autoFilter ref="A10:)M/,"$1N");
   [["I4",today],["A8",m.total],["C8",m.ns],["D8",m.ip],["E8",m.co],["G8",m.hold],["I8",m.late],["K8",m.pct/100]].forEach(x=>{head=val(head,x[0],x[1])});
   zip.file("xl/worksheets/sheet1.xml",head+rows.join("")+tail);
   const lrows=[];
@@ -554,7 +719,7 @@ async function buildXlsx(tplBytes,A,L,site){
   const s2=await rd("xl/worksheets/sheet2.xml"),a2=s2.indexOf('<row r="8"'),b2=s2.indexOf("</sheetData>");
   if(a2<0||b2<0)throw new Error("template");
   zip.file("xl/worksheets/sheet2.xml",grow(s2.slice(0,a2),"A-D",57,lastLog)+lrows.join("")+grow(s2.slice(b2),"A-D",57,lastLog));
-  zip.file("xl/workbook.xml",grow(await rd("xl/workbook.xml"),"A-M",32,last));
+  zip.file("xl/workbook.xml",grow(await rd("xl/workbook.xml"),"A-M",32,last).replace(/(\$A\$10:\$)M(\$)/,"$1N$2"));
   return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"})}
 $("xlsBtn").addEventListener("click",async()=>{const b=$("xlsBtn");if(!S.acts||b.disabled)return;b.disabled=true;
   try{const r=await fetch(TEMPLATE);if(!r.ok)throw new Error("template");
@@ -568,7 +733,7 @@ $("stChips").addEventListener("click",e=>{const b=e.target.closest("button[data-
 $("fCat").addEventListener("change",e=>{S.cat=e.target.value;render()});$("fOwn").addEventListener("change",e=>{S.own=e.target.value;render()});
 let qT;$("q").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;render()},150)});
 $("tAct").addEventListener("click",e=>{const th=e.target.closest("th[data-s]");if(th){const k=th.dataset.s;if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=1}render();return}
-  const tr=e.target.closest("tr[data-id]");if(tr)openAct(tr.dataset.id)});
+  const tr=e.target.closest("tr[data-id]"),ob=e.target.closest("button[data-ord]");if(tr&&ob){moveRank(tr.dataset.id,ob.dataset.ord);return}if(tr)openAct(tr.dataset.id)});
 $("tLog").addEventListener("click",e=>{const tr=e.target.closest("tr[data-id]");if(tr)openLog(tr.dataset.id)});
 $("newBtn").addEventListener("click",()=>openAct(null));$("logBtn").addEventListener("click",()=>openLog(null));
 
