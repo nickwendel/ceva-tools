@@ -14,6 +14,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
 | Cycle count resolution | [`cycle-counts/`](cycle-counts/) | How cycle counts really end, from the SAP physical inventory export: first pass accuracy, recounts and what happened to every variance, by SKU, counter and aisle for any dates. Builds the CEVA workbook to share with the customer. |
 | Cycle count requests | [`count-requests/`](count-requests/) | Ask for a cycle count of a product, a storage bin, or both, with a reason, priority and needed by date. Inventory control schedules, the result fills in from the saved cycle counts, and the request is closed with how it was resolved. |
+| Wall to wall inventory | [`wall-to-wall/`](wall-to-wall/) | Runs a full physical inventory. Loads its own SAP storage bin and stock snapshots, splits every location into count sheets by aisle, assigns and prints them (the cycle count sheet layout), takes counts and recounts, shows progress in a control center and closes out with the variances and an Excel export. Stands alone: it shares no data with the other tools. |
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
@@ -328,6 +329,27 @@ A board that rewards people for taking part in the things that make the site bet
 **Roles.** View sees the board. Edit logs activities and can remove an entry they logged themselves. Full also removes any entry and changes the settings.
 
 **Data.** `rewlog/{id}` holds one entry per person, activity and date, with the points it was worth when logged, so changing an activity's points later does not change the past. `rewcfg/settings` holds the activities and the list of names. Names are kept in Firestore, not in this repository. Publish [`firestore.rules`](firestore.rules) after merging and set each user group's level for **Rewards board** on the Access page; existing groups start at No access.
+
+## Wall to wall inventory
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/wall-to-wall/`
+
+Runs a full physical inventory of the building. The tool stands alone on purpose: it has its own file load (it does not use the Data upload page or `assets/sap-export.js`) and its own data, and it reads nothing from the other tools. It only shares the sign-in and the user groups.
+
+**Set up (full access).** Load two SAP snapshots taken at the freeze: the **storage bin export** (one line per location, so empty locations are checked too) and the **stock export** (either layout: with the handling unit column, or one line per part number in a location). The handling unit list is recognised and not needed. The page shows the zones (one per aisle; locations outside an aisle are grouped by storage type), which can be ticked off, and how many count sheets there will be. Starting the count freezes the system quantities.
+
+**Count lines and sheets.** A count line is one part number in one location, with every stock type and handling unit added together. A location SAP shows as empty is one line with no part number. A count sheet is a run of bays in one aisle, about 25, 40, 60 or 100 lines.
+
+- **Control center:** locations counted, sheets complete, sheets out for counting, recounts needed, confirmed variance lines and net variance units; a board with one square per sheet coloured by status; progress by zone and by counter.
+- **Count sheets:** filter by zone, status or name, tick sheets, assign them to a counter or team, and print count sheets or recount sheets. Printing marks a sheet as out for counting. The printed sheet is the cycle count sheet layout and is blind: location and part number, never the system quantity.
+- **Entering counts:** open a sheet and type the count for each line. A count that matches is done. A count that differs needs a recount, and the recount is the final quantity. Stock found in an empty location is typed against that location; anything else found is added as its own line. Nothing is saved until **Save counts**, and a save that changes nothing writes nothing.
+- **Variances:** every line needing a recount and every variance confirmed by a recount, largest first.
+- **Close out (full access):** what is still open, first count accuracy, accuracy after recounts, net and absolute variance units by zone. Closing locks the counts; closing with open items needs a reason. A closed count can be reopened or deleted. One count is open at a time.
+- **Export to Excel:** summary, by zone, count sheets, variances and every line.
+
+**Access.** Tool key `w2w`. View sees everything. Edit assigns, prints and enters counts. Full also sets up a count, closes, reopens and deletes it.
+
+**Data.** `w2w/{count}` holds the count and a short summary of every sheet; the control center is drawn from that one document. `w2w/{count}/sheets/{sheet}` holds a sheet's frozen SAP lines and the counts entered. Reads and saves are kept low: opening the page reads the count document; a sheet is read when it is opened, printed or listed in the variances, and again only after someone saved it; saving a sheet is two writes. Stock and counts are kept in Firestore only, never in this repository.
 
 ## Overtime tracker
 
