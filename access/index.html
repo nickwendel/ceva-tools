@@ -373,6 +373,7 @@ function renderGroups(){
   }).join('') + '<th scope="col"><span class="fixed">' + AX.ADMIN_NAME + '</span><div class="gsub"><span>' + ppl(count(AX.ADMIN)) + '</span></div></th></tr></thead>';
   const body = '<tbody>' + TOOLS.map(t => '<tr><th scope="row">' + esc(t.name) + '</th>' + gs.map(g => {
     const cur = AX.levelOf({group:g.id}, g, t.key);
+    if(AX.closedTo(t.key, g.id)) return '<td><span class="fixed" title="This tool holds pay data. It is open to the CEVA White Collar group and admins only.">No access</span></td>';
     return '<td><select class="inp lv-' + cur + '" data-glevel="' + esc(g.id) + '" data-tool="' + t.key + '" aria-label="' + esc(str(g.name,40) + ', ' + t.name) + '">' +
       AX.LEVELS.map(l => '<option value="' + l + '"' + (l === cur ? ' selected' : '') + ' title="' + esc(l === 'none' ? LEVEL_HELP.none : t[l]) + '">' + AX.LEVEL_LABEL[l] + '</option>').join('') + '</select></td>';
   }).join('') + '<td><span class="fixed">Full</span></td></tr>').join('') + '</tbody>';
