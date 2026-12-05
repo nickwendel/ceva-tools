@@ -362,6 +362,28 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
         <div class="scroll"><table id="tVar"></table></div></div></section>
   </div>
 
+  <!-- A2 stock -->
+  <div class="panels" id="vA2" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>A2 stock to make available</h2><span class="p-count" id="cA2"></span><span class="p-page" id="a2Hint"></span></header>
+      <div class="p-body">
+        <p class="hint">A2 is stock SAP holds as blocked, so it cannot be picked. Load the current SAP <b>stock export</b> and every A2 line is checked against this count: stock the count confirmed where SAP has it can be made available in place, and blocked stock that was counted over somewhere else can be moved there and made available.</p>
+        <div class="dropbox" id="a2Drop" hidden><div><b>Drop the current SAP stock export here</b> (the file with the Stock Type column)</div>
+          <label class="btn primary">Choose file<input type="file" id="a2File" accept=".xlsx,.xls"></label></div>
+        <div id="a2Body" hidden>
+          <div class="ag" id="a2Tiles" style="margin-top:1em"></div>
+          <div class="tools">
+            <div class="segm" id="a2Seg" role="group" aria-label="Which A2 lines" style="flex-wrap:wrap"></div>
+            <input class="inp" id="a2Q" type="search" placeholder="Location or part number" aria-label="Search">
+            <span style="margin-left:auto"></span>
+            <label class="btn" id="a2Again" hidden>Load a newer stock export<input type="file" id="a2File2" accept=".xlsx,.xls" hidden></label>
+            <button type="button" class="btn" id="a2Xls">Export this list</button>
+          </div>
+          <div class="scroll"><table id="tA2"></table></div>
+        </div>
+        <div class="empty" id="a2Empty" hidden></div>
+      </div></section>
+  </div>
+
   <!-- Close out -->
   <div class="panels" id="vClose" style="margin-top:1.2em" hidden>
     <section class="b-panel"><header class="p-head"><h2>Close out</h2><span class="p-page" id="clHint"></span></header>
@@ -435,6 +457,8 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
      w2w/{countId}/sheets/{id}     one count sheet. book = JSON [[bin, storage type, part number, description, system qty, HUs]]
                                    (frozen when the count starts), cnt = JSON {r:{line:[count, recount, note, part found]},
                                    f:[[bin, part number, count, recount, note]]}, who1, who2, u, by, byName.
+     w2w/{countId}/a2/current      the A2 (blocked) lines of the latest stock export loaded on the A2 stock view. rows = JSON
+                                   [[bin, storage type, part number, description, A2 qty, other qty, HUs, goods receipt day]], at, by, byName, file.
    Reads and saves are kept low on purpose: opening the page reads the count document only; a sheet is read when it is opened,
    printed or listed in the variances, and again only after someone saved it; saving a sheet is two writes; a save that changes
    nothing writes nothing. */
@@ -443,7 +467,8 @@ const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Adm
 const COL="w2w",RACK=/^([A-Z0-9]+)-(\d+)-([A-Z])(\d+)$/,MAX_SHOW=400;
 const SUMK=["r","c","m","v","d","bd","nv","av","s"];
 const S={evs:null,evId:"",view:"center",fb:null,authUser:null,role:null,myName:"",canEdit:false,isFull:false,pendingReq:null,loadErr:"",unsub:null,
-  cache:new Map(),sel:new Set(),fZone:"",fStat:"",fQ:"",vSeg:"open",vQ:"",vRows:null,vSig:"",files:{bins:null,stock:null,hu:""},plan:null,off:new Set(),busy:"",cur:null,ask:null,shown:null};
+  cache:new Map(),sel:new Set(),fZone:"",fStat:"",fQ:"",vSeg:"open",vQ:"",vRows:null,vSig:"",files:{bins:null,stock:null,hu:""},plan:null,off:new Set(),busy:"",cur:null,ask:null,shown:null,
+  a2:null,aSig:"",aRows:null,aSeg:"opp",aQ:""};
 const $=id=>document.getElementById(id),p3=n=>String(n).padStart(3,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const str=(v,n)=>typeof v==="string"?v.replace(/\s+/g," ").trim().slice(0,n||200):"";
@@ -500,7 +525,7 @@ function startData(){const {Fs,fs}=S.fb;stopData();
     if(!S.evs.length&&S.view!=="setup")S.view=S.isFull?"setup":"center";
     render()},
     e=>{if(!S.evs)S.evs=[];S.loadErr=CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"The count could not be read. If this tool was just added, the latest security rules may not be published yet.":"The count could not be read. Check the network and reload.";render()})}
-function stopData(){if(S.unsub){try{S.unsub()}catch(_){}}S.unsub=null;S.evs=null;S.cache.clear();S.vRows=null;S.vSig=""}
+function stopData(){if(S.unsub){try{S.unsub()}catch(_){}}S.unsub=null;S.evs=null;S.cache.clear();S.vRows=null;S.vSig="";S.a2=null;S.aSig="";S.aRows=null}
 
 /* ---------- reading the SAP exports (this tool's own reader) ---------- */
 function readExport(bytes,name){
@@ -574,11 +599,11 @@ function render(){if(!S.role||!S.evs)return;
   $("xlsBtn").hidden=!e;
   $("msg").hidden=!(S.loadErr||S.busy||(e&&e.st==="building"));$("msg").textContent=S.loadErr||S.busy||"This count did not finish setting up, so some sheets are missing. Delete it under Close out and set it up again.";
   $("banner").hidden=!(e&&e.st==="closed");if(e&&e.st==="closed")$("banner").textContent="This count is closed"+(e.closed?" by "+(e.closed.byName||"someone")+" on "+stamp(e.closed.at)+(e.closed.note?". "+e.closed.note:""):"")+". Counts can no longer be changed.";
-  const views=e?[["center","Control center"],["sheets","Count sheets",T.n],["var","Variances",T.v+T.d],["close","Close out"]]:[];
+  const views=e?[["center","Control center"],["sheets","Count sheets",T.n],["var","Variances",T.v+T.d],["a2","A2 stock",S.a2&&S.a2.id===S.evId&&S.a2.d?S.a2.d.rows.length:null],["close","Close out"]]:[];
   if(S.isFull)views.push(["setup","New count"]);
   if(!views.some(v=>v[0]===S.view))S.view=views.length?views[0][0]:"none";
   $("views").innerHTML=views.map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]}${v[2]!=null?` <span class="n">${fmt(v[2])}</span>`:""}</button>`).join("");
-  for(const [k,id] of [["center","vCenter"],["sheets","vSheets"],["var","vVar"],["close","vClose"],["setup","vSetup"]])$(id).hidden=S.view!==k;
+  for(const [k,id] of [["center","vCenter"],["sheets","vSheets"],["var","vVar"],["a2","vA2"],["close","vClose"],["setup","vSetup"]])$(id).hidden=S.view!==k;
   $("noData").hidden=S.view!=="none";
   if(S.view==="none")$("noData").innerHTML="<strong>No wall to wall count has been set up yet</strong><span>Someone with full access to this tool sets up the count from the SAP storage bin and stock exports. It shows here as soon as it starts.</span>";
   $("stats").hidden=!e||S.view==="setup";
@@ -589,9 +614,11 @@ function render(){if(!S.role||!S.evs)return;
   if(S.view==="center"&&e)drawCenter(e,L);
   if(S.view==="sheets"&&e)drawSheets(e,L);
   if(S.view==="var"&&e)drawVar(e,L);
+  if(S.view==="a2"&&e)drawA2(e,L);
   if(S.view==="close"&&e)drawClose(e,L,T);
   if(S.view==="setup")drawSetup();
   $("note").textContent=S.view==="setup"?"A count sheet covers a run of bays in one aisle, so one person can walk it top to bottom. System quantities are frozen when the count starts; movements after that do not change them, so stop movements before taking the two exports."
+    :S.view==="a2"?"A2 lines are one part number in one location. Release in place: the final count is at least what SAP shows there now. Found elsewhere: the location was counted without it, or is not in the count, and a recount confirmed more of the same part number than SAP shows in another location. An over count is shared out once, largest A2 line first. Only counts that are final are used; a line waiting for a recount shows as waiting. Nothing here posts to SAP: the stock type is changed in SAP, then a fresh stock export shows what is left."
     :"Count lines are one part number in one location, with every stock type and handling unit added together. A count that matches the system quantity is done. A count that differs needs a recount, and the recount is the final quantity. Count sheets are blind: they show the location and the part number, never the system quantity."+(open||!e?"":" This count is not open, so nothing can be changed.")}
 const bar=(a,b)=>`<span class="pbar"><i style="width:${b?Math.round(a/b*100):0}%"></i></span>`;
 function drawCenter(e,L){
@@ -658,6 +685,112 @@ function drawSetup(){const F=S.files,P=S.plan,on=planOn();
   const blocked=(S.evs||[]).some(e=>e.st!=="closed");
   $("planText").textContent=blocked?"Close or delete the count that is open before starting a new one.":"Starting saves "+cnt(t.sheets,"count sheet")+" and freezes the system quantities.";
   $("bStart").disabled=!!S.busy||blocked||!on.length}
+
+/* ---------- A2 stock: blocked stock checked against the counts ---------- */
+const A2SEG=[["opp","Opportunities"],["ready","Release in place"],["found","Found elsewhere"],["diff","Count differs"],["gone","Not found"],["wait","Waiting on the count"],["none","Not in the count"],["all","All A2 stock"]];
+const A2LAB={ready:["s3","Release in place","Make it available in SAP where it is"],found:["so","Found elsewhere","Move it in SAP to where it was counted, then make it available"],diff:["s1","Count differs","Post the count difference, then make available what is there"],
+  gone:["sv","Not found","Counted and not there: research it or write it off"],wait:["s2","Waiting on the count","Finish the count or the recount first"],none:["s0","Not in the count","No count to go on"]};
+const A2ORD=["ready","found","diff","gone","wait","none"];
+const dayOf=v=>{let d=null;if(v instanceof Date)d=v;else if(typeof v==="number"&&v>20000&&v<90000)d=new Date(Math.round((v-25569)*864e5));else if(typeof v==="string"&&v.trim()){const t=Date.parse(v);if(!isNaN(t))d=new Date(t-new Date(t).getTimezoneOffset()*6e4)}
+  return d&&!isNaN(d)?d.toISOString().slice(0,10):""};
+const dayTxt=g=>g?(+g.slice(5,7))+"/"+(+g.slice(8,10))+"/"+g.slice(0,4):"";
+const ageOf=g=>g?Math.max(0,Math.floor((Date.now()-Date.parse(g+"T00:00:00"))/864e5)):null;
+function readA2(bytes,name){
+  const wb=XLSX.read(bytes,{type:"array"}),ws=wb.Sheets[wb.SheetNames[0]],A=ws?XLSX.utils.sheet_to_json(ws,{header:1,defval:"",raw:true}):[];
+  if(A.length<2)throw new Error("empty");
+  const H=A[0].map(norm),col=n=>H.indexOf(n),iB=col("storage bin"),iP=col("product"),iQ=col("quantity"),iS=col("stock type");
+  if(iB<0||iP<0||iQ<0)throw new Error("unknown");if(iS<0)throw new Error("notype");
+  const iT=col("storage type"),iD=col("product short description"),iH=col("handling unit"),iN=col("number of hus"),iG=col("goods receipt date"),M=new Map();let lines=0;
+  for(let i=1;i<A.length;i++){const r=A[i],b=up(r[iB]),p=up(r[iP]),q=qty(r[iQ]);if(!b||!p||q==null||q<=0)continue;lines++;
+    const k=b+"|"+p;let x=M.get(k);if(!x){x={b,t:iT>=0?up(r[iT]):"",p,d:iD>=0?str(String(r[iD]),60):"",a:0,o:0,hs:new Set(),n:0,g:""};M.set(k,x)}
+    if(up(r[iS])==="A2"){x.a+=q;if(iH>=0&&up(r[iH]))x.hs.add(up(r[iH]));if(iN>=0)x.n+=qty(r[iN])||0;const g=iG>=0?dayOf(r[iG]):"";if(g&&(!x.g||g<x.g))x.g=g}else x.o+=q}
+  if(!lines)throw new Error("empty");
+  return {name,lines,rows:[...M.values()].filter(x=>x.a>0).map(x=>[x.b,x.t,x.p,x.d,r3(x.a),r3(x.o),x.hs.size||x.n||0,x.g])}}
+async function getA2(){const id=S.evId,{Fs,fs}=S.fb,a=S.a2={id,st:"loading",d:null,err:""};
+  try{const s=await Fs.getDoc(Fs.doc(fs,COL,id,"a2","current"));
+    if(s.exists()){const d=s.data();let rows=[];try{rows=JSON.parse(d.rows||"[]")}catch(_){}a.d={rows,at:d.at||0,byName:d.byName||"",file:d.file||""}}}
+  catch(er){a.err=CevaAccess.isQuota(er)?CevaAccess.QUOTA:er&&er.code==="permission-denied"?"":"The saved A2 list could not be read. Check the network and reload."}
+  a.st="ready";if(S.a2===a){S.aSig="";if(S.view==="a2")render()}}
+async function takeA2(f){const e=ev();if(!e||!S.canEdit||!f)return;let x;
+  try{x=readA2(new Uint8Array(await f.arrayBuffer()),f.name)}
+  catch(er){toast(f.name+(er.message==="empty"?" has no stock lines.":er.message==="notype"?" has no Stock Type column, so A2 stock cannot be told apart. Add that column to the SAP layout and export again.":" is not a stock export, so it was not used."),9000);return}
+  const {Fs,fs}=S.fb,now=Date.now(),id=S.evId,d={rows:x.rows,at:now,byName:S.myName,file:str(f.name,80)};
+  S.a2={id,st:"ready",d,err:""};S.aSig="";S.aSeg="opp";render();
+  try{await Fs.setDoc(Fs.doc(fs,COL,id,"a2","current"),{rows:JSON.stringify(x.rows),at:now,by:S.authUser.uid,byName:S.myName,file:d.file});
+    toast(f.name+": "+cnt(x.rows.length,"A2 line")+" out of "+cnt(x.lines,"stock line")+". Saved for everyone.")}
+  catch(er){d.local=true;render();toast("The A2 list shows on this screen only: it could not be saved for everyone. "+refused(er),12000)}}
+/* The count sheets a location can be on, worked out from the first and last location of each sheet, so only those sheets are read. */
+function a2Cands(L){const P=L.map(x=>({x,f:RACK.exec(x.f),t:RACK.exec(x.t)}));
+  return b=>{const m=RACK.exec(b);return P.filter(s=>m?(s.f&&s.t&&s.f[1]===m[1]&&+m[2]>=+s.f[2]&&+m[2]<=+s.t[2]):(!s.f&&!s.t&&b>=s.x.f&&b<=s.x.t)).map(s=>s.x)}}
+function a2Rows(rows,binC,idl,A){const line=new Map(),binSt=new Map(),over=new Map(),pend=new Map(),wait=st=>st==="open"||st==="recount";
+  A.forEach((sh,i)=>rowsOf(sh).forEach(x=>{let bs=binSt.get(x.b);if(!bs){bs={sid:idl[i],no:sh.no,open:0};binSt.set(x.b,bs)}if(wait(x.st))bs.open++;
+    if(!x.p)return;const k=x.b+"|"+x.p,o=line.get(k);
+    if(!o)line.set(k,{sys:x.sys,fin:x.fin,c1:x.c1,st:x.st,sid:idl[i],no:sh.no});else{o.sys=r3(o.sys+x.sys);o.fin=wait(o.st)||wait(x.st)?null:r3(o.fin+x.fin);if(wait(x.st))o.st=x.st}
+    if(x.diff>0&&(x.st==="var"||x.st==="recount")){const M=x.st==="var"?over:pend;if(!M.has(x.p))M.set(x.p,[]);M.get(x.p).push({b:x.b,q:x.diff,sid:idl[i],no:sh.no})}}));
+  const R=rows.map(r=>{const o={b:r[0],t:r[1],p:r[2],d:r[3],a:r[4],oq:r[5],cur:r3(r[4]+r[5]),h:r[6],g:r[7],cls:"none",fin:null,why:"",where:[],cov:0,sid:"",no:0,need:false},c=line.get(o.b+"|"+o.p),bs=binSt.get(o.b);
+    if(c){o.sid=c.sid;o.no=c.no;
+      if(c.st==="open"){o.cls="wait";o.why="This line has not been counted yet"}
+      else if(c.st==="recount"){o.cls="wait";o.why="First count was "+fmt(c.c1)+", recount needed"}
+      else{o.fin=c.fin;
+        if(c.fin>=o.cur-1e-6){o.cls="ready";o.cov=o.a;o.why="Counted "+fmt(c.fin)+(same(c.fin,o.cur)?", the same as SAP":", "+fmt(r3(c.fin-o.cur))+" more than SAP shows")}
+        else if(c.fin>0){o.cls="diff";o.why="Counted "+fmt(c.fin)+", SAP shows "+fmt(o.cur)+" ("+fmt(r3(o.cur-c.fin))+" short)"}
+        else{o.cls="gone";o.need=true;o.why="Counted as zero here"}
+        if(!same(c.sys,o.cur))o.why+=". SAP showed "+fmt(c.sys)+" when the count started"}}
+    else if(bs){o.sid=bs.sid;o.no=bs.no;
+      if(bs.open){o.cls="wait";o.why="The location is not fully counted yet"}
+      else{o.cls="gone";o.fin=0;o.need=true;o.why="The location was counted and this part number was not there"}}
+    else{const C=binC.get(o.b)||[],w=C.find(x=>x.s===0);
+      if(w){o.cls="wait";o.sid=w.id;o.no=w.no;o.why=sheetNo(w)+" has not been counted yet"}
+      else{o.need=true;o.why=RACK.test(o.b)?"This location is not in the count":"System location, not counted"}}
+    return o});
+  /* share each confirmed over count out once, largest A2 line first */
+  R.filter(o=>o.need).sort((a,b)=>b.a-a.a).forEach(o=>{const pool=over.get(o.p)||[];let left=o.a;
+    for(const s of pool){if(left<=0)break;if(s.q<=0||s.b===o.b)continue;const q=Math.min(left,s.q);s.q=r3(s.q-q);left=r3(left-q);o.where.push({b:s.b,q,sid:s.sid,no:s.no})}
+    o.cov=r3(o.a-left);
+    if(o.cov>0){o.cls="found";o.why+=". Counted over at "+o.where.map(w=>w.b+" (+"+fmt(w.q)+")").join(", ")+(left>0?", which covers "+fmt(o.cov)+" of "+fmt(o.a):"")}
+    else{const pd=(pend.get(o.p)||[]).filter(s=>s.b!==o.b);if(pd.length){o.cls="wait";o.why+=". Counted over at "+pd.slice(0,3).map(w=>w.b+" (+"+fmt(w.q)+")").join(", ")+", waiting for a recount";o.sid=pd[0].sid;o.no=pd[0].no}}});
+  return R.sort((a,b)=>A2ORD.indexOf(a.cls)-A2ORD.indexOf(b.cls)||b.a-a.a||(a.b<b.b?-1:1))}
+const a2Pick=()=>{const q=norm(S.aQ);return (S.aRows||[]).filter(o=>(S.aSeg==="all"||(S.aSeg==="opp"?o.cls==="ready"||o.cls==="found":o.cls===S.aSeg))&&(!q||norm(o.b+" "+o.p+" "+o.d).includes(q)))};
+function drawA2(e,L){const a=S.a2&&S.a2.id===S.evId?S.a2:null;if(!a){getA2();}
+  const d=a&&a.d,loading=!a||a.st==="loading";
+  $("a2Drop").hidden=!S.canEdit||loading||!!d;$("a2Again").hidden=!S.canEdit||!d;$("a2Body").hidden=!d;$("a2Empty").hidden=!!d;$("cA2").textContent=d?fmt(d.rows.length):"";
+  $("a2Hint").textContent=d?(d.file||"Stock export")+" · loaded "+stamp(d.at)+(d.byName?" by "+d.byName:"")+(d.local?" · not saved, this screen only":""):"";
+  if(!d){$("a2Empty").innerHTML=loading?"<strong>Reading the A2 list…</strong>":a.err?`<strong>${esc(a.err)}</strong>`
+      :`<strong>No stock export has been loaded for this count yet</strong><span>${S.canEdit?"Load the current SAP stock export above. Only its A2 lines are kept.":"Someone with edit access to this tool loads the current SAP stock export. The A2 lines show here as soon as it is loaded."}</span>`;return}
+  const cand=a2Cands(L),binC=new Map(),ids=new Set();d.rows.forEach(r=>{if(!binC.has(r[0]))binC.set(r[0],cand(r[0]))});
+  binC.forEach(C=>C.forEach(x=>{if(x.s>0)ids.add(x.id)}));L.forEach(x=>{if(x.v||x.d)ids.add(x.id)});
+  const idl=[...ids].sort(),sig=S.evId+"|"+d.at+"|"+idl.map(id=>id+":"+e.sh[id].u).join(",");
+  if(S.aSig!==sig){S.aSig=sig;S.aRows=null;
+    getSheets(idl).then(A=>{if(S.aSig!==sig)return;S.aRows=a2Rows(d.rows,binC,idl,A);if(S.view==="a2")render()},
+      er=>{if(S.aSig!==sig)return;S.aRows=[];toast("The count sheets could not be read. "+refused(er))})}
+  const R=S.aRows||[],by={};A2ORD.forEach(k=>by[k]={n:0,u:0,c:0});R.forEach(o=>{by[o.cls].n++;by[o.cls].u+=o.a;by[o.cls].c+=o.cov});
+  const tu=d.rows.reduce((s,r)=>s+r[4],0),tile=(k,cl,sub)=>[A2LAB[k][1],fmt(by[k].n),sub||fmt(r3(by[k].u))+" units",by[k].n?cl:""];
+  $("a2Tiles").innerHTML=[["A2 lines",fmt(d.rows.length),fmt(r3(tu))+" units blocked",""],tile("ready","ok"),tile("found","ok",fmt(r3(by.found.c))+" of "+fmt(r3(by.found.u))+" units covered"),tile("diff","p2"),tile("gone","p1"),tile("wait",""),tile("none","")]
+    .map(k=>`<div class="${k[3]}"><div class="k">${k[0]}</div><div class="v">${S.aRows||k[0]==="A2 lines"?k[1]:"…"}</div><div class="k" style="margin-top:.5em;text-transform:none;letter-spacing:0;font-weight:600">${S.aRows||k[0]==="A2 lines"?esc(k[2]):"&nbsp;"}</div></div>`).join("");
+  $("a2Seg").innerHTML=A2SEG.map(v=>`<button type="button" data-s="${v[0]}" aria-pressed="${S.aSeg===v[0]}">${v[1]}</button>`).join("");
+  const F=a2Pick();
+  $("tA2").innerHTML="<thead><tr><th class='t'>Location</th><th class='t'>Type</th><th class='t'>Part number</th><th class='t'>Description</th><th>A2 quantity</th><th>Other stock here</th><th>Counted</th><th>Can be released</th><th class='t'>Result</th><th class='t'>What the count shows</th><th class='t'>Received</th><th>Days</th><th>Sheet</th></tr></thead><tbody>"
+    +(F.length?F.slice(0,MAX_SHOW).map(o=>{const lb=A2LAB[o.cls],w0=o.where[0],sid=w0?w0.sid:o.sid,no=w0?w0.no:o.no,ag=ageOf(o.g);
+      return `<tr class="${sid?"click":""}" data-id="${sid}"><td class="t n">${esc(o.b)}</td><td class="t">${esc(o.t)}</td><td class="t n">${esc(o.p)}</td><td class="t note">${esc(o.d)}</td><td class="n">${fmt(o.a)}</td><td>${o.oq?fmt(o.oq):""}</td><td>${o.fin==null?"":fmt(o.fin)}</td><td class="${o.cov?"pos n":""}">${o.cov?fmt(o.cov):""}</td><td class="t"><span class="pill ${lb[0]}" title="${esc(lb[2])}">${lb[1]}</span></td><td class="t" style="white-space:normal;min-width:18em;color:var(--muted)">${esc(o.why)}</td><td class="t">${dayTxt(o.g)}</td><td>${ag==null?"":fmt(ag)}</td><td>${no?p3(no):""}</td></tr>`}).join("")
+      +(F.length>MAX_SHOW?`<tr><td colspan="13" class="t" style="color:var(--muted)">Showing the first ${MAX_SHOW}. The Excel export has all ${fmt(F.length)}.</td></tr>`:"")
+      :`<tr><td colspan="13" class="t" style="color:var(--muted)">${!S.aRows?"Reading the count sheets…":!d.rows.length?"The stock export has no A2 stock.":S.aSeg==="opp"?"No opportunity yet. They show as counts are finished and recounts confirmed.":"Nothing here."}</td></tr>`)+"</tbody>"}
+$("a2Seg").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b)return;S.aSeg=b.dataset.s;render()});
+$("a2Q").addEventListener("input",e=>{S.aQ=e.target.value;const e2=ev();if(e2)drawA2(e2,sheetList(e2))});
+$("tA2").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if(r&&r.dataset.id)openSheet(r.dataset.id)});
+["a2File","a2File2"].forEach(id=>$(id).addEventListener("change",e=>{const f=e.target.files[0];e.target.value="";if(f)takeA2(f)}));
+{const dz=$("a2Drop");["dragenter","dragover"].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add("over")}));
+  ["dragleave","drop"].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove("over")}));
+  dz.addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)takeA2(f)})}
+$("a2Xls").addEventListener("click",()=>{const e=ev(),d=S.a2&&S.a2.d,R=S.aRows;if(!e||!d||!R)return;
+  const wb=XLSX.utils.book_new(),add=(name,aoa,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(c=>({wch:c}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const head=["Result","Storage bin","Storage type","Part number","Description","A2 quantity","Other stock in the location","SAP quantity now","Counted","Can be released","What the count shows","Counted over at","Suggested step","Handling units","Goods receipt date","Days since receipt","Count sheet"];
+  const row=o=>[A2LAB[o.cls][1],o.b,o.t,o.p,o.d,o.a,o.oq,o.cur,o.fin==null?"":o.fin,o.cov||"",o.why,o.where.map(w=>w.b+" (+"+w.q+")").join(", "),A2LAB[o.cls][2],o.h||"",o.g,ageOf(o.g)==null?"":ageOf(o.g),(o.where[0]?o.where[0].no:o.no)||""];
+  const w=[20,14,8,16,40,11,12,11,9,12,60,36,50,9,13,9,8];
+  add("Summary",[["CEVA Logistics · A2 stock to make available"],[e.name],[],["Stock export",d.file],["Loaded",stamp(d.at),d.byName||""],[],["Result","Lines","A2 units","Units that can be released"]]
+    .concat(A2ORD.map(k=>{const L=R.filter(o=>o.cls===k);return [A2LAB[k][1],L.length,r3(L.reduce((s,o)=>s+o.a,0)),r3(L.reduce((s,o)=>s+o.cov,0))]}))
+    .concat([["Total",R.length,r3(R.reduce((s,o)=>s+o.a,0)),r3(R.reduce((s,o)=>s+o.cov,0))]]),[30,16,14,26]);
+  add("Opportunities",[head].concat(R.filter(o=>o.cls==="ready"||o.cls==="found").map(row)),w);add("All A2 stock",[head].concat(R.map(row)),w);
+  XLSX.writeFile(wb,"CEVA A2 stock "+e.name.replace(/[^\w .-]+/g,"").trim()+".xlsx");toast("Exported "+cnt(R.length,"A2 line")+".")});
 
 /* ---------- printed count sheets (the layout of the cycle count sheets) ---------- */
 function sheetHtml(e,x,sh,re){const R=rowsOf(sh).filter(r=>!re||r.st==="recount");if(re&&!R.length)return "";
@@ -760,6 +893,7 @@ $("bDelete").addEventListener("click",()=>{const e=ev();if(!S.isFull||!e)return;
     check:v=>v!=="DELETE"?"Type DELETE in capitals to confirm.":"",
     run:async()=>{const {Fs,fs}=S.fb,id=S.evId,ids=Object.keys(e.sh||{});
       for(let i=0;i<ids.length;i+=300){const b=Fs.writeBatch(fs);ids.slice(i,i+300).forEach(s=>b.delete(Fs.doc(fs,COL,id,"sheets",s)));await b.commit()}
+      try{await Fs.deleteDoc(Fs.doc(fs,COL,id,"a2","current"))}catch(_){}
       await Fs.deleteDoc(Fs.doc(fs,COL,id));toast(e.name+" was deleted.")}})});
 
 /* ---------- Excel ---------- */
@@ -784,7 +918,7 @@ $("xlsBtn").addEventListener("click",async()=>{const e=ev();if(!e)return;const L
 
 /* ---------- events ---------- */
 $("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;S.view=b.dataset.v;render()});
-$("evSel").addEventListener("change",e=>{S.evId=e.target.value;S.sel.clear();S.vRows=null;S.vSig="";S.fZone="";render()});
+$("evSel").addEventListener("change",e=>{S.evId=e.target.value;S.sel.clear();S.vRows=null;S.vSig="";S.aSig="";S.aRows=null;S.fZone="";render()});
 $("board").addEventListener("click",e=>{const b=e.target.closest("button[data-id]");if(b)openSheet(b.dataset.id)});
 $("tZones").addEventListener("click",e=>{const r=e.target.closest("tr[data-z]");if(!r)return;S.fZone=r.dataset.z;S.fStat="";S.fQ="";$("fQ").value="";S.view="sheets";render()});
 $("fZone").addEventListener("change",e=>{S.fZone=e.target.value;render()});
