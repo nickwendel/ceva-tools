@@ -38,6 +38,7 @@ const TOOLS=[
   {key:"cyclecount",name:"Cycle count resolution",href:"cycle-counts/",view:"View first pass accuracy, recounts and how variances end",edit:"View, export to Excel and build the customer workbook",full:"View, export, remove the loaded counts"},
   {key:"countreq",name:"Cycle count requests",href:"count-requests/",view:"Ask for counts and follow the requests from your own group",edit:"See, schedule, record and close every request",full:"Work every request, delete requests, set the reasons"},
   {key:"w2w",name:"Wall to wall inventory",href:"wall-to-wall/",view:"View the control center, the sheets and the variances",edit:"Assign and print count sheets, enter counts and recounts",full:"Also set up a count, close, reopen and delete it"},
+  {key:"labels",name:"Pallet and box labels",href:"labels/",view:"Load SAP exports and make the labels",edit:"Load SAP exports and make the labels",full:"Load SAP exports and make the labels"},
   {key:"parts",name:"Part number lookup",href:"parts/",view:"Search the part numbers",edit:"Search, and load a new part number report",full:"Search, load and remove the part number report"},
   {key:"tracker",name:"Inventory action tracker",href:"action-tracker/",view:"View actions and export Excel",edit:"Add and update actions, import Excel",full:"Update, import, delete, set the site name"},
   {key:"training",name:"Training documents",href:"training-docs/",view:"Open and download documents",edit:"Add documents and upload new versions",full:"Add, update, archive, delete, set categories"},
