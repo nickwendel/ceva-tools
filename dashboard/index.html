@@ -316,7 +316,7 @@ function calcDiff(){
   for(const d of L){let s=0,v=0;
     for(const r of d.rows){const df=+r.df||0;if(!df)continue;o.n++;if(df>0){o.sn++;o.sq+=df;s++}else{o.on++;o.oq-=df;v++}
       const a=acts.get([r.t,r.p,r.b].join("|")),closed=a&&a.status==="closed";if(!closed){o.open++;if(Math.abs(df)>=cfg.q1)o.p1++}
-      const k=r.b+"|"+r.p;let b=bins.get(k);if(!b){b={b:r.b,p:r.p,n:0,open:0,sq:0,oq:0};bins.set(k,b)}b.n++;if(!closed)b.open++;if(df>0)b.sq+=df;else b.oq-=df}
+      const k=r.b+"|"+r.p;let b=bins.get(k);if(!b){b={b:r.b,p:r.p,n:0,open:0,sq:0,oq:0,h:new Set()};bins.set(k,b)}if(r.hu)b.h.add(r.hu);b.n++;if(!closed)b.open++;if(df>0)b.sq+=df;else b.oq-=df}
     if(s||v)o.days.push([d.date,s,v])}
   o.top=[...bins.values()].sort((x,y)=>y.n-x.n||y.sq+y.oq-x.sq-x.oq).slice(0,6);o.cfg=cfg;return o}
 /* A pick is a variance when SAP confirmed a different quantity than the task asked for, or when an audit entered one. */
@@ -445,8 +445,8 @@ function render(){
   /* inventory differences */
   P.push(panel("Inventory differences","../inventory-differences/",df&&df.n?tiles([["Differences",nf(df.n)],["Not closed",nf(df.open),df.open?"p2":"ok"],["Priority 1 open",nf(df.p1),df.p1?"p1":""],["Short picks",nf(df.sn)],["Units short",nf(df.sq,2)],["Over picks",nf(df.on)],["Units over",nf(df.oq,2)]])
       +`<div class="sec">Short and over picks by day</div>`+bars(df.days.map(d=>d[0]),[{name:"Short picks",c:"--accent",v:df.days.map(d=>d[1])},{name:"Over picks",c:"--info",v:df.days.map(d=>d[2])}],"Short and over picks by day")
-      +`<div class="sec">Bins with the most differences</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th>Differences</th><th>Not closed</th><th>Units short</th><th>Units over</th></tr></thead><tbody>`
-      +df.top.map(b=>`<tr><td class="t n">${esc(b.b||"(blank)")}</td><td class="t">${esc(b.p||"(blank)")}</td><td class="n">${b.n}</td><td>${b.open||""}</td><td class="neg">${b.sq?nf(b.sq,2):""}</td><td class="pos">${b.oq?nf(b.oq,2):""}</td></tr>`).join("")+"</tbody></table></div>"+loaded(df.last)
+      +`<div class="sec">Bins with the most differences</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th class="t" title="Handling units the differences were on">HU</th><th>Differences</th><th>Not closed</th><th>Units short</th><th>Units over</th></tr></thead><tbody>`
+      +df.top.map(b=>`<tr><td class="t n">${esc(b.b||"(blank)")}</td><td class="t">${esc(b.p||"(blank)")}</td><td class="t" title="${esc([...b.h].join(", "))}">${esc([...b.h].slice(0,2).join(", "))}${b.h.size>2?" +"+(b.h.size-2):""}</td><td class="n">${b.n}</td><td>${b.open||""}</td><td class="neg">${b.sq?nf(b.sq,2):""}</td><td class="pos">${b.oq?nf(b.oq,2):""}</td></tr>`).join("")+"</tbody></table></div>"+loaded(df.last)
     :gap("differences",D.inv,"No short or over picks in "+rangeWords()+".")));
 
   /* audits */

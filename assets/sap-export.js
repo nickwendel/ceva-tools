@@ -14,6 +14,8 @@
      Inventory view           invview/bins (every storage bin; each load replaces it). The stock export also saves invview/stock
                               (every stock line), so the view can show what is in each bin.
    To feed a new tool from the export, add its parse and save step here and one entry to loadAll's result.
+   When the task export has a handling unit column (Source Handling Unit, Dest. Handling Unit), the handling unit is kept on every
+   difference, putaway, pick, open task and quantity difference as "hu". Exports without the column load as before.
    Needs SheetJS (window.XLSX) loaded first. */
 (function(){
 const CAT={"stock removal":"Pick","putaway":"Putaway","internal warehouse movement":"Internal move","posting change":"Posting change","goods issue posting":"Goods issue","goods receipt posting":"Goods receipt"};
@@ -39,27 +41,39 @@ function toDayNum(v){if(v==null||v==="")return -1;if(typeof v==="number")return 
 function readSheets(buf){const wb=XLSX.read(buf,{type:"array"});return wb.SheetNames.map(n=>XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""}))}
 const heads=a=>(a[0]||[]).map(x=>String(x).trim());
 
+/* ---------- handling units ----------
+   The task export can carry the handling unit a task took stock from and the one it put stock on. SAP names the columns
+   "Source Handling Unit" and "Dest. Handling Unit"; other spellings seen in exports are accepted too. A handling unit number is kept
+   as text without leading zeros. A task line keeps both: r[21] is the source handling unit and r[22] the destination one. */
+const SRC_HU=["Source Handling Unit","Source HU","Src Handling Unit","Source Handl. Unit","Src HU"];
+const DST_HU=["Dest. Handling Unit","Destination Handling Unit","Dest. HU","Destination HU","Dest Handling Unit","Dest HU","Dest. Handl. Unit"];
+const huOf=x=>{x=String(x??"").trim();return (/^\d+$/.test(x)?x.replace(/^0+(?=\d)/,""):x).slice(0,24)};
+/* The handling unit to show for a task line: the one the stock came off, or the one it went onto when no source is named. */
+const huFrom=r=>r[21]||r[22]||"",huTo=r=>r[22]||r[21]||"";
+
 /* ---------- Warehouse transactions ---------- */
 function parseTasks(sheets,name){
   const a=sheets.find(x=>heads(x).includes("Warehouse Task"))||sheets[0]||[];
   const h=heads(a),col=(...n)=>n.find(x=>h.includes(x))||"";
   const qC=col("Act. Qty Dest. BUoM","Act Dest Qty Alt UoM"),sC=col("Src Trgt Qty BUoM","Src Trgt Qty AUoM"),dC=col("Diff. Qty in Alt.Un","Diff. Qty in BUoM"),eC=col("Exception Code");
+  /* the handling unit columns are only in some layouts of the export; without them every line simply has no handling unit */
+  const sH=col(...SRC_HU),tH=col(...DST_HU);
   const miss=["Warehouse Task","Warehouse Task Status","Confirmed By","Confirmation Date","Confirmation Time","Created On","Created At","Whse Process Type"].filter(n=>!h.includes(n));
   if(!qC)miss.push("Act. Qty Dest. BUoM or Act Dest Qty Alt UoM");if(!col("Activity","Whse Process Category Desc."))miss.push("Activity or Whse Process Category Desc.");
   if(miss.length)throw new Error("This file is missing these columns: "+miss.join(", ")+". Load the SAP warehouse task export.");
-  const c=n=>h.indexOf(n),v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim();let last=-1,same=0;const rows=[],seen=new Set();
+  const c=n=>n?h.indexOf(n):-1,v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim();let last=-1,same=0;const rows=[],seen=new Set();
   for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Warehouse Task")==="")continue;
     const whole=JSON.stringify(r);if(seen.has(whole)){same++;continue}seen.add(whole);const st=g(r,"Warehouse Task Status").toUpperCase(),done=st==="C";
     const cr=dts(v(r,"Created On"),v(r,"Created At")),cf=done?dts(v(r,"Confirmation Date"),v(r,"Confirmation Time")):-1;
     last=Math.max(last,cr,cf);const df=+v(r,dC)||0;
     rows.push([done?toSec(v(r,"Confirmation Time")):-1,g(r,"Confirmed By")||"(blank)",g(r,"Activity"),g(r,"Whse Process Type"),+v(r,qC)||0,eC?g(r,eC):df?(df>0?"+":"")+df:"",
       g(r,"Product"),g(r,"Product Short Description"),g(r,"Source Storage Bin"),g(r,"Destination Bin"),g(r,"Warehouse Order"),g(r,"Warehouse Task"),
-      st,cr,g(r,"Queue"),g(r,"Created By"),+v(r,sC)||0,cf,g(r,"Whse Process Category Desc."),g(r,"Wave"),g(r,"Pull header ID")]);
+      st,cr,g(r,"Queue"),g(r,"Created By"),+v(r,sC)||0,cf,g(r,"Whse Process Category Desc."),g(r,"Wave"),g(r,"Pull header ID"),huOf(g(r,sH)),huOf(g(r,tH))]);
     const one=(x,y)=>x&&!y?"from":y&&!x?"to":"";
-    rows[rows.length-1].side=one(g(r,"Source Storage Bin"),g(r,"Destination Bin"))||(g(r,"Source Storage Bin")?"":one(g(r,"Source Handling Unit"),g(r,"Dest. Handling Unit")))}
+    rows[rows.length-1].side=one(g(r,"Source Storage Bin"),g(r,"Destination Bin"))||(g(r,"Source Storage Bin")||!sH||!tH?"":one(g(r,sH),g(r,tH)))}
   if(!rows.length)throw new Error("No warehouse task lines were found in this file.");
   const legs=joinLegs(rows);
-  return {file:fileName(name),asOf:last>0?last:wallNow(),excKind:eC?"code":"diff",rows:rows.filter(r=>!r.drop),dup:{same,legs}}}
+  return {file:fileName(name),asOf:last>0?last:wallNow(),excKind:eC?"code":"diff",rows:rows.filter(r=>!r.drop),dup:{same,legs},hu:!!(sH||tH)}}
 /* SAP can list one task as two lines, one holding only the source side (bin, handling unit) and one holding only the destination side.
    Lines that match on everything else are joined into one line, so the task is counted once. Returns how many lines were joined away. */
 function joinLegs(rows){
@@ -70,7 +84,7 @@ function joinLegs(rows){
   for(const o of groups.values())for(const f of o.from){
     const near=t=>!t.drop&&(f[17]<0||t[17]<0?f[17]===t[17]:Math.abs(f[17]-t[17])<=60);
     const t=o.to.find(t=>near(t)&&t[9]===f[8])||o.to.find(near);if(!t)continue;
-    if(t[9])f[9]=t[9];if(t[17]>f[17]){f[17]=t[17];f[0]=t[0]}t.drop=true;n++}
+    if(t[9])f[9]=t[9];if(t[17]>f[17]){f[17]=t[17];f[0]=t[0]}if(!f[21])f[21]=t[21];if(t[22])f[22]=t[22];t.drop=true;n++}
   return n}
 /* A day keeps a "cube" of counts, one entry per associate, type, process type and hour: [user, type, processType, hour, lines, units].
    The task lines themselves are not stored. */
@@ -81,7 +95,7 @@ function buildDays(d){
     let o=m.get(date);if(!o){o={cube:new Map(),spans:{},exc:[],n:0,units:0};m.set(date,o)}
     const k=[r[1],t,pt,Math.floor(sec/3600)].join("\t"),c=o.cube.get(k)||[0,0];c[0]++;c[1]+=r[4];o.cube.set(k,c);o.n++;o.units+=r[4];
     const s=o.spans[r[1]]||(o.spans[r[1]]=[sec,sec]);if(sec<s[0])s[0]=sec;if(sec>s[1])s[1]=sec;
-    if(r[5]&&o.exc.length<MAXEXC)o.exc.push([sec,r[1],r[5],t,pt,r[6],d.excKind==="diff"?r[16]:r[7],r[4],r[8],r[9],r[11]])}
+    if(r[5]&&o.exc.length<MAXEXC)o.exc.push([sec,r[1],r[5],t,pt,r[6],d.excKind==="diff"?r[16]:r[7],r[4],r[8],r[9],r[11]].concat(huFrom(r)?[huFrom(r)]:[]))}
   return m}
 const round3=x=>Math.round(x*1000)/1000;
 function dayDoc(date,o,d,ctx){
@@ -100,7 +114,7 @@ async function saveTasks(ctx,d,say){
     await Fs.setDoc(Fs.doc(fs,"wt","open"),{ver,chunks:parts.length,count:open.length,asOf:d.asOf,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(prev&&prev.ver&&prev.ver!==ver)for(let i=0;i<(prev.chunks||0);i++)Fs.deleteDoc(Fs.doc(fs,"wt","open","chunks",prev.ver+"_"+i)).catch(()=>{});
     openSaved=true}
-  return {lines:d.rows.length,dates:docs.map(x=>x.date),openSaved,open:open.length,dup:d.dup}}
+  return {lines:d.rows.length,dates:docs.map(x=>x.date),openSaved,open:open.length,dup:d.dup,hu:!!d.hu,huLines:d.rows.filter(r=>r[21]||r[22]).length}}
 
 /* ---------- Inventory differences ----------
    A difference is a task line whose difference quantity is not zero: positive when less was confirmed than the task asked for
@@ -111,7 +125,7 @@ function parseDiffs(sheets,name){
   if(!a){h=heads(sheets[0]||[]);
     const miss=["Warehouse Task","Product","Source Storage Bin","Confirmation Date"].filter(n=>!h.includes(n));if(!pick(h,"Diff. Qty in Alt.Un","Diff. Qty in BUoM"))miss.push("Diff. Qty in Alt.Un");
     throw new Error("This file is missing these columns: "+miss.join(", ")+". Load the SAP warehouse task export.")}
-  const dC=pick(h,"Diff. Qty in Alt.Un","Diff. Qty in BUoM"),tC=pick(h,"Src Trgt Qty AUoM","Src Trgt Qty BUoM"),qC=pick(h,"Act Dest Qty Alt UoM","Act. Qty Dest. BUoM");
+  const dC=pick(h,"Diff. Qty in Alt.Un","Diff. Qty in BUoM"),tC=pick(h,"Src Trgt Qty AUoM","Src Trgt Qty BUoM"),qC=pick(h,"Act Dest Qty Alt UoM","Act. Qty Dest. BUoM"),sH=pick(h,...SRC_HU),tH=pick(h,...DST_HU);
   const miss=["Product","Source Storage Bin","Confirmation Date"].filter(n=>!h.includes(n));
   if(miss.length)throw new Error("This file is missing these columns: "+miss.join(", ")+". Load the SAP warehouse task export.");
   const c=n=>h.indexOf(n),v=(r,n)=>n&&c(n)>=0?r[c(n)]:"",g=(r,n)=>String(v(r,n)??"").trim();
@@ -123,16 +137,19 @@ function parseDiffs(sheets,name){
     const row={t:g(r,"Warehouse Task"),p:g(r,"Product"),b:g(r,"Source Storage Bin")||g(r,"Destination Bin"),tg:+v(r,tC)||0,ac:+v(r,qC)||0,df:Math.round(df*1000)/1000,
       by:g(r,"Confirmed By")||g(r,"Created By"),dt,tm:toSec(v(r,conf?"Confirmation Time":"Created At")),pt:g(r,"Whse Process Type"),cat:g(r,"Whse Process Category Desc.")||g(r,"Activity"),
       aa:g(r,"Activity Area"),wo:g(r,"Warehouse Order"),doc:g(r,"Document"),wv:g(r,"Wave"),ph:g(r,"Pull header ID")};
-    const k=keyOf(row);if(!by.has(k))by.set(k,row)}
+    const hu=huOf(g(r,sH))||huOf(g(r,tH));if(hu)row.hu=hu;
+    const k=keyOf(row),o=by.get(k);if(!o)by.set(k,row);else if(hu&&!o.hu)o.hu=hu}
   if(!lines)throw new Error("No warehouse task lines were found in this file.");
   return {file:fileName(name),rows:[...by.values()],lines,minDay,maxDay}}
+/* A line loaded again from an export without handling unit columns keeps the handling unit it already has. */
+const keepHu=(r,old)=>{if(old&&old.hu&&!r.hu)r.hu=old.hu;return r};
 /* Loading adds to a day. It never removes a difference that is already there, so the list builds up over time. */
 async function saveDiffs(ctx,d,say){
   const {Fs,fs}=ctx,m=new Map();for(const r of d.rows){const k=iso(r.dt);(m.get(k)||m.set(k,[]).get(k)).push(r)}
   const dates=[...m.keys()].sort();let added=0,i=0;
   for(const date of dates){
     const snap=await Fs.getDoc(Fs.doc(fs,"invdays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
-    const all=new Map(old.map(r=>[keyOf(r),r]));for(const r of m.get(date)){const k=keyOf(r);if(!all.has(k))added++;all.set(k,r)}
+    const all=new Map(old.map(r=>[keyOf(r),r]));for(const r of m.get(date)){const k=keyOf(r);if(!all.has(k))added++;all.set(k,keepHu(r,all.get(k)))}
     const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
     await Fs.setDoc(Fs.doc(fs,"invdays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(dates.length>3)say("Saving differences, day "+(++i)+" of "+dates.length+"…")}
@@ -157,6 +174,7 @@ function parsePutaways(d){
     const e=drop||r,cf=e[17]>=0?e[17]:r[17];if(cf<0)continue;const dt=Math.floor(cf/86400);
     const row={t:r[11],p:r[6],d:r[7]||"",q:Math.round((e[4]||r[4])*1000)/1000,s:r[8],b:dest||"",by:e[1],dt,tm:cf-dt*86400,pt:e[3]||r[3],cat:typ(r),wo:r[10]||""};
     if(drop){row.t2=drop[11];if(r[1]!==e[1])row.by0=r[1]}
+    const hu=huTo(e)||huTo(r);if(hu)row.hu=hu;
     if(dt<minDay)minDay=dt;if(dt>maxDay)maxDay=dt;
     out.set(putKey(row),row)}
   return {file:d.file,rows:[...out.values()],zone,minDay,maxDay}}
@@ -166,7 +184,7 @@ async function savePutaways(ctx,d,say){
   const dates=[...m.keys()].sort();let added=0,i=0;
   for(const date of dates){
     const snap=await Fs.getDoc(Fs.doc(fs,"putdays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
-    const all=new Map(old.map(r=>[putKey(r),r]));for(const r of m.get(date)){const k=putKey(r);if(!all.has(k))added++;all.set(k,r)}
+    const all=new Map(old.map(r=>[putKey(r),r]));for(const r of m.get(date)){const k=putKey(r);if(!all.has(k))added++;all.set(k,keepHu(r,all.get(k)))}
     const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
     await Fs.setDoc(Fs.doc(fs,"putdays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(dates.length>3)say("Saving putaways, day "+(++i)+" of "+dates.length+"…")}
@@ -185,7 +203,7 @@ function parsePicks(d){
     if(r[12]!=="C"||typ(r)!=="Pick"||!r[8]||isGI(r[8])||isGR(r[8])||r[17]<0)continue;
     const dt=Math.floor(r[17]/86400),q=Math.round(r[4]*1000)/1000,tg=Math.round((r[16]||0)*1000)/1000;
     const row={t:r[11],p:r[6],d:r[7]||"",q,s:r[8],b:r[9]||"",by:r[1],dt,tm:r[17]-dt*86400,pt:r[3],wo:r[10]||""};
-    if(tg&&tg!==q)row.tg=tg;if(r[19])row.wv=r[19];
+    if(tg&&tg!==q)row.tg=tg;if(r[19])row.wv=r[19];if(huFrom(r))row.hu=huFrom(r);
     if(dt<minDay)minDay=dt;if(dt>maxDay)maxDay=dt;
     out.set(pickKey(row),row)}
   return {file:d.file,rows:[...out.values()],minDay,maxDay}}
@@ -195,7 +213,7 @@ async function savePicks(ctx,d,say){
   const dates=[...m.keys()].sort();let added=0,i=0;
   for(const date of dates){
     const snap=await Fs.getDoc(Fs.doc(fs,"pickdays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
-    const all=new Map(old.map(r=>[pickKey(r),r]));for(const r of m.get(date)){const k=pickKey(r);if(!all.has(k))added++;all.set(k,r)}
+    const all=new Map(old.map(r=>[pickKey(r),r]));for(const r of m.get(date)){const k=pickKey(r);if(!all.has(k))added++;all.set(k,keepHu(r,all.get(k)))}
     const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
     await Fs.setDoc(Fs.doc(fs,"pickdays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(dates.length>3)say("Saving picks, day "+(++i)+" of "+dates.length+"…")}
@@ -510,7 +528,8 @@ function describe(r){
     out.push({tool:"Warehouse transactions",ok:true,text:(t.dates.length?"Loaded "+(t.dates.length===1?mdy(t.dates[0]):t.dates.length+" days, "+mdy(t.dates[0])+" to "+mdy(t.dates[t.dates.length-1]))
         +(t.openSaved?", with "+nf(t.open)+" open tasks.":". Open tasks were left as they are because a newer export is already loaded.")
       :"This file has no confirmed task lines."+(t.openSaved?" Open tasks were updated ("+nf(t.open)+").":""))
-      +(dup?" "+nf(dup)+" duplicate "+(dup===1?"line was":"lines were")+" removed ("+nf(t.dup.same)+" repeated, "+nf(t.dup.legs)+" second lines of a two-line task).":"")})}
+      +(dup?" "+nf(dup)+" duplicate "+(dup===1?"line was":"lines were")+" removed ("+nf(t.dup.same)+" repeated, "+nf(t.dup.legs)+" second lines of a two-line task).":"")
+      +(t.hu?" "+nf(t.huLines)+" of "+nf(t.lines)+" task lines name a handling unit, which every tool now shows.":t.lines?" This file has no handling unit column, so no handling units were read from it. Lines already saved keep the handling unit they have.":"")})}
   if(x.error)out.push({tool:"Inventory differences",ok:false,text:x.error});
   else if(x.skipped)out.push({tool:"Inventory differences",ok:true,skipped:true,text:x.skipped});
   else out.push({tool:"Inventory differences",ok:true,text:x.found?"Found "+nf(x.found)+" task "+(x.found===1?"line":"lines")+" with a difference. "+(x.added?nf(x.added)+(x.added===1?" is":" are")+" new to the list.":"All of them were already on the list.")

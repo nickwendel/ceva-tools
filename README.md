@@ -200,6 +200,7 @@ Every SAP pull is the same warehouse task export, so it is loaded once for all t
 - **What is saved:** warehouse transactions gets one summary per confirmation date and the open task list; inventory differences gets the lines with a quantity difference, added to its running list. Loading the same days again refreshes them and does not double anything.
 - **How it is built:** [`assets/sap-export.js`](assets/sap-export.js) reads the workbook once and holds each tool's parse and save step. `SapExport.loadAll(...)` runs them all and reports per tool. To feed another tool from the export, add its step there and to `loadAll`; no page needs its own upload code. It writes the same Firestore documents as before, so no rules change is needed.
 - An older export layout without a difference quantity column still loads into warehouse transactions; the page says inventory differences was not updated.
+- **Handling units:** when the export has the **Source Handling Unit** column (and **Dest. Handling Unit**, if SAP lists it), the handling unit is saved on every difference, putaway, pick, open task and quantity difference. Each tool shows it as an **HU** column in its lists, on its printed sheets and in its Excel export, and the search finds it. An inventory difference and a pick show the handling unit the stock came off; a putaway shows the one that was put away. An export without the column still loads, shows a blank HU, and never clears a handling unit that is already saved.
 
 ---
 
