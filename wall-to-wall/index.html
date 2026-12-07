@@ -363,6 +363,19 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
         <div class="scroll"><table id="tVar"></table></div></div></section>
   </div>
 
+  <!-- Non location counts -->
+  <div class="panels" id="vNon" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>Non location counts</h2><span class="p-count" id="cNon"></span><span class="p-page">Kept for reference, not part of the count</span></header>
+      <div class="p-body">
+        <p class="hint">Sheets for locations that are not physical: system locations, docks and staging, and aisles 50 and up. They are left out of the control center, the count sheets, the variances, the close out and the Excel export. Nothing on them is deleted, and a sheet can be moved back.</p>
+        <div class="tools" style="margin-top:0">
+          <button type="button" class="btn primary" id="bNonMove" hidden></button>
+          <span style="margin-left:auto"></span>
+          <button type="button" class="btn" id="bNonBack" hidden>Move back to the count</button>
+        </div>
+        <div class="scroll"><table id="tNon"></table></div></div></section>
+  </div>
+
   <!-- A2 stock -->
   <div class="panels" id="vA2" style="margin-top:1.2em" hidden>
     <section class="b-panel"><header class="p-head"><h2>A2 stock to make available</h2><span class="p-count" id="cA2"></span><span class="p-page" id="a2Hint"></span></header>
@@ -468,7 +481,7 @@ const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Adm
 const COL="w2w",RACK=/^([A-Z0-9]+)-(\d+)-([A-Z])(\d+)$/,MAX_SHOW=400;
 const SUMK=["r","c","m","v","d","bd","nv","av","s"];
 const S={evs:null,evId:"",view:"center",fb:null,authUser:null,role:null,myName:"",canEdit:false,isFull:false,pendingReq:null,loadErr:"",unsub:null,
-  cache:new Map(),sel:new Set(),fZone:"",fStat:"",fQ:"",vSeg:"open",vQ:"",vRows:null,vSig:"",files:{bins:null,stock:null,hu:""},plan:null,off:new Set(),busy:"",cur:null,ask:null,shown:null,
+  cache:new Map(),sel:new Set(),fZone:"",fStat:"",fQ:"",vSeg:"open",vQ:"",vRows:null,vSig:"",files:{bins:null,stock:null,hu:""},plan:null,off:new Set(),busy:"",cur:null,ask:null,shown:null,nSel:new Set(),
   a2:null,aSig:"",aRows:null,aSeg:"opp",aQ:""};
 const $=id=>document.getElementById(id),p3=n=>String(n).padStart(3,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -489,7 +502,10 @@ const refused=e=>CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-
 /* ---------- the count and its sheets ---------- */
 const ev=()=>(S.evs||[]).find(e=>e.id===S.evId)||null;
 const isOpen=e=>!!e&&e.st==="open";
-const sheetList=e=>Object.entries(e&&e.sh||{}).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>a.no-b.no);
+/* A sheet with x set is a non location count: it stays saved but is left out of the count, its totals and its variances. */
+const allSheets=e=>Object.entries(e&&e.sh||{}).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>a.no-b.no);
+const sheetList=e=>allSheets(e).filter(x=>!x.x),asideList=e=>allSheets(e).filter(x=>x.x);
+const nonLoc=(e,x)=>{const n=e.zones[x.z]||"",m=/^Aisle (\d+)$/.exec(n);return n.startsWith("Other, ")||(!!m&&+m[1]>=50)};
 const sheetNo=x=>"Sheet "+p3(x.no);
 const span=x=>x.f===x.t?x.f:x.f+" to "+x.t;
 function statusOf(x){return x.s===0?(x.pr?["so","Out for counting"]:["s0","Not started"]):x.s===1?["s1","Partly entered"]:x.s===2?["s2","Recount needed"]:x.d?["sv","Complete, "+cnt(x.d,"variance")]:["s3","Complete"]}
@@ -604,10 +620,11 @@ function render(){if(!S.role||!S.evs)return;
   $("msg").hidden=!(S.loadErr||S.busy||(e&&e.st==="building"));$("msg").textContent=S.loadErr||S.busy||"This count did not finish setting up, so some sheets are missing. Delete it under Close out and set it up again.";
   $("banner").hidden=!(e&&e.st==="closed");if(e&&e.st==="closed")$("banner").textContent="This count is closed"+(e.closed?" by "+(e.closed.byName||"someone")+" on "+stamp(e.closed.at)+(e.closed.note?". "+e.closed.note:""):"")+". Counts can no longer be changed.";
   const views=e?[["center","Control center"],["sheets","Count sheets",T.n],["var","Variances",T.v+T.d],["a2","A2 stock",S.a2&&S.a2.id===S.evId&&S.a2.d?S.a2.d.rows.length:null],["close","Close out"]]:[];
+  if(e){const nA=asideList(e).length;if(nA||(S.isFull&&open&&L.some(x=>nonLoc(e,x))))views.splice(4,0,["non","Non location counts",nA])}
   if(S.isFull)views.push(["setup","New count"]);
   if(!views.some(v=>v[0]===S.view))S.view=views.length?views[0][0]:"none";
   $("views").innerHTML=views.map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]}${v[2]!=null?` <span class="n">${fmt(v[2])}</span>`:""}</button>`).join("");
-  for(const [k,id] of [["center","vCenter"],["sheets","vSheets"],["var","vVar"],["a2","vA2"],["close","vClose"],["setup","vSetup"]])$(id).hidden=S.view!==k;
+  for(const [k,id] of [["center","vCenter"],["sheets","vSheets"],["var","vVar"],["a2","vA2"],["non","vNon"],["close","vClose"],["setup","vSetup"]])$(id).hidden=S.view!==k;
   $("noData").hidden=S.view!=="none";
   if(S.view==="none")$("noData").innerHTML="<strong>No wall to wall count has been set up yet</strong><span>Someone with full access to this tool sets up the count from the SAP storage bin and stock exports. It shows here as soon as it starts.</span>";
   $("stats").hidden=!e||S.view==="setup";
@@ -619,6 +636,7 @@ function render(){if(!S.role||!S.evs)return;
   if(S.view==="sheets"&&e)drawSheets(e,L);
   if(S.view==="var"&&e)drawVar(e,L);
   if(S.view==="a2"&&e)drawA2(e,L);
+  if(S.view==="non"&&e)drawNon(e,L);
   if(S.view==="close"&&e)drawClose(e,L,T);
   if(S.view==="setup")drawSetup();
   $("note").textContent=S.view==="setup"?"A count sheet covers a run of bays in one aisle, so one person can walk it top to bottom. System quantities are frozen when the count starts; movements after that do not change them, so stop movements before taking the two exports."
@@ -691,6 +709,26 @@ function drawSetup(){const F=S.files,P=S.plan,on=planOn();
   const blocked=(S.evs||[]).some(e=>e.st!=="closed");
   $("planText").textContent=blocked?"Close or delete the count that is open before starting a new one.":"Starting saves "+cnt(t.sheets,"count sheet")+" and freezes the system quantities.";
   $("bStart").disabled=!!S.busy||blocked||!on.length}
+
+/* ---------- non location counts: sheets set aside from the count ---------- */
+function drawNon(e,L){const A=asideList(e),C=L.filter(x=>nonLoc(e,x)),ed=S.isFull&&isOpen(e),nSel=A.filter(x=>S.nSel.has(x.id)).length;
+  $("cNon").textContent=A.length?cnt(A.length,"sheet"):"";
+  $("bNonMove").hidden=!(ed&&C.length);$("bNonMove").textContent="Move "+cnt(C.length,"non location sheet")+" out of the count";
+  $("bNonBack").hidden=!(ed&&A.length);$("bNonBack").disabled=!nSel;$("bNonBack").textContent="Move back to the count ("+nSel+")";
+  $("tNon").innerHTML=`<thead><tr><th style="width:2em"></th><th class="t">Sheet</th><th class="t">Zone</th><th class="t">Locations</th><th>Lines</th><th class="t">Status</th><th class="t">Counted</th><th>Recounts</th><th>Variances</th><th class="t">Last saved</th></tr></thead><tbody>`
+    +(A.length?A.map(x=>{const st=statusOf(x);return `<tr class="click" data-id="${x.id}"><td>${ed?`<input type="checkbox" data-pick="${x.id}"${S.nSel.has(x.id)?" checked":""} aria-label="Tick ${sheetNo(x)}">`:""}</td><td class="t n">${sheetNo(x)}</td><td class="t">${esc(e.zones[x.z])}</td><td class="t">${esc(span(x))} <span style="color:var(--faint)">(${x.bn})</span></td><td>${x.r}</td><td class="t"><span class="pill ${st[0]}">${st[1]}</span></td><td class="t">${x.c} of ${x.r}</td><td>${x.v||""}</td><td>${x.d||""}</td><td class="t">${x.u?stamp(x.u):""}</td></tr>`}).join("")
+      :`<tr><td colspan="10" class="t" style="color:var(--muted)">${C.length?"Nothing has been moved here yet. "+cnt(C.length,"sheet")+" in the count "+(C.length===1?"is":"are")+" for locations that are not physical.":"Nothing here."}</td></tr>`)+"</tbody>"}
+async function setAside(ids,on){const e=ev(),G=new Set(ids),K=allSheets(e).filter(x=>G.has(x.id)?!on:!x.x),t=totals(K),u={u:Date.now(),"tot.sheets":K.length,"tot.bins":t.bn,"tot.rows":t.r,"tot.units":t.su};
+  ids.forEach(id=>u["sh."+id+".x"]=on?1:0);await S.fb.Fs.updateDoc(evRef(),u);S.sel.clear();S.nSel.clear()}
+$("bNonMove").addEventListener("click",()=>{const e=ev(),L=sheetList(e),C=L.filter(x=>nonLoc(e,x));if(!S.isFull||!isOpen(e)||!C.length)return;
+  if(C.length>=L.length){toast("That is every sheet in the count, so nothing was moved.");return}
+  const zn=[...new Set(C.map(x=>e.zones[x.z]))];
+  ask({title:"Move "+cnt(C.length,"sheet")+" out of the count?",text:zn.join(", ")+". These "+cnt(C.reduce((a,x)=>a+x.bn,0),"location")+" stop counting toward progress, variances and the close out. The sheets and anything entered on them are kept under Non location counts and can be moved back.",ok:"Move them",
+    run:async()=>{await setAside(C.map(x=>x.id),true);toast(cnt(C.length,"sheet")+" moved to Non location counts.")}})});
+$("bNonBack").addEventListener("click",()=>{const e=ev(),P=asideList(e).filter(x=>S.nSel.has(x.id));if(!S.isFull||!isOpen(e)||!P.length)return;
+  ask({title:"Move "+cnt(P.length,"sheet")+" back to the count?",text:"They count toward progress, variances and the close out again.",ok:"Move back",run:async()=>{await setAside(P.map(x=>x.id),false);toast(cnt(P.length,"sheet")+" moved back to the count.")}})});
+$("tNon").addEventListener("click",e=>{const el=e.target;if(el.dataset&&el.dataset.pick){el.checked?S.nSel.add(el.dataset.pick):S.nSel.delete(el.dataset.pick);render();return}
+  if(el.closest("td")&&el.closest("td").querySelector("input[type=checkbox]"))return;const r=el.closest("tr[data-id]");if(r)openSheet(r.dataset.id)});
 
 /* ---------- A2 stock: blocked stock checked against the counts ---------- */
 const A2SEG=[["opp","Opportunities"],["ready","Release in place"],["found","Found elsewhere"],["diff","Count differs"],["gone","Not found"],["wait","Waiting on the count"],["none","Not in the count"],["all","All A2 stock"]];
