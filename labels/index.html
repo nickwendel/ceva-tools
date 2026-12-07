@@ -56,6 +56,11 @@ input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
 .lab{background:#fff;border-radius:6px;display:block;width:100%;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)}
 .note{color:var(--muted);font-size:.88rem;margin:0}.note b{color:var(--fg)}
 .acts{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.pill.ok{background:rgba(46,196,128,.14);color:#4fd39a;border-color:rgba(46,196,128,.45)}
+td.n{white-space:nowrap}
+.chk{display:inline-flex;gap:.4rem;align-items:center;color:var(--muted);font-size:.88rem}
+#printArea{display:none}
+@media print{html,body{background:#fff!important;margin:0!important;padding:0!important}body>*:not(#printArea){display:none!important}#printArea{display:block!important}.pg{width:4in;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid}.pg:last-child{break-after:auto;page-break-after:auto}.pg svg{display:block;width:4in;height:100%;border-radius:0;box-shadow:none}}
 .toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:#06101d;border:1px solid var(--line-light);padding:.7rem 1rem;border-radius:8px;max-width:calc(100% - 32px);z-index:5}
 ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}ol.how b{color:var(--fg)}
 @media (max-width:900px){.main{grid-template-columns:1fr}.side{position:static}}
@@ -75,6 +80,7 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
 .err{color:#ff8a82;font-size:12.5px}
 .who{color:var(--muted);font-size:.85rem}
 </style>
+<style id="pgsize"></style>
 </head>
 <body>
 <section id="gate" class="gate" aria-label="Sign in">
@@ -110,13 +116,14 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
   </header>
 
   <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts moved into GR-49-ZONE to GR-54-ZONE. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
-    <label class="btn primary" for="file">Load SAP export<input type="file" id="file" accept=".xlsx,.xls,.csv"></label></div>
+    <label class="btn primary" for="file">Load SAP exports<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
   <section class="panel ctl" aria-label="Filters">
     <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into GR-49 to GR-54 (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in GR-49 to GR-54 (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
     <div class="fld"><label for="bin">Aisle or zone</label><select class="inp" id="bin"></select></div>
     <div class="fld"><label for="from">On or after</label><input class="inp" type="date" id="from"></div>
     <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Part number, HU or bin"></div>
+    <div class="fld"><label for="show">Show</label><select class="inp" id="show"><option value="new">Not printed yet</option><option value="all">All</option></select></div>
     <div class="fld"><label for="mode">A pallet is</label><select class="inp" id="mode"><option value="hu">Each HU</option><option value="rec">One receipt line per bin (HUs combined)</option></select></div>
     <div class="fld"><label for="boxsize">Box label size</label><select class="inp" id="boxsize"><option value="6">4 x 6 in</option><option value="2">4 x 2 in</option></select></div>
     <div class="fld"><label for="bsize">Pallet HU label size</label><select class="inp" id="bsize"><option value="2">4 x 2 in</option><option value="3">4 x 3 in</option></select></div>
@@ -127,15 +134,19 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
   <div class="main">
     <section class="panel">
       <div class="acts" style="margin-bottom:.8rem">
-        <button type="button" class="btn primary" id="savePal">Save pallet labels</button>
-        <button type="button" class="btn primary" id="saveBox">Save box labels</button>
+        <button type="button" class="btn primary" id="saveAll" hidden>Print</button>
+        <button type="button" class="btn primary" id="savePal">Print pallet labels</button>
+        <button type="button" class="btn primary" id="saveBox">Print box labels</button>
         <button type="button" class="btn" id="selAll">Tick all shown</button>
         <button type="button" class="btn" id="selNone">Untick all</button>
+        <label class="chk" id="asPdfL"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
       </div>
+      <p class="note" id="need" style="margin:-.2rem 0 .8rem" hidden></p>
       <div class="tw"><table>
         <thead><tr><th></th><th>Part number</th><th id="thBin">Bin</th><th>Pallet HU</th><th class="n">Qty</th><th id="thDate">Received</th><th class="n">Boxes</th><th class="n">Units per box</th></tr></thead>
         <tbody id="rows"></tbody></table></div>
       <p class="note" id="more" style="margin-top:.7rem"></p>
+      <p class="note" id="done" style="margin-top:.7rem" hidden><span id="doneTxt"></span> <button type="button" class="btn" id="forget" style="margin-left:.4rem">Clear the printed list</button></p>
     </section>
 
     <aside class="side">
@@ -149,13 +160,14 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
         <p class="note" style="margin-top:.6rem">Staple it to the bottom right front corner of the pallet.</p>
       </div>
       <div class="panel">
-        <div class="cap">Printing on the Zebra ZD421</div>
-        <ol class="how"><li>Save the labels. Each label is one page of a PDF at the label's real size.</li><li>Open the PDF and print to the ZD421 at <b>actual size</b>, not fit to page.</li><li>Load 4 inch wide stock that matches the size picked for the label you are printing.</li></ol>
+        <div class="cap">How it works</div>
+        <ol class="how" id="how"></ol>
       </div>
     </aside>
   </div>
 </div>
 <div class="toast" id="toast" hidden role="status"></div>
+<div id="printArea" aria-hidden="true"></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
@@ -175,6 +187,13 @@ const SAMPLE=JSON.parse($("sample").textContent);
 let REC=SAMPLE.rec,STK=SAMPLE.stk,PUT=SAMPLE.put;   // PUT: putaways out of receiving {hu,p,q,bin,gr,gt,task}                 // receiving tasks {bin,p,q,gr,gt,doc,task}; stock lines {bin,st,hu,p,d,q,u,sk,gr,gt,asn,doc}
 const E=new Map();                                 // what the user changed, by pallet key: {sel,boxes,per,keep,p}
 let ACTIVE=null,SHOWN=[];const NOTE={rec:"",stk:""};
+const CANPRINT=true;                            // the tools site prints straight from the page; the test page can only save a PDF
+/* Kept in this browser only: label sizes, units per box by part number, and which pallets have been printed. */
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem("cevaLabels."+k));return v==null?d:v}catch(_){return d}},set(k,v){try{localStorage.setItem("cevaLabels."+k,JSON.stringify(v))}catch(_){}}};
+const CFG=LS.get("cfg",{}),PER=LS.get("perbox",{}),DONE=LS.get("printed",{}),JUST=new Set();
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+const dkey=g=>g.e.keep||g.k;
+const isDone=g=>{const x=DONE[dkey(g)];return !!x&&!!x.pal&&(!!x.box||g.e.boxes<1)};
 const ZONE=/^GR-(49|5[0-4])-ZONE$/i;                   // the bins where received stock waits for its labels
 const isGR=l=>ZONE.test(l.bin);
 const zoneOf=b=>{const m=/^([A-Z0-9]+)-\d+-[A-Z]\d+$/i.exec(b||"");return m?"Aisle "+m[1]:(b||"No bin")};
@@ -196,13 +215,14 @@ function parse(buf){
         const bin=g(r,"Destination Bin");if(!bin)continue;const k=r.join("|");if(seen.has(k))continue;seen.add(k);
         out.push({bin:bin,p:g(r,"Product"),q:qty(r),gr:dISO(r[c("Confirmation Date")]),gt:tHMS(r[c("Confirmation Time")]),doc:g(r,"Document"),task:g(r,"Warehouse Task")})}
       if(iH>=0){                                                                              // handling units moved into GR-49-ZONE to GR-54-ZONE
-        const leg=new Map();                                                                   // the other leg of the same move: warehouse order + HU
+        const leg=new Map(),huP=new Map();                                                                   // the other leg of the same move: warehouse order + HU
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;const k=g(r,"Warehouse Order")+"|"+h;let o=leg.get(k);if(!o){o={p:"",d:""};leg.set(k,o)}
-          if(!o.p)o.p=g(r,"Product");const d=g(r,"Destination Bin");if(d)o.d=d}
+          const pp=g(r,"Product");if(!o.p)o.p=pp;const d=g(r,"Destination Bin");if(d)o.d=d;
+          if(pp){const x=huP.get(h);huP.set(h,x===undefined||x===pp?pp:"")}}                                   // one part number on every line of this HU, else none
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;
           const o=leg.get(g(r,"Warehouse Order")+"|"+h),d=g(r,"Destination Bin")||o.d;if(!ZONE.test(d)||ZONE.test(g(r,"Source Storage Bin")))continue;
           const k=g(r,"Warehouse Order")+"|"+h;if(seen.has(k))continue;seen.add(k);
-          put.push({hu:h,p:g(r,"Product")||o.p,q:qty(r),bin:d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")})}
+          put.push({hu:h,p:g(r,"Product")||o.p||huP.get(h)||"",q:qty(r),bin:d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")})}
       }
       return {kind:"task",lines:out,put:put,hasHU:iH>=0};
     }
@@ -254,9 +274,13 @@ function pallets(){
   const out=[];
   for(const g of m.values()){
     g.huList=[...g.hus.keys()].sort((a,b)=>g.hus.get(b)-g.hus.get(a)||(a<b?-1:1));
-    let e=E.get(g.k);if(!e){e={sel:false,boxes:g.rec?1:Math.max(1,g.huList.length),per:0,keep:g.huList[0]||"",p:""};if(g.q%e.boxes===0)e.per=g.q/e.boxes;E.set(g.k,e)}
+    let e=E.get(g.k),fresh=!e;if(!e){e={sel:false,boxes:g.rec?1:Math.max(1,g.huList.length),per:0,keep:g.huList[0]||"",p:"",mem:false};if(g.q%e.boxes===0)e.per=g.q/e.boxes;E.set(g.k,e)}
     if(e.keep&&!g.hus.has(e.keep))e.keep=g.huList[0]||"";if(!e.keep&&g.huList.length)e.keep=g.huList[0];
-    g.e=e;out.push(g);
+    g.e=e;
+    if(!e.mem&&g.p&&PER[g.p]>0&&g.q>0){e.per=PER[g.p];e.boxes=Math.ceil(g.q/e.per);e.mem=true}          // units per box entered before for this part number
+    if(fresh&&(sc==="put"||sc==="gr")&&g.p&&(sc==="put"||g.gr0)&&!isDone(g))e.sel=true;                 // new receipts are ticked for you
+    if(!g.p)e.sel=false;                                                                              // no label without a part number
+    out.push(g);
   }
   if(sc==="all"||sc==="gr")return out.sort((a,b)=>a.bin.localeCompare(b.bin,"en",{numeric:true})||(a.p<b.p?-1:a.p>b.p?1:0));
   return out.sort((a,b)=>(a.gr<b.gr?1:a.gr>b.gr?-1:0)||(a.gt<b.gt?1:a.gt>b.gt?-1:0)||(a.bin<b.bin?-1:a.bin>b.bin?1:0)||(a.p<b.p?-1:1));
@@ -319,14 +343,14 @@ function palletLabel(g,H,w){
   o.push({t:"i",x:M,y:.09*s,w:.24*f*LR,h:.24*f});
   o.push({t:"s",x:W-M,y:.2*s+.05*f,s:"PALLET HU",pt:13*f,b:true,a:"r"});
   o.push({t:"r",x:M,y:.38*s,w:W-2*M,h:.025});
-  o.push({t:"s",x:W-M,y:.57*s,s:g.p||"Part number not in SAP export",pt:g.p?11*f:7*f,b:true,a:"r",mw:1.55});
-  o.push({t:"s",x:W-M,y:.75*s,s:fmt(g.q)+(g.u?" "+g.u:"")+(e.boxes>0?" in "+e.boxes+(e.boxes===1?" box":" boxes"):""),pt:8.5*f,a:"r",mw:1.55});
-  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:25*f,b:true,mw:2.1});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.72*s,v:hu})}
-  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:2.1});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:2.1});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.72*s})}
+  o.push({t:"s",x:W-M,y:.51*s,s:"PART NUMBER",pt:6.5*f,b:true,a:"r"});
+  if(g.p)o.push({t:"s",x:W-M,y:.75*s,s:g.p,pt:16*f,b:true,a:"r",mw:1.7});else o.push({t:"l",x1:W-M-1.6,y1:.75*s,x2:W-M,y2:.75*s});
+  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.72*s,v:hu})}
+  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.72*s})}
   const y=1.84*s;
-  o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.4});
-  o.push({t:"s",x:1.62,y:y,s:g.doc?"Delivery "+g.doc:"",pt:8*f,mw:1.35});
-  if(n>1)o.push({t:"s",x:W-M,y:y,s:n+" HUs into 1",pt:8*f,b:true,a:"r",mw:.85});
+  o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.35});
+  o.push({t:"s",x:1.58,y:y,s:fmt(g.q)+(g.u?" "+g.u:"")+(e.boxes>0?" in "+e.boxes+(e.boxes===1?" box":" boxes"):""),pt:8*f,b:true,mw:1.25});
+  o.push({t:"s",x:W-M,y:y,s:n>1?n+" HUs into 1":g.doc?"Del. "+g.doc:"",pt:8*f,a:"r",mw:.95});
   return {W:W,H:H,o:o};
 }
 
@@ -336,18 +360,19 @@ function bits(v){if(bc.has(v))return bc.get(v);let d=null;
   if(!v){bc.set(v,null);return null}
   try{const t={};JsBarcode(t,String(v),{format:"CODE128"});d=(t.encodings||[]).map(x=>x.data).join("")||null}catch(_){d=null}
   bc.set(v,d);return d}
+function bar(o,d){let m=Math.floor(o.w*203/d.length)/203;if(!(m>0))m=o.w/d.length;return {m:m,x:o.x+(o.w-m*d.length)/2}}
 function runs(d){const out=[];let i=0;while(i<d.length){if(d[i]==="1"){let j=i;while(d[j]==="1")j++;out.push([i,j-i]);i=j}else i++}return out}
 
 /* ---------- draw: SVG for the screen, PDF for the printer ---------- */
 function fitPt(o,w){let pt=o.pt;if(o.mw)while(pt>5&&w(o.s,pt,o.b)>o.mw)pt-=.5;return pt}
-function svg(L){
+function svg(L,pr){
   let h='<svg class="lab" viewBox="0 0 '+L.W+" "+L.H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Label preview"><rect width="'+L.W+'" height="'+L.H+'" fill="#fff"/>';
   for(const o of L.o){
     if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"/>';
     else if(o.t==="o")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" fill="none" stroke="#000" stroke-width=".012"/>';
-    else if(o.t==="i")h+='<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
+    else if(o.t==="i")h+=pr?'<use href="#plogo" transform="translate('+o.x+" "+o.y+") scale("+o.w+" "+o.h+')"/>':'<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
     else if(o.t==="l")h+='<line x1="'+o.x1+'" y1="'+o.y1+'" x2="'+o.x2+'" y2="'+o.y2+'" stroke="#000" stroke-width=".012"/>';
-    else if(o.t==="b"){const d=bits(o.v);if(d){const m=o.w/d.length;let p="";for(const r of runs(d))p+="M"+(o.x+r[0]*m).toFixed(4)+" "+o.y+"h"+(r[1]*m).toFixed(4)+"v"+o.h+"h-"+(r[1]*m).toFixed(4)+"z";h+='<path d="'+p+'"/>'}}
+    else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;let p="";for(const r of runs(d))p+="M"+(B.x+r[0]*m).toFixed(4)+" "+o.y+"h"+(r[1]*m).toFixed(4)+"v"+o.h+"h-"+(r[1]*m).toFixed(4)+"z";h+='<path d="'+p+'"/>'}}
     else if(o.t==="s"&&o.s){const pt=fitPt(o,wSvg);h+='<text x="'+o.x+'" y="'+o.y+'" font-family="Arial, Helvetica, sans-serif" font-size="'+(pt/72).toFixed(4)+'"'+(o.b?' font-weight="700"':"")+(o.c?' fill="#fff"':"")+(o.a==="r"?' text-anchor="end"':"")+">"+esc(o.s)+"</text>"}
   }
   return h+"</svg>";
@@ -361,7 +386,7 @@ function pdfPage(doc,L){
     else if(o.t==="o")doc.rect(o.x,o.y,o.w,o.h,"S");
     else if(o.t==="i")doc.addImage(LOGO,"PNG",o.x,o.y,o.w,o.h,"logo","FAST");
     else if(o.t==="l")doc.line(o.x1,o.y1,o.x2,o.y2);
-    else if(o.t==="b"){const d=bits(o.v);if(d){const m=o.w/d.length;for(const r of runs(d))doc.rect(o.x+r[0]*m,o.y,r[1]*m,o.h,"F")}}
+    else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;for(const r of runs(d))doc.rect(B.x+r[0]*m,o.y,r[1]*m,o.h,"F")}}
     else if(o.t==="s"&&o.s){const pt=fitPt(o,w);doc.setFont("helvetica",o.b?"bold":"normal");doc.setFontSize(pt);doc.setTextColor(o.c?255:0);doc.text(String(o.s),o.x,o.y,{align:o.a==="r"?"right":"left"})}
   }
 }
@@ -375,8 +400,8 @@ window.__labels={makePdf:makePdf};
 
 /* ---------- screen ---------- */
 function shown(){
-  const sc=$("scope").value,b=$("bin").value,fr=$("from").value,q=$("q").value.trim().toUpperCase();
-  return pallets().filter(g=>(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
+  const sc=$("scope").value,b=$("bin").value,fr=$("from").value,q=$("q").value.trim().toUpperCase(),nw=$("show").value==="new";
+  return pallets().filter(g=>(!nw||JUST.has(g.k)||!isDone(g))&&(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
 }
 function setFrom(){const sc=$("scope").value;let mx="";for(const l of PUT)if(l.gr>mx)mx=l.gr;if(!mx||sc!=="put"){$("from").value="";return}   // receipts open on the last seven days
   const d=new Date(mx+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-6);$("from").value=d.toISOString().slice(0,10)}
@@ -397,14 +422,22 @@ function draw(){
     .map(x=>"<div><dt>"+x[0]+"</dt><dd>"+x[1]+"</dd></div>").join("");
   $("rows").innerHTML=SHOWN.slice(0,CAP).map(g=>{const e=g.e,n=g.huList.length;
     const hu=n>1?'<select class="inp sm" data-f="keep" aria-label="HU to keep for this pallet">'+g.huList.map(h=>'<option'+(h===e.keep?" selected":"")+">"+esc(h)+"</option>").join("")+'</select> <span class="pill info">'+n+" HUs</span>":n?esc(g.huList[0]):'<span class="pill warn">No HU yet</span>';
-    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div></td><td>"+esc(g.rec?g.doc:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
+    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+(g.p?"":' disabled title="Type the part number first"')+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div>"+donePill(g)+"</td><td>"+esc(g.rec?g.doc:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
     ||'<tr><td colspan="8" style="color:var(--muted);padding:1.4rem .6rem">Nothing to show yet. Load a warehouse task export or a stock export from SAP, or change the filters.</td></tr>';
   $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
-  const np=sel.length;
-  $("savePal").textContent="Save pallet labels ("+fmt(np)+")";$("savePal").disabled=!np;
-  $("saveBox").textContent="Save box labels ("+fmt(nb)+")";$("saveBox").disabled=!nb;
+  const np=sel.length,pdf=usePdf(),vb=pdf?"Save":"Print",same=$("boxsize").value===$("bsize").value,miss=SHOWN.filter(g=>!g.p).length;
+  $("saveAll").hidden=!same;$("saveAll").textContent=vb+" all labels ("+fmt(np+nb)+")";$("saveAll").disabled=!np;
+  $("savePal").textContent=vb+" pallet labels ("+fmt(np)+")";$("savePal").disabled=!np;$("savePal").className=same?"btn":"btn primary";
+  $("saveBox").textContent=vb+" box labels ("+fmt(nb)+")";$("saveBox").disabled=!nb;$("saveBox").className=same?"btn":"btn primary";
+  $("asPdfL").hidden=!CANPRINT;
+  $("need").hidden=!miss;$("need").innerHTML=miss?"<b>"+fmt(miss)+(miss===1?" pallet has":" pallets have")+" no part number in the exports</b>, so no label is printed for "+(miss===1?"it":"them")+". Load the stock export with the task export, or type the part number in the row.":"";
+  const nd=Object.keys(DONE).length;$("done").hidden=!nd;$("doneTxt").textContent=fmt(nd)+(nd===1?" pallet is":" pallets are")+" marked printed in this browser and left out of Not printed yet.";
+  $("how").innerHTML=(CANPRINT?["Load the task export and the stock export together, in one go. New receipts that have a part number are ticked for you.","Enter the units per box once for a part number. It is remembered for the next pallet of that part.","Press <b>"+vb+"</b>."+(pdf?" Each label is one page of a PDF at the label's real size. Print it at actual size.":" Pick the ZD421, paper size 4 x "+$("bsize").value+(same?"":" for pallet labels and 4 x "+$("boxsize").value+" for box labels")+" in, margins none, scale 100.")+" Printed pallets are left out next time."]
+    :["Load the task export and the stock export together, in one go. New receipts that have a part number are ticked for you.","Enter the units per box once for a part number. It is remembered for the next pallet of that part.","Press <b>Save</b>. Each label is one page of a PDF at the label's real size. The tools site has a Print button that sends the labels straight to the ZD421."]).map(x=>"<li>"+x+"</li>").join("");
   preview();
 }
+function donePill(g){const x=DONE[dkey(g)];if(!x)return "";const w=[x.pal?"pallet":"",x.box?"box":""].filter(Boolean).join(" and ");return ' <span class="pill ok">'+(JUST.has(g.k)&&!usePdf()?"Sent to print":"Printed "+mdy(x.d).slice(0,5))+": "+w+"</span>"}
+function usePdf(){return !CANPRINT||$("asPdf").checked}
 function preview(){
   const g=SHOWN.find(x=>x.k===ACTIVE),H=Number($("bsize").value);
   $("pvBoxCap").textContent="Box label, 4 x "+$("boxsize").value+" in, one for each box";$("pvPalCap").textContent="Pallet HU label, 4 x "+H+" in, one for each pallet";
@@ -413,16 +446,29 @@ function preview(){
   $("pvBox").innerHTML=g.e.boxes>0?svg(boxLabel(g,1,wSvg)):'<p class="note">No box labels for this pallet. Enter the number of boxes to get them.</p>';
 }
 function save(kind){
-  const sel=shown().filter(g=>g.e.sel),H=Number($("bsize").value),labs=[];
+  const sel=shown().filter(g=>g.e.sel&&g.p),H=Number($("bsize").value),B=Number($("boxsize").value),labs=[];
   for(const g of sel){
-    if(kind==="pal")labs.push({W:4,H:H,build:w=>palletLabel(g,H,w)});
-    else for(let i=1;i<=g.e.boxes;i++)labs.push({W:4,H:Number($("boxsize").value),build:w=>boxLabel(g,i,w)});
+    if(kind!=="box")labs.push({W:4,H:H,build:w=>palletLabel(g,H,w)});
+    if(kind!=="pal")for(let i=1;i<=g.e.boxes;i++)labs.push({W:4,H:B,build:w=>boxLabel(g,i,w)});
   }
   if(!labs.length)return;
-  let buf;try{buf=makePdf(labs)}catch(err){toast("The labels could not be built. "+(err&&err.message||""));return}
-  const d=new Date(),name="CEVA "+(kind==="pal"?"pallet HU labels 4x"+H:"box labels 4x"+$("boxsize").value)+" "+d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")+" ("+labs.length+").pdf";
-  deliver(name,buf);
+  if(usePdf()){
+    let buf;try{buf=makePdf(labs)}catch(err){toast("The labels could not be built. "+(err&&err.message||""));return}
+    const name="CEVA "+(kind==="pal"?"pallet HU labels 4x"+H:kind==="box"?"box labels 4x"+B:"pallet and box labels 4x"+H)+" "+today()+" ("+labs.length+").pdf";
+    deliver(name,buf);
+  }else printLabels(labs);
+  for(const g of sel){const k=dkey(g),x=DONE[k]||(DONE[k]={});x.d=today();if(kind!=="box")x.pal=1;if(kind!=="pal"&&g.e.boxes>0)x.box=1;JUST.add(g.k)}
+  LS.set("printed",DONE);draw();
 }
+/* Straight to the printer: one page per label at the label's real size, no margins. */
+function printLabels(labs){
+  $("pgsize").textContent="@page{size:4in "+labs[0].H+"in;margin:0}";
+  $("printArea").innerHTML='<svg width="0" height="0" style="position:absolute"><defs><image id="plogo" href="'+LOGO+'" width="1" height="1" preserveAspectRatio="none"/></defs></svg>'
+    +labs.map(l=>'<div class="pg" style="height:'+l.H+'in">'+svg(l.build(wSvg),true)+"</div>").join("");
+  toast("Sent "+fmt(labs.length)+(labs.length===1?" label":" labels")+" to the print window. Pick the ZD421, margins none, scale 100.");
+  setTimeout(()=>window.print(),150);
+}
+window.addEventListener("afterprint",()=>{$("printArea").innerHTML=""});
 function deliver(name,buf){const u=URL.createObjectURL(new Blob([buf],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);toast("Saved "+name+". Open it and print at actual size.")}
 
 $("rows").addEventListener("click",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr)return;
@@ -433,27 +479,38 @@ $("rows").addEventListener("change",ev=>{const tr=ev.target.closest("tr[data-k]"
   if(f==="sel")e.sel=ev.target.checked;
   else if(f==="keep")e.keep=ev.target.value;
   else if(f==="p"){e.p=ev.target.value.trim().toUpperCase();if(e.p)e.sel=true}
-  else if(f==="boxes"){e.boxes=Math.max(0,Math.floor(Number(ev.target.value)||0));e.per=e.boxes&&g.q%e.boxes===0?g.q/e.boxes:0;e.sel=true}
-  else if(f==="per"){e.per=Math.max(0,Math.floor(Number(ev.target.value)||0));if(e.per)e.boxes=Math.ceil(g.q/e.per);e.sel=true}
+  else if(f==="boxes"){e.boxes=Math.max(0,Math.floor(Number(ev.target.value)||0));e.per=e.boxes&&g.q%e.boxes===0?g.q/e.boxes:0;e.sel=!!g.p;e.mem=true}
+  else if(f==="per"){e.per=Math.max(0,Math.floor(Number(ev.target.value)||0));if(e.per)e.boxes=Math.ceil(g.q/e.per);e.sel=!!g.p;e.mem=true}
+  if((f==="boxes"||f==="per")&&g.p){if(e.per>0)PER[g.p]=e.per;else delete PER[g.p];LS.set("perbox",PER)}
   draw()});
-["scope","bin","from","q","mode","bsize","boxsize"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope"){setFrom();fillBins()}if(id==="mode")E.clear();draw()}));
-$("selAll").addEventListener("click",()=>{SHOWN.forEach(g=>g.e.sel=true);draw()});
+["scope","bin","from","q","mode","bsize","boxsize","show","asPdf"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope"){setFrom();fillBins()}if(id==="mode")E.clear();
+  if(id==="bsize"||id==="boxsize"||id==="asPdf"){CFG.bsize=$("bsize").value;CFG.boxsize=$("boxsize").value;CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}draw()}));
+$("selAll").addEventListener("click",()=>{SHOWN.forEach(g=>g.e.sel=!!g.p);draw()});
+$("saveAll").addEventListener("click",()=>save("all"));
+$("forget").addEventListener("click",()=>{for(const k in DONE)delete DONE[k];JUST.clear();LS.set("printed",DONE);toast("The printed list is cleared.");draw()});
 $("selNone").addEventListener("click",()=>{E.forEach(e=>e.sel=false);draw()});
 $("savePal").addEventListener("click",()=>save("pal"));
 $("saveBox").addEventListener("click",()=>save("box"));
-$("file").addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;
-  f.arrayBuffer().then(b=>{const r=parse(new Uint8Array(b));ev.target.value="";
-    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){toast(r&&r.kind==="task"?"No handling units moved into GR-49-ZONE to GR-54-ZONE in that file.":"That file is not a warehouse task export or a stock export from SAP.");return}
-    E.clear();ACTIVE=null;const first=STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put;
-    if(first){STK=[];REC=[];PUT=[]}
-    if(r.kind==="task"){REC=r.lines;PUT=r.put;$("scope").value=PUT.length?"put":"rec";
+/* One or both exports in one go. */
+$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(!fl.length)return;let ok=0,bad="",last="";
+  for(const f of fl){let r=null;
+    try{r=parse(new Uint8Array(await f.arrayBuffer()))}catch(_){bad="The file could not be read. Save it as .xlsx from SAP and try again.";continue}
+    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){bad=r&&r.kind==="task"?"No handling units moved into GR-49-ZONE to GR-54-ZONE in "+f.name+".":f.name+" is not a warehouse task export or a stock export from SAP.";continue}
+    if(STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put){STK=[];REC=[];PUT=[]}
+    ok++;last=r.kind;
+    if(r.kind==="task"){REC=r.lines;PUT=r.put;
       NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units moved into GR-49-ZONE to GR-54-ZONE":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
-    else{STK=r.lines;if(!PUT.length)$("scope").value=STK.some(isGR)?"gr":"all";
+    else{STK=r.lines;
       NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in GR-49-ZONE to GR-54-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
-    $("src").textContent="Showing "+[REC.length||PUT.length?NOTE.rec:"",STK.length?NOTE.stk:""].filter(Boolean).join(" ");
-    setFrom();fillBins();draw();
-  }).catch(()=>toast("The file could not be read. Save it as .xlsx from SAP and try again."))});
+  }
+  ev.target.value="";if(bad)toast(bad);if(!ok)return;
+  E.clear();ACTIVE=null;JUST.clear();
+  $("scope").value=PUT.length?"put":last==="task"?"rec":STK.some(isGR)?"gr":"all";
+  $("src").textContent="Showing "+[REC.length||PUT.length?NOTE.rec:"",STK.length?NOTE.stk:""].filter(Boolean).join(" ");
+  setFrom();fillBins();draw();
+});
 
+if(CFG.bsize)$("bsize").value=CFG.bsize;if(CFG.boxsize)$("boxsize").value=CFG.boxsize;$("asPdf").checked=!!CFG.asPdf;
 if(!PUT.length)$("scope").value="all";setFrom();fillBins();draw();
 })();
 </script>
