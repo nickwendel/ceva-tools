@@ -356,17 +356,20 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 
 ## Pallet and box labels
 
-`labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a large 4 x 6 inch label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
+`labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a 4 x 6 inch (or smaller 4 x 2 inch) label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
 
 **Receipts.** Load the SAP warehouse task export that has the **Source Handling Unit** column. Every handling unit moved into **GR-49-ZONE to GR-54-ZONE** becomes one pallet, with its quantity, the bin and the date; the two task lines of one move are joined on warehouse order and handling unit. The list opens on the last seven days. Load the SAP stock export (one line per handling unit) as well and it fills in what the task export leaves out, by handling unit: the part number where the task line has none, the description, the unit and the goods receipt date. A part number that is still missing can be typed in.
 
 **Entire warehouse.** Load the stock export and choose **Entire warehouse**: every handling unit on hand is one pallet, in bin order, with a filter by aisle or zone so the labels can be printed and walked one aisle at a time. **Stock now in GR-49 to GR-54** lists only what sits in those bins in the stock export.
 
-Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
+**Least input.** Load the task export and the stock export together in one go. New receipts that have a part number are ticked already, the label sizes and the units per box typed for a part number are remembered in the browser, and pallets already printed are left out the next time (Show: Not printed yet; **Clear the printed list** starts over). Then press **Print**. With both labels on the same 4 x 2 stock, **Print all labels** sends each pallet label followed by its box labels in one job.
+
+**Part number.** Both labels carry the part number. A pallet with no part number in the exports cannot be ticked or printed until the stock export fills it in or it is typed in the row.
 
 - **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received date, inbound delivery when known, and the pallet handling unit with barcode.
-- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, received date.
-- **Printing:** each label is one page of a PDF at the label's real size. Open the PDF and print to the ZD421 at actual size. Barcodes are Code 128.
+- **Box label, 4 x 2 (alternate):** pick it under Box label size. CEVA logo, box number of the total, part number with a short barcode, quantity in the box, the pallet handling unit with the larger barcode, received date and description.
+- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number in large type beside it, received date, quantity and box count.
+- **Printing:** **Print** opens the browser's print window with one page per label at the label's real size. Pick the ZD421, the matching paper size, margins none and scale 100. **Save a PDF instead** gives the same labels as a PDF to print at actual size. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
 
 **Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.
 
