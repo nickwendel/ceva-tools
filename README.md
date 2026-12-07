@@ -353,6 +353,21 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 
 **Data.** `w2w/{count}` holds the count and a short summary of every sheet; the control center is drawn from that one document. `w2w/{count}/sheets/{sheet}` holds a sheet's frozen SAP lines and the counts entered. Reads and saves are kept low: opening the page reads the count document; a sheet is read when it is opened, printed or listed in the variances, and again only after someone saved it; saving a sheet is two writes. `w2w/{count}/a2/current` holds the A2 lines of the latest stock export loaded on the A2 stock view; it is read once when that view opens. Stock and counts are kept in Firestore only, never in this repository.
 
+## Pallet and box labels
+
+`labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a large 4 x 6 inch label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
+
+**How it works.** Load the SAP warehouse task export that has the **Source Handling Unit** column. Every handling unit put away out of the receiving zone (a Putaway task whose source bin is a GR zone bin) becomes one pallet, with its quantity, the bin it went to and the date. Load the SAP stock export (one line per handling unit) as well and it fills in what the task export leaves out: the part number where the task line has none, the description, the unit and the goods receipt date. A part number that is still missing can be typed in. Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
+
+- **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received (or put away) date, inbound delivery when known, and the pallet handling unit with barcode.
+- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, date.
+- **Other sources in the same page:** stock received on or after a date from the stock export alone (one pallet per handling unit), stock still in the receiving zone, and goods receipt postings from a task export that has them.
+- **Printing:** each label is one page of a PDF at the label's real size. Open the PDF and print to the ZD421 at actual size. Barcodes are Code 128.
+
+**Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.
+
+**Source.** The page is built from the template kept with the test version (`build.js hosted`), so the test page and this one stay the same.
+
 ## Overtime tracker
 
 **Live page:** `https://nickwendel.github.io/ceva-tools/overtime/`
