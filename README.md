@@ -357,11 +357,14 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 
 `labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a large 4 x 6 inch label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
 
-**How it works.** Load the SAP warehouse task export that has the **Source Handling Unit** column. Every handling unit put away out of the receiving zone (a Putaway task whose source bin is a GR zone bin) becomes one pallet, with its quantity, the bin it went to and the date. Load the SAP stock export (one line per handling unit) as well and it fills in what the task export leaves out: the part number where the task line has none, the description, the unit and the goods receipt date. A part number that is still missing can be typed in. Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
+**Receipts.** Load the SAP warehouse task export that has the **Source Handling Unit** column. Every handling unit moved into **GR-49-ZONE to GR-54-ZONE** becomes one pallet, with its quantity, the bin and the date; the two task lines of one move are joined on warehouse order and handling unit. The list opens on the last seven days. Load the SAP stock export (one line per handling unit) as well and it fills in what the task export leaves out, by handling unit: the part number where the task line has none, the description, the unit and the goods receipt date. A part number that is still missing can be typed in.
 
-- **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received (or put away) date, inbound delivery when known, and the pallet handling unit with barcode.
-- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, date.
-- **Other sources in the same page:** stock received on or after a date from the stock export alone (one pallet per handling unit), stock still in the receiving zone, and goods receipt postings from a task export that has them.
+**Entire warehouse.** Load the stock export and choose **Entire warehouse**: every handling unit on hand is one pallet, in bin order, with a filter by aisle or zone so the labels can be printed and walked one aisle at a time. **Stock now in GR-49 to GR-54** lists only what sits in those bins in the stock export.
+
+Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
+
+- **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received date, inbound delivery when known, and the pallet handling unit with barcode.
+- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, received date.
 - **Printing:** each label is one page of a PDF at the label's real size. Open the PDF and print to the ZD421 at actual size. Barcodes are Code 128.
 
 **Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.

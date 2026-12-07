@@ -109,14 +109,14 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
     <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
   </header>
 
-  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label what was put away from receiving. Then load the stock export to fill in part numbers and descriptions.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts moved into GR-49-ZONE to GR-54-ZONE. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
     <label class="btn primary" for="file">Load SAP export<input type="file" id="file" accept=".xlsx,.xls,.csv"></label></div>
 
   <section class="panel ctl" aria-label="Filters">
-    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Putaways from receiving (task export)</option><option value="all">Received stock, every bin (stock export)</option><option value="gr">Stock still in the receiving zone (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
-    <div class="fld"><label for="bin">Bin</label><select class="inp" id="bin"></select></div>
+    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into GR-49 to GR-54 (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in GR-49 to GR-54 (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
+    <div class="fld"><label for="bin">Aisle or zone</label><select class="inp" id="bin"></select></div>
     <div class="fld"><label for="from">On or after</label><input class="inp" type="date" id="from"></div>
-    <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Part number, HU, ASN or delivery"></div>
+    <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Part number, HU or bin"></div>
     <div class="fld"><label for="mode">A pallet is</label><select class="inp" id="mode"><option value="hu">Each HU</option><option value="rec">One receipt line per bin (HUs combined)</option></select></div>
     <div class="fld"><label for="bsize">Pallet HU label size</label><select class="inp" id="bsize"><option value="2">4 x 2 in</option><option value="3">4 x 3 in</option></select></div>
   </section>
@@ -174,7 +174,9 @@ const SAMPLE=JSON.parse($("sample").textContent);
 let REC=SAMPLE.rec,STK=SAMPLE.stk,PUT=SAMPLE.put;   // PUT: putaways out of receiving {hu,p,q,bin,gr,gt,task}                 // receiving tasks {bin,p,q,gr,gt,doc,task}; stock lines {bin,st,hu,p,d,q,u,sk,gr,gt,asn,doc}
 const E=new Map();                                 // what the user changed, by pallet key: {sel,boxes,per,keep,p}
 let ACTIVE=null,SHOWN=[];const NOTE={rec:"",stk:""};
-const isGR=l=>String(l.st)==="9010"||/GR.*ZONE/i.test(l.bin);
+const ZONE=/^GR-(49|5[0-4])-ZONE$/i;                   // the bins where received stock waits for its labels
+const isGR=l=>ZONE.test(l.bin);
+const zoneOf=b=>{const m=/^([A-Z0-9]+)-\d+-[A-Z]\d+$/i.exec(b||"");return m?"Aisle "+m[1]:(b||"No bin")};
 const p2=n=>String(n).padStart(2,"0");
 /* Excel serial numbers, so no time zone can shift a date. */
 function dISO(v){if(typeof v==="number"&&v>20000){const d=new Date(Date.UTC(1899,11,30)+Math.floor(v)*864e5);return d.getUTCFullYear()+"-"+p2(d.getUTCMonth()+1)+"-"+p2(d.getUTCDate())}
@@ -192,12 +194,14 @@ function parse(buf){
       for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Whse Proc. Category")!=="5"&&!/goods\s+receipt/i.test(g(r,"Whse Process Category Desc.")))continue;   // goods receipt postings
         const bin=g(r,"Destination Bin");if(!bin)continue;const k=r.join("|");if(seen.has(k))continue;seen.add(k);
         out.push({bin:bin,p:g(r,"Product"),q:qty(r),gr:dISO(r[c("Confirmation Date")]),gt:tHMS(r[c("Confirmation Time")]),doc:g(r,"Document"),task:g(r,"Warehouse Task")})}
-      if(iH>=0){                                                                              // putaways out of receiving, one line per handling unit
-        const drop=new Map(),isPut=r=>g(r,"Whse Proc. Category")==="1"||/^putaway/i.test(g(r,"Whse Process Category Desc."));
-        for(let i=1;i<a.length;i++){const r=a[i];if(!isPut(r))continue;const d=g(r,"Destination Bin"),h=g(r,"Source Handling Unit");if(d&&h&&!g(r,"Source Storage Bin"))drop.set(g(r,"Warehouse Order")+"|"+h,d)}
-        for(let i=1;i<a.length;i++){const r=a[i];if(!isPut(r))continue;const src=g(r,"Source Storage Bin"),h=g(r,"Source Handling Unit");if(!h||!/GR.*ZONE/i.test(src))continue;
-          const t=g(r,"Warehouse Task"),k=t+"|"+h;if(seen.has(k))continue;seen.add(k);
-          put.push({hu:h,p:g(r,"Product"),q:qty(r),bin:g(r,"Destination Bin")||drop.get(g(r,"Warehouse Order")+"|"+h)||"",gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:t})}
+      if(iH>=0){                                                                              // handling units moved into GR-49-ZONE to GR-54-ZONE
+        const leg=new Map();                                                                   // the other leg of the same move: warehouse order + HU
+        for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;const k=g(r,"Warehouse Order")+"|"+h;let o=leg.get(k);if(!o){o={p:"",d:""};leg.set(k,o)}
+          if(!o.p)o.p=g(r,"Product");const d=g(r,"Destination Bin");if(d)o.d=d}
+        for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;
+          const o=leg.get(g(r,"Warehouse Order")+"|"+h),d=g(r,"Destination Bin")||o.d;if(!ZONE.test(d)||ZONE.test(g(r,"Source Storage Bin")))continue;
+          const k=g(r,"Warehouse Order")+"|"+h;if(seen.has(k))continue;seen.add(k);
+          put.push({hu:h,p:g(r,"Product")||o.p,q:qty(r),bin:d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")})}
       }
       return {kind:"task",lines:out,put:put,hasHU:iH>=0};
     }
@@ -224,7 +228,7 @@ function pallets(){
       const k="P|"+r.task+"|"+r.hu,st=byHU.get(r.hu)||[],ps=new Set(st.map(x=>x.p)),e0=E.get(k);
       let p=r.p,from="";if(!p&&ps.size===1){p=st[0].p;from="stock"}if(!p&&e0&&e0.p){p=e0.p;from="typed"}
       const inf=info.get(p)||{},s0=st.find(x=>x.p===p),g={k:k,bin:r.bin,p:p,d:inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:"",doc:s0?s0.doc:"",q:r.q,hus:new Map([[r.hu,r.q]]),gr0:true,put:true,blank:!r.p,from:from,
-        rd:s0&&s0.gr?s0.gr:r.gr,dcap:s0&&s0.gr?"RECEIVED":"PUT AWAY"};
+        rd:s0&&s0.gr?s0.gr:r.gr,dcap:"RECEIVED"};
       m.set(k,g)}
   }else if(sc==="rec"){
     const info=new Map(),at=new Map();
@@ -253,6 +257,7 @@ function pallets(){
     if(e.keep&&!g.hus.has(e.keep))e.keep=g.huList[0]||"";if(!e.keep&&g.huList.length)e.keep=g.huList[0];
     g.e=e;out.push(g);
   }
+  if(sc==="all"||sc==="gr")return out.sort((a,b)=>a.bin.localeCompare(b.bin,"en",{numeric:true})||(a.p<b.p?-1:a.p>b.p?1:0));
   return out.sort((a,b)=>(a.gr<b.gr?1:a.gr>b.gr?-1:0)||(a.gt<b.gt?1:a.gt>b.gt?-1:0)||(a.bin<b.bin?-1:a.bin>b.bin?1:0)||(a.p<b.p?-1:1));
 }
 /* Units in box i (1 based); null when it cannot be worked out, so the label leaves a blank to write in. */
@@ -302,7 +307,7 @@ function palletLabel(g,H,w){
   if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:25*f,b:true,mw:2.1});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.72*s,v:hu})}
   else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:2.1});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:2.1});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.72*s})}
   const y=1.84*s;
-  o.push({t:"s",x:M,y:y,s:(g.dcap==="PUT AWAY"?"Put away ":"Received ")+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.4});
+  o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.4});
   o.push({t:"s",x:1.62,y:y,s:g.doc?"Delivery "+g.doc:"",pt:8*f,mw:1.35});
   if(n>1)o.push({t:"s",x:W-M,y:y,s:n+" HUs into 1",pt:8*f,b:true,a:"r",mw:.85});
   return {W:W,H:H,o:o};
@@ -354,20 +359,20 @@ window.__labels={makePdf:makePdf};
 /* ---------- screen ---------- */
 function shown(){
   const sc=$("scope").value,b=$("bin").value,fr=$("from").value,q=$("q").value.trim().toUpperCase();
-  return pallets().filter(g=>(sc!=="gr"||g.gr0)&&(!b||g.bin===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.asn+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
+  return pallets().filter(g=>(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
 }
-function setFrom(){const sc=$("scope").value;let mx="";for(const l of sc==="put"?PUT:STK)if(l.gr>mx)mx=l.gr;if(!mx||(sc!=="all"&&sc!=="put")){$("from").value="";return}
-  const d=new Date(mx+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-2);$("from").value=d.toISOString().slice(0,10)}
+function setFrom(){const sc=$("scope").value;let mx="";for(const l of PUT)if(l.gr>mx)mx=l.gr;if(!mx||sc!=="put"){$("from").value="";return}   // receipts open on the last seven days
+  const d=new Date(mx+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-6);$("from").value=d.toISOString().slice(0,10)}
 function fillBins(){
   const sc=$("scope").value,cur=$("bin").value,c=new Map();
-  for(const l of sc==="rec"?REC:sc==="put"?PUT:STK)if(sc!=="gr"||isGR(l))c.set(l.bin,(c.get(l.bin)||0)+1);
-  const ks=[...c.keys()].sort();
-  $("bin").innerHTML='<option value="">All bins ('+ks.length+")</option>"+ks.map(k=>'<option value="'+esc(k)+'">'+esc(k)+"</option>").join("");
+  for(const l of sc==="rec"?REC:sc==="put"?PUT:STK)if(sc!=="gr"||isGR(l)){const z=zoneOf(l.bin);c.set(z,(c.get(z)||0)+1)}
+  const ks=[...c.keys()].sort((a,b)=>(/^Aisle /.test(b)-/^Aisle /.test(a))||a.localeCompare(b,"en",{numeric:true}));
+  $("bin").innerHTML='<option value="">All ('+ks.length+")</option>"+ks.map(k=>'<option value="'+esc(k)+'">'+esc(k)+"</option>").join("");
   if(c.has(cur))$("bin").value=cur;
 }
 const CAP=300;
 function draw(){
-  const sc0=$("scope").value;$("thBin").textContent=sc0==="rec"?"Inbound delivery":sc0==="put"?"Put away to":"Bin";$("thDate").textContent=sc0==="put"?"Put away":"Received";$("mode").disabled=sc0==="rec"||sc0==="put";
+  const sc0=$("scope").value;$("thBin").textContent=sc0==="rec"?"Inbound delivery":sc0==="put"?"Moved to":"Bin";$("thDate").textContent=sc0==="put"?"Moved":"Received";$("mode").disabled=sc0==="rec"||sc0==="put";
   SHOWN=shown();const sel=SHOWN.filter(g=>g.e.sel);
   if(!ACTIVE||!SHOWN.some(g=>g.k===ACTIVE))ACTIVE=SHOWN.length?SHOWN[0].k:null;
   const nb=sel.reduce((a,g)=>a+Math.max(0,g.e.boxes),0);
@@ -421,13 +426,13 @@ $("savePal").addEventListener("click",()=>save("pal"));
 $("saveBox").addEventListener("click",()=>save("box"));
 $("file").addEventListener("change",ev=>{const f=ev.target.files[0];if(!f)return;
   f.arrayBuffer().then(b=>{const r=parse(new Uint8Array(b));ev.target.value="";
-    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){toast(r&&r.kind==="task"?"No putaways out of receiving and no goods receipts in that file.":"That file is not a warehouse task export or a stock export from SAP.");return}
+    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){toast(r&&r.kind==="task"?"No handling units moved into GR-49-ZONE to GR-54-ZONE in that file.":"That file is not a warehouse task export or a stock export from SAP.");return}
     E.clear();ACTIVE=null;const first=STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put;
     if(first){STK=[];REC=[];PUT=[]}
     if(r.kind==="task"){REC=r.lines;PUT=r.put;$("scope").value=PUT.length?"put":"rec";
-      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units put away from receiving":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
-    else{STK=r.lines;if(!PUT.length)$("scope").value="all";
-      NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in the receiving zone."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
+      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units moved into GR-49-ZONE to GR-54-ZONE":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
+    else{STK=r.lines;if(!PUT.length)$("scope").value=STK.some(isGR)?"gr":"all";
+      NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in GR-49-ZONE to GR-54-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
     $("src").textContent="Showing "+[REC.length||PUT.length?NOTE.rec:"",STK.length?NOTE.stk:""].filter(Boolean).join(" ");
     setFrom();fillBins();draw();
   }).catch(()=>toast("The file could not be read. Save it as .xlsx from SAP and try again."))});
