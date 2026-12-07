@@ -115,11 +115,11 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
     <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
   </header>
 
-  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts moved into GR-49-ZONE to GR-54-ZONE. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts into 9010-GR-ZONE. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
     <label class="btn primary" for="file">Load SAP exports<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
   <section class="panel ctl" aria-label="Filters">
-    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into GR-49 to GR-54 (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in GR-49 to GR-54 (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
+    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into 9010-GR-ZONE (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in 9010-GR-ZONE (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
     <div class="fld"><label for="bin">Aisle or zone</label><select class="inp" id="bin"></select></div>
     <div class="fld"><label for="from">On or after</label><input class="inp" type="date" id="from"></div>
     <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Part number, HU or bin"></div>
@@ -194,7 +194,7 @@ const CFG=LS.get("cfg",{}),PER=LS.get("perbox",{}),DONE=LS.get("printed",{}),JUS
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
 const dkey=g=>g.e.keep||g.k;
 const isDone=g=>{const x=DONE[dkey(g)];return !!x&&!!x.pal&&(!!x.box||g.e.boxes<1)};
-const ZONE=/^GR-(49|5[0-4])-ZONE$/i;                   // the bins where received stock waits for its labels
+const ZONE=/^9010-GR-ZONE$/i;                   // the bins where received stock waits for its labels
 const isGR=l=>ZONE.test(l.bin);
 const zoneOf=b=>{const m=/^([A-Z0-9]+)-\d+-[A-Z]\d+$/i.exec(b||"");return m?"Aisle "+m[1]:(b||"No bin")};
 const p2=n=>String(n).padStart(2,"0");
@@ -214,15 +214,20 @@ function parse(buf){
       for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Whse Proc. Category")!=="5"&&!/goods\s+receipt/i.test(g(r,"Whse Process Category Desc.")))continue;   // goods receipt postings
         const bin=g(r,"Destination Bin");if(!bin)continue;const k=r.join("|");if(seen.has(k))continue;seen.add(k);
         out.push({bin:bin,p:g(r,"Product"),q:qty(r),gr:dISO(r[c("Confirmation Date")]),gt:tHMS(r[c("Confirmation Time")]),doc:g(r,"Document"),task:g(r,"Warehouse Task")})}
-      if(iH>=0){                                                                              // handling units moved into GR-49-ZONE to GR-54-ZONE
+      if(iH>=0){                                                                              // handling units received into 9010-GR-ZONE
         const leg=new Map(),huP=new Map();                                                                   // the other leg of the same move: warehouse order + HU
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;const k=g(r,"Warehouse Order")+"|"+h;let o=leg.get(k);if(!o){o={p:"",d:""};leg.set(k,o)}
           const pp=g(r,"Product");if(!o.p)o.p=pp;const d=g(r,"Destination Bin");if(d)o.d=d;
           if(pp){const x=huP.get(h);huP.set(h,x===undefined||x===pp?pp:"")}}                                   // one part number on every line of this HU, else none
+        /* The receipt line into 9010-GR-ZONE carries no HU in this export. The HU shows on the putaway pick-up out of 9010-GR-ZONE,
+           or on a move that ends there. One pallet per HU, the latest line. */
+        const byH=new Map();
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;
-          const o=leg.get(g(r,"Warehouse Order")+"|"+h),d=g(r,"Destination Bin")||o.d;if(!ZONE.test(d)||ZONE.test(g(r,"Source Storage Bin")))continue;
-          const k=g(r,"Warehouse Order")+"|"+h;if(seen.has(k))continue;seen.add(k);
-          put.push({hu:h,p:g(r,"Product")||o.p||huP.get(h)||"",q:qty(r),bin:d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")})}
+          const o=leg.get(g(r,"Warehouse Order")+"|"+h),d=g(r,"Destination Bin")||o.d,src=g(r,"Source Storage Bin");
+          if(!ZONE.test(g(r,"Destination Bin"))&&!(ZONE.test(src)&&g(r,"Whse Proc. Category")==="1"))continue;
+          const x={hu:h,p:g(r,"Product")||o.p||huP.get(h)||"",q:qty(r),bin:"9010-GR-ZONE",to:ZONE.test(d)?"":d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")},y=byH.get(h);
+          if(!y||x.gr+x.gt>y.gr+y.gt)byH.set(h,x)}
+        for(const x of byH.values())put.push(x);
       }
       return {kind:"task",lines:out,put:put,hasHU:iH>=0};
     }
@@ -241,14 +246,14 @@ function parse(buf){
    From receiving tasks: a pallet = one goods receipt line. The stock export fills in what the task export leaves out:
    description and unit by part number, and the part number, ASN and HU from stock received at the same second. */
 function pallets(){
-  const m=new Map(),sc=$("scope").value;
+  const m=new Map(),sc=$("scope").value;let latest="";for(const l of PUT)if(l.gr>latest)latest=l.gr;                 // only the latest day of receipts is ticked for you
   if(sc==="put"){
     const info=new Map(),byHU=new Map();
     for(const l of STK){if(!info.has(l.p))info.set(l.p,l);if(l.hu){if(!byHU.has(l.hu))byHU.set(l.hu,[]);byHU.get(l.hu).push(l)}}
     for(const r of PUT){
       const k="P|"+r.task+"|"+r.hu,st=byHU.get(r.hu)||[],ps=new Set(st.map(x=>x.p)),e0=E.get(k);
       let p=r.p,from="";if(!p&&ps.size===1){p=st[0].p;from="stock"}if(!p&&e0&&e0.p){p=e0.p;from="typed"}
-      const inf=info.get(p)||{},s0=st.find(x=>x.p===p),g={k:k,bin:r.bin,p:p,d:inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:"",doc:s0?s0.doc:"",q:r.q,hus:new Map([[r.hu,r.q]]),gr0:true,put:true,blank:!r.p,from:from,
+      const inf=info.get(p)||{},s0=st.find(x=>x.p===p),g={k:k,bin:r.bin,p:p,d:inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:"",doc:s0?s0.doc:"",q:r.q,hus:new Map([[r.hu,r.q]]),gr0:true,put:true,to:r.to||"",blank:!r.p,from:from,
         rd:s0&&s0.gr?s0.gr:r.gr,dcap:"RECEIVED"};
       m.set(k,g)}
   }else if(sc==="rec"){
@@ -278,7 +283,7 @@ function pallets(){
     if(e.keep&&!g.hus.has(e.keep))e.keep=g.huList[0]||"";if(!e.keep&&g.huList.length)e.keep=g.huList[0];
     g.e=e;
     if(!e.mem&&g.p&&PER[g.p]>0&&g.q>0){e.per=PER[g.p];e.boxes=Math.ceil(g.q/e.per);e.mem=true}          // units per box entered before for this part number
-    if(fresh&&(sc==="put"||sc==="gr")&&g.p&&(sc==="put"||g.gr0)&&!isDone(g))e.sel=true;                 // new receipts are ticked for you
+    if(fresh&&g.p&&!isDone(g)&&(sc==="gr"?g.gr0:sc==="put"&&g.gr>=latest))e.sel=true;                 // new receipts are ticked for you
     if(!g.p)e.sel=false;                                                                              // no label without a part number
     out.push(g);
   }
@@ -403,8 +408,7 @@ function shown(){
   const sc=$("scope").value,b=$("bin").value,fr=$("from").value,q=$("q").value.trim().toUpperCase(),nw=$("show").value==="new";
   return pallets().filter(g=>(!nw||JUST.has(g.k)||!isDone(g))&&(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
 }
-function setFrom(){const sc=$("scope").value;let mx="";for(const l of PUT)if(l.gr>mx)mx=l.gr;if(!mx||sc!=="put"){$("from").value="";return}   // receipts open on the last seven days
-  const d=new Date(mx+"T00:00:00Z");d.setUTCDate(d.getUTCDate()-6);$("from").value=d.toISOString().slice(0,10)}
+function setFrom(){const sc=$("scope").value;let mx="";for(const l of PUT)if(l.gr>mx)mx=l.gr;$("from").value=!mx||sc!=="put"?"":mx}   // receipts open on the latest day in the file
 function fillBins(){
   const sc=$("scope").value,cur=$("bin").value,c=new Map();
   for(const l of sc==="rec"?REC:sc==="put"?PUT:STK)if(sc!=="gr"||isGR(l)){const z=zoneOf(l.bin);c.set(z,(c.get(z)||0)+1)}
@@ -414,7 +418,7 @@ function fillBins(){
 }
 const CAP=300;
 function draw(){
-  const sc0=$("scope").value;$("thBin").textContent=sc0==="rec"?"Inbound delivery":sc0==="put"?"Moved to":"Bin";$("thDate").textContent=sc0==="put"?"Moved":"Received";$("mode").disabled=sc0==="rec"||sc0==="put";
+  const sc0=$("scope").value;$("thBin").textContent=sc0==="rec"?"Inbound delivery":sc0==="put"?"Put away to":"Bin";$("thDate").textContent=sc0==="put"?"Moved":"Received";$("mode").disabled=sc0==="rec"||sc0==="put";
   SHOWN=shown();const sel=SHOWN.filter(g=>g.e.sel);
   if(!ACTIVE||!SHOWN.some(g=>g.k===ACTIVE))ACTIVE=SHOWN.length?SHOWN[0].k:null;
   const nb=sel.reduce((a,g)=>a+Math.max(0,g.e.boxes),0);
@@ -422,7 +426,7 @@ function draw(){
     .map(x=>"<div><dt>"+x[0]+"</dt><dd>"+x[1]+"</dd></div>").join("");
   $("rows").innerHTML=SHOWN.slice(0,CAP).map(g=>{const e=g.e,n=g.huList.length;
     const hu=n>1?'<select class="inp sm" data-f="keep" aria-label="HU to keep for this pallet">'+g.huList.map(h=>'<option'+(h===e.keep?" selected":"")+">"+esc(h)+"</option>").join("")+'</select> <span class="pill info">'+n+" HUs</span>":n?esc(g.huList[0]):'<span class="pill warn">No HU yet</span>';
-    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+(g.p?"":' disabled title="Type the part number first"')+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div>"+donePill(g)+"</td><td>"+esc(g.rec?g.doc:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
+    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+(g.p?"":' disabled title="Type the part number first"')+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div>"+donePill(g)+"</td><td>"+esc(g.rec?g.doc:g.put?g.to||g.bin:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
     ||'<tr><td colspan="8" style="color:var(--muted);padding:1.4rem .6rem">Nothing to show yet. Load a warehouse task export or a stock export from SAP, or change the filters.</td></tr>';
   $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
   const np=sel.length,pdf=usePdf(),vb=pdf?"Save":"Print",same=$("boxsize").value===$("bsize").value,miss=SHOWN.filter(g=>!g.p).length;
@@ -495,13 +499,13 @@ $("saveBox").addEventListener("click",()=>save("box"));
 $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(!fl.length)return;let ok=0,bad="",last="";
   for(const f of fl){let r=null;
     try{r=parse(new Uint8Array(await f.arrayBuffer()))}catch(_){bad="The file could not be read. Save it as .xlsx from SAP and try again.";continue}
-    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){bad=r&&r.kind==="task"?"No handling units moved into GR-49-ZONE to GR-54-ZONE in "+f.name+".":f.name+" is not a warehouse task export or a stock export from SAP.";continue}
+    if(!r||(!r.lines.length&&!(r.put&&r.put.length))){bad=r&&r.kind==="task"?"No handling units received into 9010-GR-ZONE in "+f.name+".":f.name+" is not a warehouse task export or a stock export from SAP.";continue}
     if(STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put){STK=[];REC=[];PUT=[]}
     ok++;last=r.kind;
     if(r.kind==="task"){REC=r.lines;PUT=r.put;
-      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units moved into GR-49-ZONE to GR-54-ZONE":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
+      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units received into 9010-GR-ZONE":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
     else{STK=r.lines;
-      NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in GR-49-ZONE to GR-54-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
+      NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in 9010-GR-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
   }
   ev.target.value="";if(bad)toast(bad);if(!ok)return;
   E.clear();ACTIVE=null;JUST.clear();
