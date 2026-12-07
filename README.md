@@ -365,7 +365,7 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
 
 - **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received date, inbound delivery when known, and the pallet handling unit with barcode.
-- **Box label, 4 x 2 (alternate):** pick it under Box label size. CEVA logo, box number of the total, part number, description, quantity in the box, received date, and one barcode only, the pallet handling unit.
+- **Box label, 4 x 2 (alternate):** pick it under Box label size. CEVA logo, box number of the total, part number with a short barcode, quantity in the box, the pallet handling unit with the larger barcode, received date and description.
 - **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, received date.
 - **Printing:** each label is one page of a PDF at the label's real size. Open the PDF and print to the ZD421 at actual size. Barcodes are Code 128.
 
