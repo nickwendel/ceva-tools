@@ -2,19 +2,29 @@ rules_version = '2';
 
 // CEVA tools — Firestore security rules for the shared Firebase project (ceva-tools).
 // Covers every tool: the receiving dock board, the NCI/Grief inbound exceptions tool, the
-// warehouse transactions dashboard, the inventory differences tool, the putaway audit tool, the picking audit tool, the HU consolidation tool, the
-// inventory action tracker and the training documents library.
+// warehouse transactions dashboard, the inventory differences tool, the putaway audit tool, the
+// picking audit tool, the HU consolidation tool, the part number lookup, the inventory action
+// tracker, the cycle count requests, the training documents library, the overtime tracker and the wall to
+// wall inventory tool.
 // Deployed with `firebase deploy --only firestore:rules`, or paste into
 // Firebase console → Firestore Database → Rules → Publish.
 //
-// One people list for both tools, stored at roles/{uid}:
-//   role    viewer     → see the dock board; see inbound issues; see the transactions dashboard
-//           supervisor → also update trucks on the dock board; also work inbound issues; also load
-//                        a new SAP export into the transactions dashboard
-//           user       → work inbound issues (no dock board changes)
-//           admin      → everything, plus settings and people
-//   company ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
+// Access is set by user group. Each account is one document at roles/{uid}:
+//   group    the user group the account is in. 'admin' is built in: full access to every tool, and
+//            the only group that changes people and groups. Any other value is a groups/{id}
+//            document, which holds a level for each tool:
+//              none  cannot open the tool
+//              view  see it
+//              edit  also change things in it
+//              full  also delete, and change the tool's settings
+//   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
+//   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
+//            group, so people keep their access until an admin places them in a group.
+// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
+// training, rewards, overtime, w2w, labels (no data of its own, the level only opens the page), data. Loading a SAP export writes data for several tools at once, so it follows the
+// level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
+// Keep in step with assets/access.js, which the pages use to show the same levels.
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -23,31 +33,47 @@ service cloud.firestore {
       return /databases/$(database)/documents/roles/$(request.auth.uid);
     }
     function me() { return get(roleDoc()).data; }
-    function hasRole(roles) {
-      return request.auth != null && exists(roleDoc()) && me().role in roles;
+    function known() { return request.auth != null && exists(roleDoc()); }
+    function grp() { return me().get('group', ''); }
+    function groupLevel(tool) {
+      return grp() == 'admin' ? 'full'
+        : get(/databases/$(database)/documents/groups/$(grp())).data.tools.get(tool, 'none');
     }
-    function isViewer()     { return hasRole(['viewer', 'supervisor', 'user', 'admin']); }
-    function isSupervisor() { return hasRole(['supervisor', 'admin']); }
-    function isUser()       { return hasRole(['user', 'supervisor', 'admin']); }
-    function isAdmin()      { return hasRole(['admin']); }
+    // Accounts with no group yet: the old role, applied to every tool. Partner accounts never saw
+    // the training documents.
+    function roleLevel(tool) {
+      return (tool == 'training' && me().get('company', 'ceva') == 'partner') ? 'none'
+        : me().get('role', '') == 'admin' ? 'full'
+        : me().get('role', '') == 'supervisor' ? 'edit'
+        : me().get('role', '') == 'user' ? (tool == 'inbound' ? 'edit' : 'view')
+        : me().get('role', '') == 'viewer' ? 'view'
+        : 'none';
+    }
+    function level(tool) { return grp() != '' ? groupLevel(tool) : roleLevel(tool); }
+    function canView(tool) { return known() && level(tool) in ['view', 'edit', 'full']; }
+    function canEdit(tool) { return known() && level(tool) in ['edit', 'full']; }
+    function canFull(tool) { return known() && level(tool) == 'full'; }
+    function isAdmin() {
+      return known() && (grp() == 'admin' || (grp() == '' && me().get('role', '') == 'admin'));
+    }
 
     // ───────── Receiving dock board ─────────
 
     // Trucks on the board
     match /loads/{loadId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('dock');
+      allow create, update: if canEdit('dock')
         && request.resource.data.kind in ['drop', 'appt']
         && request.resource.data.status in ['scheduled', 'arrived', 'door', 'unloading', 'received']
         && request.resource.data.priority in [1, 2, 3]
         && request.resource.data.size() <= 20;
-      allow delete: if isSupervisor();
+      allow delete: if canEdit('dock');
     }
 
     // Notice, owner names, clock format
     match /board/{docId} {
-      allow read: if isViewer();
-      allow write: if isSupervisor() && request.resource.data.size() <= 20;
+      allow read: if canView('dock');
+      allow write: if canEdit('dock') && request.resource.data.size() <= 20;
     }
 
     // ───────── NCI/Grief inbound exceptions ─────────
@@ -64,31 +90,31 @@ service cloud.firestore {
 
     // One document per error shipment
     match /issues/{issueId} {
-      allow read: if isViewer();
-      allow create: if isUser()
+      allow read: if canView('inbound');
+      allow create: if canEdit('inbound')
         && validIssue(request.resource.data)
         && request.resource.data.openedBy.uid == request.auth.uid;
-      allow update: if isUser()
+      allow update: if canEdit('inbound')
         && validIssue(request.resource.data)
         && request.resource.data.openedBy == resource.data.openedBy
         && request.resource.data.openedAt == resource.data.openedAt;
-      allow delete: if isAdmin();
+      allow delete: if canFull('inbound');
 
       // Update thread. Entries are written once and never edited.
       match /updates/{updateId} {
-        allow read: if isViewer();
-        allow create: if isUser()
+        allow read: if canView('inbound');
+        allow create: if canEdit('inbound')
           && request.resource.data.by == request.auth.uid
           && request.resource.data.company in ['ceva', 'partner']
           && request.resource.data.size() <= 12;
         allow update: if false;
-        allow delete: if isAdmin();
+        allow delete: if canFull('inbound');
       }
     }
 
     // Outgoing notification emails, picked up by the optional "Trigger Email" extension.
     match /mail/{mailId} {
-      allow create: if isUser() && request.resource.data.size() <= 6;
+      allow create: if canEdit('inbound') && request.resource.data.size() <= 6;
       allow read, update, delete: if false;
     }
 
@@ -96,36 +122,36 @@ service cloud.firestore {
 
     // wtdays/{YYYY-MM-DD} is one summary per confirmation date: counts per associate, activity,
     // process type and hour, kept as JSON text. History builds up as exports are loaded.
-    // Anyone with a role reads; supervisors and admins load; admins can remove a day.
+    // Groups with view on the tool read; groups with edit on Data upload load; full access removes a day.
     match /wtdays/{day} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('transactions') || canEdit('data');
+      allow create, update: if canEdit('data')
         && request.resource.data.date == day
         && request.resource.data.by == request.auth.uid
         && request.resource.data.cube is string
         && request.resource.data.cube.size() < 1000000
         && request.resource.data.size() <= 14;
-      allow delete: if isAdmin();
+      allow delete: if canFull('transactions');
     }
 
     // wt/open is the summary of the open task list from the most recent export (who, when, how
     // many parts). wt/open/chunks/{version}_{n} hold those task lines as JSON text, split to stay
     // under Firestore's 1 MiB document limit.
     match /wt/{docId} {
-      allow read: if isViewer();
-      allow write: if isSupervisor()
+      allow read: if canView('transactions') || canEdit('data');
+      allow write: if canEdit('data')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.chunks is int
         && request.resource.data.chunks <= 40
         && request.resource.data.size() <= 12;
 
       match /chunks/{chunkId} {
-        allow read: if isViewer();
-        allow create, update: if isSupervisor()
+        allow read: if canView('transactions') || canEdit('data');
+        allow create, update: if canEdit('data')
           && request.resource.data.rows is string
           && request.resource.data.rows.size() < 1000000
           && request.resource.data.size() <= 3;
-        allow delete: if isSupervisor();
+        allow delete: if canEdit('data');
       }
     }
 
@@ -133,35 +159,35 @@ service cloud.firestore {
 
     // invdays/{YYYY-MM-DD} holds the differences confirmed on that date (warehouse task lines whose
     // difference quantity is not zero), as JSON text. Loading an export adds to a day, so the list
-    // builds up. Anyone with a role reads; supervisors and admins load; admins can remove a day.
+    // builds up. Groups with view on the tool read; groups with edit on Data upload load; full access removes a day.
     match /invdays/{day} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('differences') || canEdit('data');
+      allow create, update: if canEdit('data')
         && request.resource.data.date == day
         && request.resource.data.by == request.auth.uid
         && request.resource.data.rows is string
         && request.resource.data.rows.size() < 1000000
         && request.resource.data.size() <= 10;
-      allow delete: if isAdmin();
+      allow delete: if canFull('differences');
     }
 
     // invact/{task|product|bin} is the action on one difference: status, owner and notes.
-    // Supervisors and admins work them.
+    // Groups with edit work them.
     match /invact/{actId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('differences');
+      allow create, update: if canEdit('differences')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.status in ['new', 'recount', 'research', 'post', 'closed']
         && request.resource.data.owner is string && request.resource.data.owner.size() <= 40
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 12;
-      allow delete: if isAdmin();
+      allow delete: if canFull('differences');
     }
 
     // invcfg/settings holds the priority thresholds (quantity limits for P1 and P2).
     match /invcfg/{docId} {
-      allow read: if isViewer();
-      allow write: if isAdmin() && request.resource.data.size() <= 10;
+      allow read: if canView('differences');
+      allow write: if canFull('differences') && request.resource.data.size() <= 10;
     }
 
     // ───────── Putaway audit ─────────
@@ -170,28 +196,28 @@ service cloud.firestore {
     // as JSON text. Loading an export adds to a day. Anyone with a role reads; supervisors and
     // admins load; admins can remove a day.
     match /putdays/{day} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('putaway') || canEdit('data');
+      allow create, update: if canEdit('data')
         && request.resource.data.date == day
         && request.resource.data.by == request.auth.uid
         && request.resource.data.rows is string
         && request.resource.data.rows.size() < 1000000
         && request.resource.data.size() <= 10;
-      allow delete: if isAdmin();
+      allow delete: if canFull('putaway');
     }
 
     // putaud/{task|product} is the audit result on one putaway: correct or error, what was wrong,
-    // notes and the associate it belongs to. Supervisors and admins enter them.
+    // notes and the associate it belongs to. Groups with edit enter them.
     match /putaud/{audId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('putaway');
+      allow create, update: if canEdit('putaway')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.res in ['none', 'ok', 'error']
         && request.resource.data.type in ['', 'bin', 'qty', 'prod', 'missing', 'label', 'damage', 'other']
         && request.resource.data.who is string && request.resource.data.who.size() <= 40
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 14;
-      allow delete: if isAdmin();
+      allow delete: if canFull('putaway');
     }
 
     // ───────── Picking audit ─────────
@@ -200,67 +226,256 @@ service cloud.firestore {
     // text. Loading an export adds to a day. Anyone with a role reads; supervisors and admins
     // load; admins can remove a day.
     match /pickdays/{day} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('picking') || canEdit('data');
+      allow create, update: if canEdit('data')
         && request.resource.data.date == day
         && request.resource.data.by == request.auth.uid
         && request.resource.data.rows is string
         && request.resource.data.rows.size() < 1000000
         && request.resource.data.size() <= 10;
-      allow delete: if isAdmin();
+      allow delete: if canFull('picking');
     }
 
     // pickaud/{task|bin} is the audit result on one pick: correct or error, what was wrong, notes
     // and the associate it belongs to. Supervisors and admins enter them.
     match /pickaud/{audId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('picking');
+      allow create, update: if canEdit('picking')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.res in ['none', 'ok', 'error']
         && request.resource.data.type in ['', 'bin', 'qty', 'prod', 'missing', 'label', 'damage', 'other']
         && request.resource.data.who is string && request.resource.data.who.size() <= 40
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 14;
-      allow delete: if isAdmin();
+      allow delete: if canFull('picking');
     }
 
     // ───────── HU consolidation ─────────
 
-    // hucons/current holds the newest SAP stock export cut down to the locations that hold more
-    // than one handling unit, as JSON text. Each load replaces it. Anyone with a role reads;
+    // hucons/current holds the newest SAP stock export cut down to the SKUs that sit on two or
+    // more handling units, as JSON text. Each load replaces it. Anyone with a role reads;
     // supervisors and admins load.
     match /hucons/{docId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('consolidation') || canEdit('data');
+      allow create, update: if canEdit('data')
         && docId == 'current'
         && request.resource.data.by == request.auth.uid
         && request.resource.data.rows is string
         && request.resource.data.rows.size() < 1000000
         && request.resource.data.size() <= 12;
-      allow delete: if isAdmin();
+      allow delete: if canFull('consolidation');
     }
 
-    // huconsst/{bin} is the status of one location: open, consolidated (done) or leave as is,
-    // with notes and the handling units it held when it was set. Supervisors and admins set it.
+    // huconsst/{product|stock type} is the status of one SKU: open, consolidated (done) or leave
+    // as is, with notes, the partial handling units it had when it was set and, when someone
+    // set it, the quantity a full handling unit holds. Supervisors and admins set it.
     match /huconsst/{binId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('consolidation');
+      allow create, update: if canEdit('consolidation')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.st in ['open', 'done', 'leave']
         && request.resource.data.sig is string && request.resource.data.sig.size() <= 40
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 10;
-      allow delete: if isAdmin();
+      allow delete: if canFull('consolidation');
+    }
+
+    // ───────── Inventory view ─────────
+
+    // invview/bins holds the newest SAP storage bin export (every storage bin: empty or not,
+    // handling units, blocks, last movement) and invview/stock the stock lines of the newest SAP
+    // stock export, both as JSON text. Each load replaces them. invview/picks holds the picks per
+    // location and per product for each of the last 120 days; each task export load adds to it. Groups with view on the tool read;
+    // groups with edit on Data upload load; full access removes them.
+    match /invview/{docId} {
+      allow read: if canView('invview') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId in ['bins', 'stock', 'picks']
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 12;
+      allow delete: if canFull('invview');
+    }
+
+    // ───────── Part number lookup ─────────
+
+    // partsmeta/current says which part number report is loaded: file name, when, who, how many
+    // parts, and the id (gen) and number of the pieces that hold it. Groups with view on the tool
+    // read; groups with edit load a new report.
+    match /partsmeta/{docId} {
+      allow read: if canView('parts');
+      allow create, update: if canEdit('parts')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 12
+        && request.resource.data.rows is int
+        && request.resource.data.file is string && request.resource.data.file.size() <= 120
+        && request.resource.data.size() <= 10;
+      allow delete: if canFull('parts');
+    }
+
+    // partsdata/{gen-i} is one piece of the loaded report (gzipped JSON, up to 720 KB a piece).
+    // Pieces are written once and never edited; a load writes new pieces and removes the old ones.
+    match /partsdata/{pieceId} {
+      allow read: if canView('parts');
+      allow create: if canEdit('parts')
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 12
+        && pieceId == request.resource.data.gen + '-' + string(request.resource.data.i)
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
+        && request.resource.data.size() <= 4;
+      allow delete: if canEdit('parts');
+    }
+
+    // ───────── Inventory operations dashboard ─────────
+
+    // The dashboard reads the other tools' collections, each under that tool's own access level,
+    // so a group sees a part of the dashboard only when it can see the tool behind it.
+    // ccount/current is the one document of its own: the newest SAP physical inventory (cycle
+    // count) export cut down to the final count of each bin, product and stock type, as JSON
+    // text. Each load replaces it. Groups with view on the dashboard read; groups with edit on
+    // Data upload load; full access removes it.
+    match /ccount/{docId} {
+      allow read: if canView('dashboard') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 12;
+      allow delete: if canFull('dashboard');
+    }
+
+    // ───────── Cycle count resolution ─────────
+
+    // cchist/current says which SAP physical inventory (cycle count) export is loaded for the cycle
+    // count resolution tool: file name, when, who, how many lines, and the id (gen) and number of
+    // the pieces that hold it. cchist/{gen-i} is one piece: every line of the export as gzipped
+    // JSON, up to 700 KB a piece. Pieces are written once and never edited; a load writes new
+    // pieces, points cchist/current at them, then removes the old ones. Groups with view on the
+    // tool read; groups with edit on Data upload load; full access on the tool removes the data.
+    match /cchist/{docId} {
+      allow read: if canView('cyclecount') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.n is int && request.resource.data.n >= 1 && request.resource.data.n <= 8
+        && request.resource.data.lines is int
+        && request.resource.data.file is string && request.resource.data.file.size() <= 120
+        && request.resource.data.size() <= 12;
+      allow create: if canEdit('data')
+        && docId != 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.gen is string && request.resource.data.gen.size() <= 40
+        && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 8
+        && docId == request.resource.data.gen + '-' + string(request.resource.data.i)
+        && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
+        && request.resource.data.size() <= 4;
+      allow delete: if canFull('cyclecount') || (canEdit('data') && docId != 'current');
+    }
+
+    // ───────── Cycle count requests ─────────
+
+    // ccreq/{id} is one request for a cycle count: its number, who asked and their user group, the
+    // reason, priority, needed by date, note, the lines to count (part number and storage bin, the bins
+    // still to count, and once counted the system quantity, physical count, difference, count date
+    // and SAP document), the
+    // status, the plan and a short history. Groups with view ask for counts and read the requests
+    // from their own group; they can cancel their own request while nobody has picked it up.
+    // Groups with edit read and work every request; full access deletes.
+    // The number comes from ccreqcfg/counter, raised by one in the same transaction.
+    function ccreqCounter() { return /databases/$(database)/documents/ccreqcfg/counter; }
+    function ccreqOk(d) {
+      return d.n is int && d.n > 1000
+        && d.status in ['Requested', 'Scheduled', 'Counted', 'Closed', 'Cancelled']
+        && d.pri in ['Standard', 'High', 'Urgent']
+        && d.reason is string && d.reason.size() > 0 && d.reason.size() <= 60
+        && d.need is string && d.need.size() <= 10
+        && d.note is string && d.note.size() <= 1000
+        && d.reply is string && d.reply.size() <= 1000
+        && d.byName is string && d.byName.size() <= 80
+        && d.grp is string && d.grp.size() <= 60
+        && d.get('forWho', '') is string && d.get('forWho', '').size() <= 80
+        && d.lines is list && d.lines.size() >= 1 && d.lines.size() <= 60
+        && d.hist is list && d.hist.size() <= 40
+        && d.get('okC', {}) is map && d.get('okC', {}).size() <= 60
+        && d.get('okL', {}) is map && d.get('okL', {}).size() <= 60
+        && d.get('cancelWhy', '') is string && d.get('cancelWhy', '').size() <= 200
+        && d.size() <= 30;
+    }
+    // the CEVA user groups, and the admins, are the ones who tick CEVA complete
+    function ccreqCeva() { return grp() in ['ceva-white', 'ceva-blue', 'admin']; }
+    match /ccreq/{reqId} {
+      allow read: if canEdit('countreq') || (canView('countreq') && resource.data.grp == grp());
+      allow create: if canView('countreq')
+        && ccreqOk(request.resource.data)
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.grp == grp()
+        && request.resource.data.status == 'Requested'
+        && request.resource.data.n == getAfter(ccreqCounter()).data.n
+        && ((!exists(ccreqCounter()) && request.resource.data.n == 1001)
+          || (exists(ccreqCounter()) && get(ccreqCounter()).data.n == request.resource.data.n - 1));
+      allow update: if ccreqOk(request.resource.data)
+        && request.resource.data.n == resource.data.n
+        && request.resource.data.by == resource.data.by
+        && request.resource.data.grp == resource.data.grp
+        && request.resource.data.upBy == request.auth.uid
+        // the Lenovo complete ticks change only in the hands of the Lenovo user group
+        && (grp() == 'lenovo' || request.resource.data.get('okL', {}) == resource.data.get('okL', {}))
+        // and the CEVA complete ticks only in the hands of the CEVA user groups
+        && (ccreqCeva() || request.resource.data.get('okC', {}) == resource.data.get('okC', {}))
+        // a request is cancelled only with a reason
+        && (request.resource.data.status != 'Cancelled' || resource.data.status == 'Cancelled'
+          || request.resource.data.get('cancelWhy', '').size() > 0)
+        && (canEdit('countreq')
+          || (canView('countreq')
+            && resource.data.by == request.auth.uid
+            && resource.data.status == 'Requested'
+            && request.resource.data.status == 'Cancelled'
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'cancelWhy', 'closedAt', 'hist', 'upAt', 'upBy']))
+          // the Lenovo user group ticks Lenovo complete on its own requests, and nothing else
+          || (canView('countreq')
+            && grp() == 'lenovo'
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okL is map && request.resource.data.okL.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okL', 'upAt', 'upBy']))
+          // a CEVA user group with view ticks CEVA complete on its own requests, and nothing else
+          || (canView('countreq')
+            && ccreqCeva()
+            && resource.data.grp == grp()
+            && resource.data.status != 'Cancelled'
+            && request.resource.data.okC is map && request.resource.data.okC.size() <= 60
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['okC', 'upAt', 'upBy'])));
+      allow delete: if canFull('countreq');
+    }
+
+    // ccreqcfg/counter holds the last request number given out: it starts at 1001 and only ever
+    // goes up by one. ccreqcfg/settings holds the list of reasons people pick from.
+    match /ccreqcfg/{docId} {
+      allow read: if canView('countreq');
+      allow create: if docId == 'counter' && canView('countreq')
+        && request.resource.data.n == 1001 && request.resource.data.size() == 1;
+      allow update: if docId == 'counter' && canView('countreq')
+        && request.resource.data.n == resource.data.n + 1 && request.resource.data.size() == 1;
+      allow create, update: if docId == 'settings' && canFull('countreq')
+        && request.resource.data.reasons is list && request.resource.data.reasons.size() <= 30
+        && request.resource.data.size() <= 4;
     }
 
     // ───────── Inventory action tracker ─────────
 
     // atrk/{id} is one action of the Inventory Action Tracker: number, category, action item, details,
-    // owner, frequency, priority, start and due date, status, percent complete and notes.
+    // owner, frequency, priority, start and due date, status, percent complete and notes. A sub-action
+    // also holds `par` (the id of its main action) and a ranked action `rank` (its place in the order to complete).
     // Anyone with a role reads; supervisors and admins add and update; admins can delete.
     match /atrk/{actId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('tracker');
+      allow create, update: if canEdit('tracker')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.n is int && request.resource.data.n > 0
         && request.resource.data.item is string && request.resource.data.item.size() > 0 && request.resource.data.item.size() <= 200
@@ -271,31 +486,151 @@ service cloud.firestore {
         && request.resource.data.pri in ['', 'High', 'Medium', 'Low']
         && request.resource.data.freq in ['', 'One-time', 'Daily', 'Weekly', 'Monthly', 'Ongoing']
         && request.resource.data.pct is int && request.resource.data.pct >= 0 && request.resource.data.pct <= 100
-        && request.resource.data.size() <= 16;
-      allow delete: if isAdmin();
+        && request.resource.data.get('par', '') is string && request.resource.data.get('par', '').size() <= 40
+        && request.resource.data.get('rank', 1) is int && request.resource.data.get('rank', 1) > 0 && request.resource.data.get('rank', 1) <= 9999
+        && request.resource.data.size() <= 18;
+      allow delete: if canFull('tracker');
     }
 
     // atrklog/{id} is one line of the tracker's update log: date, action number, update, updated by.
     match /atrklog/{logId} {
-      allow read: if isViewer();
-      allow create, update: if isSupervisor()
+      allow read: if canView('tracker');
+      allow create, update: if canEdit('tracker')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.date is string && request.resource.data.date.size() == 10
         && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
         && request.resource.data.size() <= 8;
-      allow delete: if isAdmin();
+      allow delete: if canFull('tracker');
     }
 
     // atrkcfg/settings holds the site name shown on the tracker and in its Excel export.
     match /atrkcfg/{docId} {
-      allow read: if isViewer();
-      allow write: if isAdmin() && request.resource.data.size() <= 6;
+      allow read: if canView('tracker');
+      allow write: if canFull('tracker') && request.resource.data.size() <= 6;
+    }
+
+    // ───────── Rewards board ─────────
+
+    // rewlog/{id} is one person taking part in one activity on one date (5S, a bin check, a
+    // committee meeting, weekend support…), with the points it was worth when logged. Groups with
+    // edit log them. An entry is never changed; full access removes one, and whoever logged an
+    // entry can remove their own.
+    match /rewlog/{logId} {
+      allow read: if canView('rewards');
+      allow create: if canEdit('rewards')
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.who is string && request.resource.data.who.size() > 0 && request.resource.data.who.size() <= 40
+        && request.resource.data.act is string && request.resource.data.act.size() > 0 && request.resource.data.act.size() <= 40
+        && request.resource.data.actName is string && request.resource.data.actName.size() <= 60
+        && request.resource.data.pts is int && request.resource.data.pts >= 1 && request.resource.data.pts <= 1000
+        && request.resource.data.note is string && request.resource.data.note.size() <= 300
+        && request.resource.data.dt is int
+        && request.resource.data.size() <= 9;
+      allow update: if false;
+      allow delete: if canFull('rewards') || (canEdit('rewards') && resource.data.by == request.auth.uid);
+    }
+
+    // rewcfg/settings holds the list of activities with their points and the names offered when
+    // logging.
+    match /rewcfg/{docId} {
+      allow read: if canView('rewards');
+      allow write: if canFull('rewards')
+        && request.resource.data.acts is string && request.resource.data.acts.size() < 60000
+        && request.resource.data.people is string && request.resource.data.people.size() < 100000
+        && request.resource.data.size() <= 8;
+    }
+
+    // ───────── Overtime tracker ─────────
+
+    // Pay data, so the group is checked here as well as the level: only the CEVA White Collar group
+    // and admins get in, whatever level another group is given on the Access page.
+    function otGroup() {
+      return grp() in ['admin', 'ceva-white'] || (grp() == '' && me().get('role', '') == 'admin');
+    }
+    // otweeks/{week start, YYYY-MM-DD} is one weekly Kronos overtime export: one row per employee
+    // ID with the name and the overtime hours. Loading the same week again replaces the document.
+    match /otweeks/{weekId} {
+      allow read: if canView('overtime') && otGroup();
+      allow create, update: if canEdit('overtime') && otGroup()
+        && weekId.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}')
+        && request.resource.data.start == weekId
+        && request.resource.data.end is string && request.resource.data.end.size() == 10
+        && request.resource.data.rows is list && request.resource.data.rows.size() > 0 && request.resource.data.rows.size() <= 3000
+        && request.resource.data.h is number && request.resource.data.h >= 0
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.size() <= 12;
+      allow delete: if canFull('overtime') && otGroup();
+    }
+
+    // otcfg/settings holds a name and a billing rate for each employer group.
+    match /otcfg/{docId} {
+      allow read: if canView('overtime') && otGroup();
+      allow write: if canFull('overtime') && otGroup()
+        && request.resource.data.src is map && request.resource.data.src.size() <= 60
+        && request.resource.data.size() <= 5;
+    }
+
+    // ───────── Wall to wall inventory ─────────
+
+    // The tool stands alone: it has its own file load and reads nothing from the other tools.
+    // w2w/{countId} is one count. It holds the name, the status (building, open, closed), the zones
+    // and sh, a short summary of every count sheet, which is what the control center is drawn
+    // from. Full access sets a count up, closes, reopens and deletes it. Edit access may only
+    // change the sheet summaries (counts entered, assigned to, printed), and only while it is open.
+    match /w2w/{countId} {
+      allow read: if canView('w2w');
+      allow create: if canFull('w2w')
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 60
+        && request.resource.data.st == 'building'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.sh is map && request.resource.data.zones is list
+        && request.resource.data.size() <= 14;
+      allow update: if (canFull('w2w')
+          && request.resource.data.st in ['building', 'open', 'closed']
+          && request.resource.data.name == resource.data.name
+          && request.resource.data.size() <= 14)
+        || (canEdit('w2w') && resource.data.st == 'open'
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['sh', 'u'])
+          && request.resource.data.sh is map
+          && request.resource.data.sh.size() == resource.data.sh.size());
+      allow delete: if canFull('w2w');
+
+      // One count sheet: book is the frozen SAP snapshot for its locations, cnt the counts entered.
+      // The snapshot never changes after the count starts, and nothing is saved once it is closed.
+      match /sheets/{sheetId} {
+        allow read: if canView('w2w');
+        allow create: if canFull('w2w')
+          && request.resource.data.book is string && request.resource.data.book.size() <= 400000
+          && request.resource.data.size() <= 10;
+        allow update: if canEdit('w2w')
+          && get(/databases/$(database)/documents/w2w/$(countId)).data.st == 'open'
+          && request.resource.data.book == resource.data.book
+          && request.resource.data.no == resource.data.no
+          && request.resource.data.cnt is string && request.resource.data.cnt.size() <= 400000
+          && request.resource.data.who1 is string && request.resource.data.who1.size() <= 40
+          && request.resource.data.who2 is string && request.resource.data.who2.size() <= 40
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.size() <= 10;
+        allow delete: if canFull('w2w');
+      }
+
+      // a2/current: the A2 (blocked) lines of the latest stock export loaded on the A2 stock view.
+      // It is replaced whole on every load, also after the count is closed.
+      match /a2/{docId} {
+        allow read: if canView('w2w');
+        allow create, update: if canEdit('w2w') && docId == 'current'
+          && request.resource.data.rows is string && request.resource.data.rows.size() <= 900000
+          && request.resource.data.at is number
+          && request.resource.data.by == request.auth.uid
+          && request.resource.data.byName is string && request.resource.data.byName.size() <= 40
+          && request.resource.data.file is string && request.resource.data.file.size() <= 80
+          && request.resource.data.size() <= 5;
+        allow delete: if canFull('w2w');
+      }
     }
 
     // ───────── Training documents ─────────
 
-    // Training documents are internal to CEVA: partner (NCI/Grief) accounts cannot read them.
-    function isCeva() { return me().get('company', 'ceva') != 'partner'; }
     function validTdoc(d) {
       return d.by == request.auth.uid
         && d.title is string && d.title.size() > 0 && d.title.size() <= 150
@@ -319,23 +654,23 @@ service cloud.firestore {
     // add documents, edit details and add versions (the version number can only go up); only admins
     // archive, restore and delete.
     match /tdocs/{docId} {
-      allow read: if isViewer() && isCeva();
-      allow create: if isSupervisor() && isCeva()
+      allow read: if canView('training');
+      allow create: if canEdit('training')
         && validTdoc(request.resource.data)
         && request.resource.data.status == 'active'
         && request.resource.data.cur == 1;
-      allow update: if isSupervisor() && isCeva()
+      allow update: if canEdit('training')
         && validTdoc(request.resource.data)
         && request.resource.data.cur >= resource.data.cur
         && request.resource.data.cur <= resource.data.cur + 1
-        && (isAdmin() || request.resource.data.status == resource.data.status);
-      allow delete: if isAdmin();
+        && (canFull('training') || request.resource.data.status == resource.data.status);
+      allow delete: if canFull('training');
 
       // One version of the document. Written once and never edited, so the history can be trusted.
       // A link must be an https address.
       match /vers/{verId} {
-        allow read: if isViewer() && isCeva();
-        allow create: if isSupervisor() && isCeva()
+        allow read: if canView('training');
+        allow create: if canEdit('training')
           && request.resource.data.by == request.auth.uid
           && request.resource.data.v is int && request.resource.data.v >= 1
           && request.resource.data.kind in ['file', 'link']
@@ -346,43 +681,59 @@ service cloud.firestore {
           && request.resource.data.note is string && request.resource.data.note.size() <= 500
           && request.resource.data.n is int && request.resource.data.n >= 0 && request.resource.data.n <= 30
           && request.resource.data.size() <= 12;
-        allow delete: if isAdmin();
+        allow delete: if canFull('training');
 
         // The file itself, in pieces of up to 720 KB (a Firestore document holds at most 1 MiB).
         match /chunks/{chunkId} {
-          allow read: if isViewer() && isCeva();
-          allow create: if isSupervisor() && isCeva()
+          allow read: if canView('training');
+          allow create: if canEdit('training')
             && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 30
             && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
             && request.resource.data.size() == 2;
-          allow delete: if isAdmin();
+          allow delete: if canFull('training');
         }
       }
     }
 
     // tdoccfg/settings holds the category list for the training documents.
     match /tdoccfg/{docId} {
-      allow read: if isViewer() && isCeva();
-      allow write: if isAdmin() && request.resource.data.cats is list && request.resource.data.cats.size() <= 40
+      allow read: if canView('training');
+      allow write: if canFull('training') && request.resource.data.cats is list && request.resource.data.cats.size() <= 40
         && request.resource.data.size() <= 4;
     }
 
     // ───────── Shared ─────────
-
     // admin/brand (dock board site name and TV colors), admin/settings (inbound company names, emails, SLA)
     match /admin/{docId} {
-      allow read: if isViewer();
-      allow write: if isAdmin() && request.resource.data.size() <= 20;
+      allow read: if known();
+      allow write: if (isAdmin() || (docId == 'brand' && canFull('dock')) || (docId == 'settings' && canFull('inbound')))
+        && request.resource.data.size() <= 20;
     }
 
-    // Who can use the tools. Each person can read their own role.
+    // Who can use the tools. Each person can read their own document. `group` places the account in a
+    // user group; `role` is the old way and only counts while `group` is empty.
     match /roles/{uid} {
       allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
       allow create, update: if isAdmin()
         && request.resource.data.role in ['viewer', 'supervisor', 'user', 'admin']
+        && (!('group' in request.resource.data) || (request.resource.data.group is string && request.resource.data.group.size() <= 40))
         && (!('company' in request.resource.data) || request.resource.data.company in ['ceva', 'partner'])
         && request.resource.data.size() <= 10;
       allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    // User groups. groups/{id} holds the group's name and a level for each tool (none, view, edit, full).
+    // Anyone with an account reads them; only the Admin group changes them. "admin" is built in (full
+    // access to everything) and has no document.
+    match /groups/{groupId} {
+      allow read: if known();
+      allow create, update: if isAdmin()
+        && groupId != 'admin' && groupId.matches('[a-z0-9-]{2,40}')
+        && request.resource.data.name is string && request.resource.data.name.size() > 0 && request.resource.data.name.size() <= 40
+        && request.resource.data.tools is map && request.resource.data.tools.size() <= 30
+        && request.resource.data.tools.values().hasOnly(['none', 'view', 'edit', 'full'])
+        && request.resource.data.size() <= 6;
+      allow delete: if isAdmin();
     }
 
     // Access requests. Anyone who signs up can file one request for themselves; admins approve

@@ -245,7 +245,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
   <!-- Action list -->
   <div id="vList" hidden>
     <div class="tools">
-      <input class="inp" id="q" type="search" placeholder="Search product, bin, associate, order, owner" aria-label="Search">
+      <input class="inp" id="q" type="search" placeholder="Search product, bin, HU, associate, order, owner" aria-label="Search">
       <div class="chips" id="priChips" role="group" aria-label="Priority"></div>
       <div class="chips" id="stChips" role="group" aria-label="Action status"></div>
       <button type="button" class="btn" id="xlsBtn" style="margin-left:auto">Export action list</button>
@@ -293,6 +293,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -337,7 +338,7 @@ function startData(){
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.rows=null;S.days=new Map();S.acts=new Map();S.cfg={...DEF_CFG}}
 function load(f){
   if(!f)return;
-  if(!S.canLoad){toast("Only supervisors and admins can load an export.");return}
+  if(!S.canLoad){toast("Your user group cannot load an export.");return}
   if(S.busy)return;
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
@@ -368,7 +369,7 @@ function listRows(R){
     if(S.pri!=="All"&&r._p!==+S.pri)return false;
     if(S.kind!=="All"&&(S.kind==="short")!==(r.df>0))return false;
     if(S.st==="open"?r._s==="closed":S.st!=="all"&&r._s!==S.st)return false;
-    if(q){const a=r._a;const hay=norm([r.p,r.b,r.by,r.t,r.doc,r.wo,r.wv,a&&a.owner,a&&a.note].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
+    if(q){const a=r._a;const hay=norm([r.p,r.b,r.hu,r.by,r.t,r.doc,r.wo,r.wv,a&&a.owner,a&&a.note].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
     return true})}
 const SORTS={pri:r=>[r._p,-Math.abs(r.df)],dt:r=>[-r.dt,-r.tm],p:r=>[r.p,r.b],b:r=>[r.b,r.p],df:r=>[-r.df],by:r=>[r.by],s:r=>[STATUS.findIndex(x=>x[0]===r._s),r._p],o:r=>[norm(r._a&&r._a.owner)||"￿"]};
 function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i])return 1}return 0}
@@ -381,7 +382,7 @@ function render(){
   $("loadBtn").hidden=!S.canLoad;$("cfgBtn").hidden=!S.isAdmin;
   let newest=null;for(const d of S.days.values())if(!newest||d.at>newest.at)newest=d;
   const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} differences kept over ${S.days.size} ${S.days.size===1?"day":"days"} · last load <b>${esc(newest.file)}</b> ${esc(new Date(newest.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
-  $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${ROLE_LABEL[S.role]}</span><span>${live}</span>`;
+  $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${(S.who||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
   $("noData").hidden=has||S.rows===null;
   const hide=()=>["vList","vGroup","vDay"].forEach(id=>$(id).hidden=true);
   if(!has){$("noData").innerHTML=S.rows===null?"":`<strong>No differences loaded</strong><span>${S.canLoad?"Load the SAP warehouse task export with <b>Load SAP export</b>, or drag the file onto this page. The page picks out the lines with a difference and keeps them.":"A supervisor loads the SAP warehouse task export here. Once it is loaded, everyone signed in sees the differences."}</span>`;
@@ -407,13 +408,13 @@ function renderList(R){
   const rows=listRows(R),f=SORTS[S.sort]||SORTS.pri;rows.sort((a,b)=>S.dir*cmp(f(a),f(b)));
   $("cList").textContent=nf(rows.length,0);$("listHint").textContent=S.canEdit?"Select a row to set its status, owner and notes":"Select a row to see its details";
   const th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
-  let h="<thead><tr>"+th("pri","Pri",1)+th("dt","Confirmed",1)+th("p","Product",1)+th("b","Bin",1)+'<th class="t">Type</th><th>Asked</th><th>Confirmed</th>'+th("df","Difference")+th("by","Associate",1)+'<th class="t">Document</th>'+th("s","Status",1)+th("o","Owner",1)+'<th class="t">Notes</th></tr></thead><tbody>';
+  let h="<thead><tr>"+th("pri","Pri",1)+th("dt","Confirmed",1)+th("p","Product",1)+th("b","Bin",1)+'<th class="t" title="Handling unit the stock was on">HU</th><th class="t">Type</th><th>Asked</th><th>Confirmed</th>'+th("df","Difference")+th("by","Associate",1)+'<th class="t">Document</th>'+th("s","Status",1)+th("o","Owner",1)+'<th class="t">Notes</th></tr></thead><tbody>';
   for(const r of rows.slice(0,S.show)){const a=r._a||{};
     h+=`<tr class="click${r._s==="closed"?" closed":""}" data-k="${esc(keyOf(r))}"><td><span class="pill${r._p<3?" p"+r._p:" p3"}">P${r._p}</span></td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td>`
-      +`<td class="t">${esc(r.b)}${r._r>=REPEAT?` <span class="pill p2" title="This product has ${r._r} differences in this bin in the dates shown">×${r._r}</span>`:""}</td><td class="t"><span class="pill${r.df>0?"":" off"}">${kindOf(r)}</span></td>`
+      +`<td class="t">${esc(r.b)}${r._r>=REPEAT?` <span class="pill p2" title="This product has ${r._r} differences in this bin in the dates shown">×${r._r}</span>`:""}</td><td class="t">${esc(r.hu||"")}</td><td class="t"><span class="pill${r.df>0?"":" off"}">${kindOf(r)}</span></td>`
       +`<td>${nf(r.tg)}</td><td>${nf(r.ac)}</td><td class="n ${r.df>0?"neg":"pos"}">${r.df>0?"short "+nf(r.df):"over "+nf(-r.df)}</td><td class="t">${esc(r.by)}</td><td class="t">${esc(r.doc)}</td>`
       +`<td class="t"><span class="pill st-${r._s}">${SL[r._s]}</span></td><td class="t">${esc(a.owner||"")}</td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td></tr>`}
-  if(!rows.length)h+=`<tr><td colspan="13" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
+  if(!rows.length)h+=`<tr><td colspan="14" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="list">Show ${nf(Math.min(PAGE,rows.length-S.show),0)} more of ${nf(rows.length-S.show,0)}</button>`:""}
 function renderGroup(R){
@@ -440,7 +441,7 @@ function openDlg(k){
   const r=CUR.find(x=>keyOf(x)===k);if(!r)return;S.cur=r;const a=r._a||{};S.dStatus=r._s;
   $("dTitle").textContent=(r.p||"(blank product)")+" · bin "+(r.b||"—");
   const F=[["Type",kindOf(r)],["Asked",nf(r.tg)],["Confirmed",nf(r.ac)],["Difference",(r.df>0?"short ":"over ")+nf(Math.abs(r.df))],["Priority","P"+r._p],["Confirmed",mdyDay(r.dt)+" "+hm(r.tm)],["Associate",r.by||"—"],
-    ["Warehouse task",r.t],["Warehouse order",r.wo||"—"],["Document",r.doc||"—"],["Wave",r.wv||"—"],["Pull header",r.ph||"—"],["Process",[r.cat,r.pt].filter(Boolean).join(" · ")||"—"],["Activity area",r.aa||"—"],["Same bin and product",r._r+" in dates shown"]];
+    ["Handling unit",r.hu||"—"],["Warehouse task",r.t],["Warehouse order",r.wo||"—"],["Document",r.doc||"—"],["Wave",r.wv||"—"],["Pull header",r.ph||"—"],["Process",[r.cat,r.pt].filter(Boolean).join(" · ")||"—"],["Activity area",r.aa||"—"],["Same bin and product",r._r+" in dates shown"]];
   $("dFacts").innerHTML=F.map(f=>`<div><b>${f[0]}</b><span>${esc(f[1])}</span></div>`).join("");
   $("dOwner").value=a.owner||"";$("dNoteIn").value=a.note||"";
   $("dWho").textContent=a.at?"Last updated "+new Date(a.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+(a.byName?" by "+a.byName:""):"";
@@ -452,7 +453,7 @@ $("dSave").addEventListener("click",async()=>{
   const r=S.cur;if(!r||!S.canEdit)return;const {Fs,fs}=S.fb,k=keyOf(r);$("dSave").disabled=true;
   try{await Fs.setDoc(Fs.doc(fs,"invact",docId(k)),{k:k.slice(0,600),status:S.dStatus,owner:str($("dOwner").value,40),note:str($("dNoteIn").value,500),p:r.p.slice(0,60),b:r.b.slice(0,60),
       by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()});$("dlg").close();toast("Saved")}
-  catch(e){$("dErr").textContent=e&&e.code==="permission-denied"?"Firebase refused the change. Your role may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";$("dErr").hidden=false}
+  catch(e){$("dErr").textContent=e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";$("dErr").hidden=false}
   finally{$("dSave").disabled=false}});
 
 /* ---------- thresholds (admins) ---------- */
@@ -467,10 +468,10 @@ $("cSave").addEventListener("click",async()=>{
 $("xlsBtn").addEventListener("click",()=>{
   if(!CUR.length)return;const rows=listRows(CUR),f=SORTS[S.sort]||SORTS.pri;rows.sort((a,b)=>S.dir*cmp(f(a),f(b)));
   const PN={1:"High",2:"Medium",3:"Low"},ST={new:"Not Started",recount:"In Progress",research:"In Progress",post:"In Progress",closed:"Complete"};
-  const head=["#","Category","Action Item","Details / Scope","Owner","Priority","Status","Action status","Notes / Updates","Confirmed on","Time","Product","Source bin","Type","Asked qty","Confirmed qty","Difference","Associate","Warehouse task","Warehouse order","Document","Wave","Pull header ID","Process type","Same bin and product"];
+  const head=["#","Category","Action Item","Details / Scope","Owner","Priority","Status","Action status","Notes / Updates","Confirmed on","Time","Product","Source bin","Handling unit","Type","Asked qty","Confirmed qty","Difference","Associate","Warehouse task","Warehouse order","Document","Wave","Pull header ID","Process type","Same bin and product"];
   const out=[head].concat(rows.map((r,i)=>{const a=r._a||{};return [i+1,"Inventory Control","Count bin "+(r.b||"?")+" for "+(r.p||"(blank product)")+": "+kindOf(r).toLowerCase()+" of "+nf(Math.abs(r.df)),
     "Task asked for "+nf(r.tg)+", "+nf(r.ac)+" confirmed by "+(r.by||"?")+" on "+mdyDay(r.dt)+". Priority P"+r._p+"."+(r._r>=REPEAT?" "+r._r+" differences for this product in this bin.":""),a.owner||"",PN[r._p],ST[r._s],SL[r._s],a.note||"",
-    mdyDay(r.dt),hm(r.tm),r.p,r.b,kindOf(r),r.tg,r.ac,r.df,r.by,r.t,r.wo,r.doc,r.wv,r.ph,r.pt,r._r]}));
+    mdyDay(r.dt),hm(r.tm),r.p,r.b,r.hu||"",kindOf(r),r.tg,r.ac,r.df,r.by,r.t,r.wo,r.doc,r.wv,r.ph,r.pt,r._r]}));
   const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[4,16,52,52,14,9,12,13,40][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Inventory actions");
   const t=new Date();XLSX.writeFile(wb,"CEVA Inventory Actions "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx");
@@ -542,10 +543,11 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
     if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
     showGate("wait","Checking access…");
     reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
-    roleUnsub=Fs.onSnapshot(Fs.doc(fs,"roles",user.uid),{includeMetadataChanges:true},snap=>{
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"differences",snap=>{
       const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
-      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=S.canEdit=role==="supervisor"||role==="admin";S.isAdmin=role==="admin";
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
       if(first){startData();showGate("ready")}
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
