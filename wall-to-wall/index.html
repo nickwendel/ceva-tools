@@ -347,6 +347,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
           <button type="button" class="btn" id="bAssign" hidden>Assign</button>
           <button type="button" class="btn" id="bPrint" hidden>Print count sheets</button>
           <button type="button" class="btn" id="bRecount" hidden>Print recount sheets</button>
+          <button type="button" class="btn ghost" id="bRemove" hidden>Remove from the count</button>
         </div>
         <div class="scroll"><table id="tSheets"></table></div></div></section>
   </div>
@@ -411,7 +412,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
           </div>
           <div class="ag" id="planTiles"></div>
           <div id="planNotes"></div>
-          <p class="hint" style="margin-top:.6em">A zone is one aisle. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. Untick a zone to leave it out of the count, for example system-only locations.</p>
+          <p class="hint" style="margin-top:.6em">A zone is one aisle. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. These and aisles 50 and up are not physical locations, so they start unticked; tick one to count it anyway. A zone can also be removed after the count has started, from Count sheets.</p>
           <div class="scroll"><table id="tPlan"></table></div>
           <div class="co-bar"><p id="planText"></p><button type="button" class="btn primary" id="bStart">Start the count</button></div>
         </div>
@@ -547,7 +548,10 @@ async function takeFiles(list){const out=[];
       if(x.kind==="hu"){S.files.hu=f.name;out.push(f.name+" is the handling unit list. It is not needed, so it was not used.")}
       else{S.files[x.kind]=x;out.push(f.name+": "+(x.kind==="bins"?cnt(x.rows.length,"location"):cnt(x.rows.length,"stock line"))+".")}}
     catch(e){out.push(f.name+(e.message==="empty"?" has no lines.":" is not a storage bin export or a stock export, so it was not used."))}}
-  buildPlan();render();toast(out.join(" "),9000)}
+  buildPlan();
+  /* not physical, so left out unless ticked: locations outside the aisles (docks, staging, system locations) and aisles 50 and up */
+  if(S.plan){S.off.clear();S.plan.zones.forEach(z=>{if(!z.rack||(/^A\d+$/.test(z.id)&&+z.id.slice(1)>=50))S.off.add(z.id)})}
+  render();toast(out.join(" "),9000)}
 function buildPlan(){const F=S.files;if(!F.bins||!F.stock){S.plan=null;return}
   const size=+$("sSize").value||40,L=new Map();let extra=0;
   for(const r of F.bins.rows)if(!L.has(r.b))L.set(r.b,{b:r.b,t:r.t,blk:r.blk,lines:new Map()});
@@ -636,11 +640,13 @@ function filtered(e,L){const q=norm(S.fQ);return L.filter(x=>(S.fZone===""||x.z=
   &&(!q||norm(sheetNo(x)+" "+x.no+" "+x.f+" "+x.t+" "+(x.who||"")+" "+e.zones[x.z]).includes(q)))}
 const picked=(e,L)=>{const F=filtered(e,L),P=F.filter(x=>S.sel.has(x.id));return P.length?P:F};
 function drawSheets(e,L){const F=filtered(e,L),ed=S.canEdit&&isOpen(e),nSel=F.filter(x=>S.sel.has(x.id)).length,n=nSel||F.length;
-  if($("fZone").options.length!==e.zones.length+1||$("fZone").dataset.ev!==S.evId){$("fZone").dataset.ev=S.evId;$("fZone").innerHTML='<option value="">Every zone</option>'+e.zones.map((z,i)=>`<option value="${i}">${esc(z)}</option>`).join("")}
+  const zs=[...new Set(L.map(x=>x.z))].sort((a,b)=>a-b),zk=S.evId+"|"+zs.join(",");if(S.fZone!==""&&!zs.includes(+S.fZone)){S.fZone="";return drawSheets(e,L)}
+  if($("fZone").dataset.ev!==zk){$("fZone").dataset.ev=zk;$("fZone").innerHTML='<option value="">Every zone</option>'+zs.map(i=>`<option value="${i}">${esc(e.zones[i])}</option>`).join("")}
   $("fZone").value=S.fZone;if(!$("fStat").options.length)$("fStat").innerHTML=STATS.map(s=>`<option value="${s[0]}">${s[1]}</option>`).join("");$("fStat").value=S.fStat;
   $("cSheets").textContent=F.length===L.length?fmt(L.length):fmt(F.length)+" of "+fmt(L.length);
   $("shHint").textContent=nSel?cnt(nSel,"sheet")+" ticked":"Tick sheets to assign or print them, or use the filters and act on everything listed";
   $("bAssign").hidden=!ed;$("bPrint").hidden=$("bRecount").hidden=!S.canEdit;
+  $("bRemove").hidden=!(S.isFull&&isOpen(e));$("bRemove").textContent="Remove from the count ("+n+")";
   $("bAssign").textContent="Assign ("+n+")";$("bPrint").textContent="Print count sheets ("+n+")";
   const nr=(nSel?F.filter(x=>S.sel.has(x.id)):F).filter(x=>x.v).length;$("bRecount").textContent="Print recount sheets ("+nr+")";$("bRecount").disabled=!nr;
   $("tSheets").innerHTML=`<thead><tr><th style="width:2em"><input type="checkbox" id="selAll" aria-label="Tick every sheet listed"${F.length&&nSel===F.length?" checked":""}></th><th class="t">Sheet</th><th class="t">Zone</th><th class="t">Locations</th><th>Lines</th><th class="t">Status</th><th class="t">Counted</th><th>Recounts</th><th>Variances</th><th class="t">Assigned to</th><th class="t">Printed</th><th class="t">Last saved</th></tr></thead><tbody>`
@@ -882,6 +888,17 @@ $("bAssign").addEventListener("click",()=>{const e=ev(),P=picked(e,sheetList(e))
       if(Object.keys(u).length){u.u=Date.now();await S.fb.Fs.updateDoc(evRef(),u)}S.sel.clear();toast(who?cnt(P.length,"sheet")+" assigned to "+who+".":"Name cleared on "+cnt(P.length,"sheet")+".")}})});
 $("bPrint").addEventListener("click",()=>{const e=ev();if(S.canEdit)showSheets(picked(e,sheetList(e)))});
 $("bRecount").addEventListener("click",()=>{const e=ev();if(S.canEdit)showSheets(picked(e,sheetList(e)).filter(x=>x.v),true)});
+/* Take sheets out of a running count: locations that are not physical (system locations, virtual aisles). The sheets and
+   anything entered on them are deleted and the totals are worked out again from the sheets that are left. */
+$("bRemove").addEventListener("click",()=>{const e=ev(),All=sheetList(e),P=picked(e,All);if(!S.isFull||!isOpen(e)||!P.length)return;
+  if(P.length>=All.length){toast("That is every sheet. To drop the whole count, delete it under Close out.");return}
+  const zn=[...new Set(P.map(x=>e.zones[x.z]))],done=P.filter(x=>x.c).length;
+  ask({title:"Remove "+cnt(P.length,"sheet")+" from the count?",text:(zn.length<=6?zn.join(", "):zn.slice(0,6).join(", ")+" and "+(zn.length-6)+" more zones")+". "+cnt(P.reduce((a,x)=>a+x.bn,0),"location")+" will no longer be part of this count"+(done?", and the counts already entered on "+cnt(done,"sheet")+" are deleted":"")+". This cannot be undone. Type REMOVE to confirm.",
+    label:"Type REMOVE",ok:"Remove from the count",check:v=>v!=="REMOVE"?"Type REMOVE in capitals to confirm.":"",
+    run:async()=>{const {Fs,fs}=S.fb,id=S.evId,gone=new Set(P.map(x=>x.id)),K=All.filter(x=>!gone.has(x.id)),t=totals(K),now=Date.now(),u={u:now,"tot.sheets":K.length,"tot.bins":t.bn,"tot.rows":t.r,"tot.units":t.su};
+      P.forEach(x=>u["sh."+x.id]=Fs.deleteField());await Fs.updateDoc(evRef(),u);
+      const ids=[...gone];for(let i=0;i<ids.length;i+=300){const b=Fs.writeBatch(fs);ids.slice(i,i+300).forEach(s=>b.delete(Fs.doc(fs,COL,id,"sheets",s)));await b.commit()}
+      ids.forEach(s=>S.cache.delete(id+"/"+s));S.sel.clear();S.fQ="";$("fQ").value="";S.fStat="";toast(cnt(P.length,"sheet")+" removed from the count. "+cnt(K.length,"sheet")+" left.")}})});
 $("bClose").addEventListener("click",()=>{const e=ev(),T=totals(sheetList(e)),left=T.n0+T.n1,openItems=left||T.v;if(!S.isFull||!isOpen(e))return;
   ask({title:"Close "+e.name+"?",text:(openItems?"Still open: "+[left?cnt(left,"sheet")+" not fully counted":"",T.v?cnt(T.v,"line")+" needing a recount":""].filter(Boolean).join(" and ")+". Say why it is being closed anyway. ":"Every sheet is counted and every difference recounted. ")+"Closing locks the counts. It can be reopened.",
     label:openItems?"Reason for closing with open items":"Note (optional)",ok:"Close the count",check:v=>openItems&&v.length<5?"Give a reason for closing with open items.":"",
