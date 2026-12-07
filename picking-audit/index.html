@@ -281,7 +281,7 @@ select.sel{max-width:15rem;min-height:2.4rem;padding:.3rem .6rem;font-size:13.5p
   <!-- Pick list -->
   <div id="vList" hidden>
     <div class="tools">
-      <input class="inp" id="q" type="search" placeholder="Search product, bin, associate, order, task" aria-label="Search">
+      <input class="inp" id="q" type="search" placeholder="Search product, bin, HU, associate, order, task" aria-label="Search">
       <select class="inp sel" id="who" aria-label="Associate"></select>
       <span style="margin-left:auto;display:flex;gap:.6em;flex-wrap:wrap"><button type="button" class="btn" id="addVar" hidden>Enter a variance</button><button type="button" class="btn" id="xlsBtn">Export to Excel</button><button type="button" class="btn primary" id="printBtn">Print correct bins form</button></span>
     </div>
@@ -408,7 +408,7 @@ function listRows(R,all){
   return R.filter(r=>{
     if(S.who&&r.by!==S.who)return false;
     if(!all&&r._v!==wantVar)return false;
-    if(q){const a=r._a;const hay=norm([r.p,r.d,r.s,r.b,r.by,r.t,r.wo,r.wv,a&&a.note,r._v?VL[r._vt]:""].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
+    if(q){const a=r._a;const hay=norm([r.p,r.d,r.s,r.hu,r.b,r.by,r.t,r.wo,r.wv,a&&a.note,r._v?VL[r._vt]:""].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
     return true})}
 const SORTS={dt:r=>[r.dt,r.tm],by:r=>[r.by,r.dt,r.tm],p:r=>[r.p,r.s],b:r=>[r.s,r.dt,r.tm],q:r=>[-r.q],res:r=>[r._s==="error"?0:1,r.by]};
 function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i])return 1}return 0}
@@ -449,17 +449,17 @@ function renderList(R){
   const th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
   let h;
   if(isVar){
-    h="<thead><tr>"+th("b","Bin",1)+th("p","Product",1)+th("by","Associate",1)+th("dt","Picked",1)+'<th>Qty asked</th>'+th("q","Qty picked")+'<th>Difference</th><th>Qty found</th><th class="t">Variance</th><th class="t">Notes</th><th class="t">Whse order</th><th class="t">Entered by</th></tr></thead><tbody>';
+    h="<thead><tr>"+th("b","Bin",1)+'<th class="t" title="Handling unit the stock was picked from">HU</th>'+th("p","Product",1)+th("by","Associate",1)+th("dt","Picked",1)+'<th>Qty asked</th>'+th("q","Qty picked")+'<th>Difference</th><th>Qty found</th><th class="t">Variance</th><th class="t">Notes</th><th class="t">Whse order</th><th class="t">Entered by</th></tr></thead><tbody>';
     for(const r of rows.slice(0,S.show)){const a=r._a||{},d=r.tg?r.q-r.tg:0;
-      h+=`<tr class="click" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.s)}</td><td class="t n" title="${esc(r.d||"")}">${esc(r.p||"(blank)")}</td><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td>${nf(r.tg||r.q)}</td><td>${nf(r.q)}</td><td class="n ${d<0?"neg":d>0?"pos":""}">${d?(d>0?"+":"")+nf(d):""}</td><td class="n">${a.found==null?"":nf(a.found)}</td>`
+      h+=`<tr class="click" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.s)}</td><td class="t">${esc(r.hu||"")}</td><td class="t n" title="${esc(r.d||"")}">${esc(r.p||"(blank)")}</td><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td>${nf(r.tg||r.q)}</td><td>${nf(r.q)}</td><td class="n ${d<0?"neg":d>0?"pos":""}">${d?(d>0?"+":"")+nf(d):""}</td><td class="n">${a.found==null?"":nf(a.found)}</td>`
         +`<td class="t">${resPill(r)}</td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td><td class="t">${esc(r.wo)}</td><td class="t">${esc(r._s==="error"?a.byName||"":"")}</td></tr>`}
-    if(!rows.length)h+=`<tr><td colspan="12" class="t" style="color:var(--muted)">${S.q||S.who?"No variances match these filters.":"No short or over picks for these dates, so every bin counts as correct."}</td></tr>`;
+    if(!rows.length)h+=`<tr><td colspan="13" class="t" style="color:var(--muted)">${S.q||S.who?"No variances match these filters.":"No short or over picks for these dates, so every bin counts as correct."}</td></tr>`;
   }else{
-    h="<thead><tr>"+th("b","Bin",1)+th("p","Product",1)+th("q","Qty picked")+th("by","Associate",1)+th("dt","Picked",1)+'<th class="t">To</th><th class="t">Type</th><th class="t">Whse order</th><th class="t">Task</th><th class="t">Audit</th></tr></thead><tbody>';
+    h="<thead><tr>"+th("b","Bin",1)+'<th class="t" title="Handling unit the stock was picked from">HU</th>'+th("p","Product",1)+th("q","Qty picked")+th("by","Associate",1)+th("dt","Picked",1)+'<th class="t">To</th><th class="t">Type</th><th class="t">Whse order</th><th class="t">Task</th><th class="t">Audit</th></tr></thead><tbody>';
     for(const r of rows.slice(0,S.show))
-      h+=`<tr class="click" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.s)}</td><td class="t n" title="${esc(r.d||"")}">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td>`
+      h+=`<tr class="click" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.s)}</td><td class="t">${esc(r.hu||"")}</td><td class="t n" title="${esc(r.d||"")}">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td>`
         +`<td class="t">${esc(r.b)}</td><td class="t">${esc(r.pt)}</td><td class="t">${esc(r.wo)}</td><td class="t">${esc(r.t)}</td><td class="t">${resPill(r)}</td></tr>`;
-    if(!rows.length)h+=`<tr><td colspan="10" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
+    if(!rows.length)h+=`<tr><td colspan="11" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
   }
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="list">Show ${nf(Math.min(PAGE,rows.length-S.show),0)} more of ${nf(rows.length-S.show,0)}</button>`:""}
@@ -488,7 +488,7 @@ function renderNote(){
 function openDlg(k){
   const r=CUR.find(x=>keyOf(x)===k);if(!r)return;S.cur=r;const a=r._a||{};S.dRes=r._s==="error"||S.canEdit?"error":"ok";S.dType=TL[a.type]?a.type:r.tg?"qty":"";
   $("dTitle").textContent=(r.p||"(blank product)")+" · picked from "+r.s;
-  const F=[["Associate",r.by||"—"],["Picked",mdyDay(r.dt)+" "+hm(r.tm)],["Picked from",r.s],["Quantity picked",nf(r.q)],["Product",r.p||"—"],["Description",r.d||"—"],
+  const F=[["Associate",r.by||"—"],["Picked",mdyDay(r.dt)+" "+hm(r.tm)],["Picked from",r.s],["Handling unit",r.hu||"—"],["Quantity picked",nf(r.q)],["Product",r.p||"—"],["Description",r.d||"—"],
     ["Warehouse order",r.wo||"—"],["Task",r.t],["Process type",r.pt||"—"]];
   if(r.tg)F.splice(4,0,["Quantity asked",nf(r.tg)]);if(r.b)F.push(["To",r.b]);if(r.wv)F.push(["Wave",r.wv]);
   $("dFacts").innerHTML=F.map(f=>`<div><b>${f[0]}</b><span>${esc(f[1])}</span></div>`).join("");
@@ -529,8 +529,8 @@ function renderClose(R){
     :`<b>${nf(n,0)}</b> ${one(n)} for ${esc(rangeText())} ${n===1?"is":"are"} not closed out yet. Someone in a group that can enter audit results closes out the audit.${was}`;
   const b=$("coBtn");b.hidden=!S.canEdit||!n;b.textContent=`Close out ${nf(n,0)} ${one(n)}`;
   errs.sort((a,b)=>cmp([a.by,a.dt,a.tm],[b.by,b.dt,b.tm]));$("cCoErr").textContent=nf(errs.length,0);
-  $("tCoErr").innerHTML=errs.length?'<thead><tr><th class="t">Associate</th><th class="t">Picked</th><th class="t">Product</th><th>Qty</th><th class="t">Bin</th><th class="t">What was wrong</th><th class="t">Notes</th><th class="t">Entered by</th></tr></thead><tbody>'
-    +errs.map(r=>{const a=r._a;return `<tr class="click hot" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.s||"")}</td><td class="t"><span class="pill p1">${esc(TL[a.type]||"Variance")}</span></td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td><td class="t">${esc(a.byName||"")}</td></tr>`}).join("")+"</tbody>"
+  $("tCoErr").innerHTML=errs.length?'<thead><tr><th class="t">Associate</th><th class="t">Picked</th><th class="t">Product</th><th>Qty</th><th class="t">Bin</th><th class="t">HU</th><th class="t">What was wrong</th><th class="t">Notes</th><th class="t">Entered by</th></tr></thead><tbody>'
+    +errs.map(r=>{const a=r._a;return `<tr class="click hot" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.s||"")}</td><td class="t">${esc(r.hu||"")}</td><td class="t"><span class="pill p1">${esc(TL[a.type]||"Variance")}</span></td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td><td class="t">${esc(a.byName||"")}</td></tr>`}).join("")+"</tbody>"
     :'<tbody><tr><td class="t" style="color:var(--muted)">No variances are entered for these dates.</td></tr></tbody>'}
 function openClose(){
   if(!S.canEdit)return;enrich(CUR);const left=CUR.filter(r=>r._o),n=left.length;if(!n)return;
@@ -562,14 +562,14 @@ function buildSheet(){
     <div class="sh-sign"><span>Audited by</span><i></i><span>Date</span><i class="sm"></i><span>Shift</span><i class="sm"></i></div>`;
   if(isVar){const blank=5;
     $("sheet").innerHTML=head("PICKING AUDIT: VARIANCE FORM",`${nf(rows.length,0)} short and over ${rows.length===1?"pick":"picks"}`)
-      +`<table><thead><tr><th>#</th><th>Bin</th><th>Product</th><th>Associate</th><th>Picked</th><th class="r">Qty asked</th><th class="r">Qty picked</th><th class="r">Diff</th><th>Variance</th><th class="r">Qty found in bin</th><th>What was found</th></tr></thead><tbody>`
-      +rows.map((r,i)=>{const a=r._a||{},d=r.tg?r.q-r.tg:0;return `<tr><td>${i+1}</td><td><b>${esc(r.s)}</b></td><td><b>${esc(r.p||"")}</b></td><td>${esc(r.by)}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td class="r">${nf(r.tg||r.q)}</td><td class="r">${nf(r.q)}</td><td class="r"><b>${d?(d>0?"+":"")+nf(d):""}</b></td><td>${esc(VL[r._vt])}</td><td class="r">${a.found==null?"":nf(a.found)}</td><td class="w">${esc(a.note||"")}</td></tr>`}).join("")
+      +`<table><thead><tr><th>#</th><th>Bin</th><th>HU</th><th>Product</th><th>Associate</th><th>Picked</th><th class="r">Qty asked</th><th class="r">Qty picked</th><th class="r">Diff</th><th>Variance</th><th class="r">Qty found in bin</th><th>What was found</th></tr></thead><tbody>`
+      +rows.map((r,i)=>{const a=r._a||{},d=r.tg?r.q-r.tg:0;return `<tr><td>${i+1}</td><td><b>${esc(r.s)}</b></td><td>${esc(r.hu||"")}</td><td><b>${esc(r.p||"")}</b></td><td>${esc(r.by)}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td class="r">${nf(r.tg||r.q)}</td><td class="r">${nf(r.q)}</td><td class="r"><b>${d?(d>0?"+":"")+nf(d):""}</b></td><td>${esc(VL[r._vt])}</td><td class="r">${a.found==null?"":nf(a.found)}</td><td class="w">${esc(a.note||"")}</td></tr>`}).join("")
       +'<tr class="blank"><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td class="w"></td></tr>'.repeat(blank)
       +`</tbody></table><p class="sh-foot">These picks were confirmed short or over in SAP. Count each bin and write what was found. Use the blank lines for any other bin that does not match (${TYPES.map(t=>t[1].toLowerCase()).join(", ")}). Enter what was found in the Picking audit tool under Variances, then close out.</p>`;
     return 1}
   $("sheet").innerHTML=head("PICKING AUDIT: CORRECT BINS",`${nf(rows.length,0)} ${rows.length===1?"pick":"picks"} out of storage bins`)
-    +`<table><thead><tr><th>#</th><th>Bin</th><th>Product</th><th class="r">Qty picked</th><th>Picked</th><th>Associate</th><th>Whse order</th><th class="c">Checked</th></tr></thead><tbody>`
-    +rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.s)}</b></td><td><b>${esc(r.p||"")}</b></td><td class="r">${nf(r.q)}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td>${esc(r.by)}</td><td>${esc(r.wo)}</td><td class="c"><span class="box"></span></td></tr>`).join("")
+    +`<table><thead><tr><th>#</th><th>Bin</th><th>HU</th><th>Product</th><th class="r">Qty picked</th><th>Picked</th><th>Associate</th><th>Whse order</th><th class="c">Checked</th></tr></thead><tbody>`
+    +rows.map((r,i)=>`<tr><td>${i+1}</td><td><b>${esc(r.s)}</b></td><td>${esc(r.hu||"")}</td><td><b>${esc(r.p||"")}</b></td><td class="r">${nf(r.q)}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td>${esc(r.by)}</td><td>${esc(r.wo)}</td><td class="c"><span class="box"></span></td></tr>`).join("")
     +`</tbody></table><p class="sh-foot">Tick each bin as it is checked. The quantity picked matched the task on every line here, so nothing needs entering. Short and over picks are on the Variance form; write any other bin that does not match there too.</p>`;
   return rows.length}
 $("printBtn").addEventListener("click",()=>{if(!buildSheet()){toast("There are no picks in the list to print.");return}window.print()});
@@ -579,9 +579,9 @@ window.addEventListener("beforeprint",()=>{if(S.role&&CUR.length)buildSheet()});
 /* ---------- Excel ---------- */
 $("xlsBtn").addEventListener("click",()=>{
   const rows=sorted(CUR,true);if(!rows.length)return;
-  const head=["Picked on","Time","Associate","Picked from","Product","Description","Qty picked","Qty asked","Variance","To","Process type","Warehouse order","Wave","Task","Audit result","What was wrong","Qty found","Notes","Entered by","Entered on"];
-  const out=[head].concat(rows.map(r=>{const a=r._a||{};return [mdyDay(r.dt),hm(r.tm),r.by,r.s,r.p,r.d||"",r.q,r.tg||r.q,r._v?VL[r._vt]:"",r.b,r.pt,r.wo,r.wv||"",r.t,RL[r._s],r._s==="error"?TL[a.type]||"":"",r._s==="error"&&a.found!=null?a.found:"",a.note||"",a.byName||"",a.at?stamp(a.at):""]}));
-  const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[12,7,14,14,16,26,9,9,16,14,8,14,12,14,12,20,10,40,16,16][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
+  const head=["Picked on","Time","Associate","Picked from","Handling unit","Product","Description","Qty picked","Qty asked","Variance","To","Process type","Warehouse order","Wave","Task","Audit result","What was wrong","Qty found","Notes","Entered by","Entered on"];
+  const out=[head].concat(rows.map(r=>{const a=r._a||{};return [mdyDay(r.dt),hm(r.tm),r.by,r.s,r.hu||"",r.p,r.d||"",r.q,r.tg||r.q,r._v?VL[r._vt]:"",r.b,r.pt,r.wo,r.wv||"",r.t,RL[r._s],r._s==="error"?TL[a.type]||"":"",r._s==="error"&&a.found!=null?a.found:"",a.note||"",a.byName||"",a.at?stamp(a.at):""]}));
+  const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[12,7,14,14,14,16,26,9,9,16,14,8,14,12,14,12,20,10,40,16,16][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Picks");
   const L=byUser(CUR).sort((a,b)=>b.err-a.err||b.n-a.n);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Associate","Picks","Units","Correct","Variances","Variance rate"]].concat(L.map(o=>[o.k,o.n,o.units,o.ok,o.err,o.n?Math.round(o.err/o.n*1000)/1000:""]))),"By associate");

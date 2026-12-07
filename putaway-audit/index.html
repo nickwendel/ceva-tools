@@ -280,7 +280,7 @@ select.sel{max-width:15rem;min-height:2.4rem;padding:.3rem .6rem;font-size:13.5p
   <!-- Putaway list -->
   <div id="vList" hidden>
     <div class="tools">
-      <input class="inp" id="q" type="search" placeholder="Search product, bin, associate, order, task" aria-label="Search">
+      <input class="inp" id="q" type="search" placeholder="Search product, bin, HU, associate, order, task" aria-label="Search">
       <select class="inp sel" id="who" aria-label="Associate"></select>
       <div class="chips" id="resChips" role="group" aria-label="Audit result"></div>
       <span style="margin-left:auto;display:flex;gap:.6em;flex-wrap:wrap"><button type="button" class="btn" id="xlsBtn">Export to Excel</button><button type="button" class="btn primary" id="printBtn">Print audit sheet</button></span>
@@ -405,7 +405,7 @@ function listRows(R){
   return R.filter(r=>{
     if(S.who&&r.by!==S.who)return false;
     if(S.res!=="all"&&r._s!==S.res)return false;
-    if(q){const a=r._a;const hay=norm([r.p,r.d,r.b,r.by,r.t,r.t2,r.wo,a&&a.note,a&&TL[a.type]].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
+    if(q){const a=r._a;const hay=norm([r.p,r.d,r.b,r.hu,r.by,r.t,r.t2,r.wo,a&&a.note,a&&TL[a.type]].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
     return true})}
 const SORTS={dt:r=>[r.dt,r.tm],by:r=>[r.by,r.dt,r.tm],p:r=>[r.p,r.b],b:r=>[r.b,r.p],q:r=>[-r.q],res:r=>[r._s==="error"?0:1,r.by]};
 function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i])return 1}return 0}
@@ -445,12 +445,12 @@ function renderList(R){
   const rows=LIST=sorted(R);
   $("cList").textContent=nf(rows.length,0);$("listHint").textContent=S.canEdit?"Every line counts as correct. Select a row to enter an error":"Select a row to see its details";
   const th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
-  let h="<thead><tr>"+th("dt","Put away",1)+th("by","Associate",1)+th("p","Product",1)+th("q","Qty")+th("b","Put away to",1)+'<th class="t">From</th><th class="t">Move</th><th class="t">Whse order</th><th class="t">Task</th>'+th("res","Audit",1)+'<th class="t">Notes</th></tr></thead><tbody>';
+  let h="<thead><tr>"+th("dt","Put away",1)+th("by","Associate",1)+th("p","Product",1)+th("q","Qty")+th("b","Put away to",1)+'<th class="t" title="Handling unit that was put away">HU</th><th class="t">From</th><th class="t">Move</th><th class="t">Whse order</th><th class="t">Task</th>'+th("res","Audit",1)+'<th class="t">Notes</th></tr></thead><tbody>';
   for(const r of rows.slice(0,S.show)){const a=r._a||{};
     h+=`<tr class="click${r._s==="error"?" hot":""}" data-k="${esc(keyOf(r))}"><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.by)}</td><td class="t n" title="${esc(r.d||"")}">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td>`
-      +`<td class="t n">${esc(r.b||"(not in export)")}</td><td class="t">${esc(r.s)}</td><td class="t">${esc(r.cat)}${r.pt?" "+esc(r.pt):""}</td><td class="t">${esc(r.wo)}</td><td class="t">${esc(r.t2||r.t)}</td>`
+      +`<td class="t n">${esc(r.b||"(not in export)")}</td><td class="t">${esc(r.hu||"")}</td><td class="t">${esc(r.s)}</td><td class="t">${esc(r.cat)}${r.pt?" "+esc(r.pt):""}</td><td class="t">${esc(r.wo)}</td><td class="t">${esc(r.t2||r.t)}</td>`
       +`<td class="t">${resPill(r)}</td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td></tr>`}
-  if(!rows.length)h+=`<tr><td colspan="11" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
+  if(!rows.length)h+=`<tr><td colspan="12" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="list">Show ${nf(Math.min(PAGE,rows.length-S.show),0)} more of ${nf(rows.length-S.show,0)}</button>`:""}
 function byUser(R){const m=new Map();
@@ -478,7 +478,7 @@ function renderNote(){
 function openDlg(k){
   const r=CUR.find(x=>keyOf(x)===k);if(!r)return;S.cur=r;const a=r._a||{};S.dRes=r._s==="error"||S.canEdit?"error":"ok";S.dType=TL[a.type]?a.type:"";
   $("dTitle").textContent=(r.p||"(blank product)")+" · put away to "+(r.b||"—");
-  const F=[["Associate",r.by||"—"],["Put away",mdyDay(r.dt)+" "+hm(r.tm)],["Quantity",nf(r.q)],["Put away to",r.b||"(not in export)"],["From",r.s],["Product",r.p||"—"],["Description",r.d||"—"],
+  const F=[["Associate",r.by||"—"],["Put away",mdyDay(r.dt)+" "+hm(r.tm)],["Quantity",nf(r.q)],["Put away to",r.b||"(not in export)"],["Handling unit",r.hu||"—"],["From",r.s],["Product",r.p||"—"],["Description",r.d||"—"],
     ["Warehouse order",r.wo||"—"],["Task",r.t2?r.t+" / "+r.t2:r.t],["Move",[r.cat,r.pt].filter(Boolean).join(" · ")||"—"]];
   if(r.by0)F.push(["Picked up by",r.by0]);
   $("dFacts").innerHTML=F.map(f=>`<div><b>${f[0]}</b><span>${esc(f[1])}</span></div>`).join("");
@@ -519,8 +519,8 @@ function renderClose(R){
     :`<b>${nf(n,0)}</b> ${one(n)} for ${esc(rangeText())} ${n===1?"is":"are"} not closed out yet. Someone in a group that can enter audit results closes out the audit.${was}`;
   const b=$("coBtn");b.hidden=!S.canEdit||!n;b.textContent=`Close out ${nf(n,0)} ${one(n)}`;
   errs.sort((a,b)=>cmp([a.by,a.dt,a.tm],[b.by,b.dt,b.tm]));$("cCoErr").textContent=nf(errs.length,0);
-  $("tCoErr").innerHTML=errs.length?'<thead><tr><th class="t">Associate</th><th class="t">Put away</th><th class="t">Product</th><th>Qty</th><th class="t">Bin</th><th class="t">What was wrong</th><th class="t">Notes</th><th class="t">Entered by</th></tr></thead><tbody>'
-    +errs.map(r=>{const a=r._a;return `<tr class="click hot" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.b||"")}</td><td class="t"><span class="pill p1">${esc(TL[a.type]||"Error")}</span></td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td><td class="t">${esc(a.byName||"")}</td></tr>`}).join("")+"</tbody>"
+  $("tCoErr").innerHTML=errs.length?'<thead><tr><th class="t">Associate</th><th class="t">Put away</th><th class="t">Product</th><th>Qty</th><th class="t">Bin</th><th class="t">HU</th><th class="t">What was wrong</th><th class="t">Notes</th><th class="t">Entered by</th></tr></thead><tbody>'
+    +errs.map(r=>{const a=r._a;return `<tr class="click hot" data-k="${esc(keyOf(r))}"><td class="t n">${esc(r.by)}</td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td><td>${nf(r.q)}</td><td class="t n">${esc(r.b||"")}</td><td class="t">${esc(r.hu||"")}</td><td class="t"><span class="pill p1">${esc(TL[a.type]||"Error")}</span></td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td><td class="t">${esc(a.byName||"")}</td></tr>`}).join("")+"</tbody>"
     :'<tbody><tr><td class="t" style="color:var(--muted)">No errors are entered for these dates.</td></tr></tbody>'}
 function openClose(){
   if(!S.canEdit)return;enrich(CUR);const left=CUR.filter(r=>r._o),n=left.length;if(!n)return;
@@ -550,8 +550,8 @@ function buildSheet(){
   const flt=[rangeText(),who,S.res!=="all"?RL[S.res]+" only":"",S.q?"search “"+S.q+"”":""].filter(Boolean).join(" · ");
   $("sheet").innerHTML=`<div class="sh-head"><div><h1>PUTAWAY AUDIT SHEET</h1><div class="sh-band"><i></i><b></b></div><p>${esc(flt)} · ${nf(rows.length,0)} ${rows.length===1?"putaway":"putaways"} out of the GR-ZONE</p></div><img src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
     <div class="sh-sign"><span>Audited by</span><i></i><span>Date</span><i class="sm"></i><span>Shift</span><i class="sm"></i></div>
-    <table><thead><tr><th>#</th><th>Put away</th><th>Associate</th><th>Product</th><th class="r">Qty</th><th>Bin</th><th>Whse order</th><th class="c">Error</th><th>What was found (bin, quantity, product). Leave blank when correct</th></tr></thead><tbody>`
-    +rows.map((r,i)=>`<tr><td>${i+1}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td>${esc(r.by)}</td><td><b>${esc(r.p||"")}</b></td><td class="r">${nf(r.q)}</td><td><b>${esc(r.b||"")}</b></td><td>${esc(r.wo)}</td><td class="c"><span class="box"></span></td><td class="w">${r._s==="error"?esc((TL[r._a.type]||"Error")+(r._a.note?": "+r._a.note:"")):""}</td></tr>`).join("")
+    <table><thead><tr><th>#</th><th>Put away</th><th>Associate</th><th>Product</th><th class="r">Qty</th><th>Bin</th><th>HU</th><th>Whse order</th><th class="c">Error</th><th>What was found (bin, quantity, product). Leave blank when correct</th></tr></thead><tbody>`
+    +rows.map((r,i)=>`<tr><td>${i+1}</td><td>${mdyDay(r.dt).slice(0,5)} ${hm(r.tm)}</td><td>${esc(r.by)}</td><td><b>${esc(r.p||"")}</b></td><td class="r">${nf(r.q)}</td><td><b>${esc(r.b||"")}</b></td><td>${esc(r.hu||"")}</td><td>${esc(r.wo)}</td><td class="c"><span class="box"></span></td><td class="w">${r._s==="error"?esc((TL[r._a.type]||"Error")+(r._a.note?": "+r._a.note:"")):""}</td></tr>`).join("")
     +`</tbody></table><p class="sh-foot">Every line counts as correct unless Error is ticked. Error types: ${TYPES.map(t=>t[1]).join(", ")}. Enter only the errors in the Putaway audit tool, then close out.</p>`;
   return rows.length}
 $("printBtn").addEventListener("click",()=>{if(!buildSheet()){toast("There are no putaways in the list to print.");return}window.print()});
@@ -560,9 +560,9 @@ window.addEventListener("beforeprint",()=>{if(S.role&&CUR.length)buildSheet()});
 /* ---------- Excel ---------- */
 $("xlsBtn").addEventListener("click",()=>{
   const rows=sorted(CUR);if(!rows.length)return;
-  const head=["Put away on","Time","Associate","Product","Description","Qty","Put away to","From","Move","Process type","Warehouse order","Pick-up task","Drop task","Audit result","What was wrong","Notes","Entered by","Entered on"];
-  const out=[head].concat(rows.map(r=>{const a=r._a||{};return [mdyDay(r.dt),hm(r.tm),r.by,r.p,r.d||"",r.q,r.b,r.s,r.cat,r.pt,r.wo,r.t,r.t2||"",RL[r._s],r._s==="error"?TL[a.type]||"":"",a.note||"",a.byName||"",a.at?stamp(a.at):""]}));
-  const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[12,7,14,16,26,8,14,14,14,8,14,14,14,12,20,40,16,16][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
+  const head=["Put away on","Time","Associate","Product","Description","Qty","Put away to","Handling unit","From","Move","Process type","Warehouse order","Pick-up task","Drop task","Audit result","What was wrong","Notes","Entered by","Entered on"];
+  const out=[head].concat(rows.map(r=>{const a=r._a||{};return [mdyDay(r.dt),hm(r.tm),r.by,r.p,r.d||"",r.q,r.b,r.hu||"",r.s,r.cat,r.pt,r.wo,r.t,r.t2||"",RL[r._s],r._s==="error"?TL[a.type]||"":"",a.note||"",a.byName||"",a.at?stamp(a.at):""]}));
+  const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[12,7,14,16,26,8,14,14,14,14,8,14,14,14,12,20,40,16,16][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Putaways");
   const L=byUser(CUR).sort((a,b)=>b.err-a.err||b.n-a.n);
   XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet([["Associate","Putaways","Units","Correct","Errors","Error rate"]].concat(L.map(o=>[o.k,o.n,o.units,o.ok,o.err,o.n?Math.round(o.err/o.n*1000)/1000:""]))),"By associate");
