@@ -356,7 +356,7 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 
 ## Pallet and box labels
 
-`labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a large 4 x 6 inch label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
+`labels/` makes two labels for stock coming out of receiving, sized for the 4 inch wide Zebra ZD421: a 4 x 6 inch (or smaller 4 x 2 inch) label for each box and a small 4 x 2 (or 4 x 3) inch handling unit label to staple to the bottom right front corner of the pallet. It stands alone: it has its own file load, does not use the shared Data upload, and keeps nothing in the database.
 
 **Receipts.** Load the SAP warehouse task export that has the **Source Handling Unit** column. Every handling unit moved into **GR-49-ZONE to GR-54-ZONE** becomes one pallet, with its quantity, the bin and the date; the two task lines of one move are joined on warehouse order and handling unit. The list opens on the last seven days. Load the SAP stock export (one line per handling unit) as well and it fills in what the task export leaves out, by handling unit: the part number where the task line has none, the description, the unit and the goods receipt date. A part number that is still missing can be typed in.
 
@@ -365,6 +365,7 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 Type the number of boxes, or the units per box, for each pallet, tick the pallets and save.
 
 - **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received date, inbound delivery when known, and the pallet handling unit with barcode.
+- **Box label, 4 x 2 (alternate):** pick it under Box label size. CEVA logo, box number of the total, part number, description, quantity in the box, received date, and one barcode only, the pallet handling unit.
 - **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number, quantity and box count, received date.
 - **Printing:** each label is one page of a PDF at the label's real size. Open the PDF and print to the ZD421 at actual size. Barcodes are Code 128.
 
