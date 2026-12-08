@@ -263,11 +263,12 @@ a.btn{text-decoration:none}
     <section class="b-panel"><header class="p-head"><h2>What each tool has now</h2><span class="p-page">Updates on its own</span></header>
       <div class="p-body scroll"><table id="tHas"></table></div></section>
   </div>
-  <div class="note">The SAP warehouse task export uses the same layout for every pull. Loading it here, or with the load button inside Warehouse transactions, Inventory differences or Putaway audit, does the same thing: the file is read once and every tool that uses it is updated. Days already loaded are refreshed, not doubled, and the inventory differences and putaway lists only grow. The receiving dock board and inbound exceptions are entered by hand and do not use the export.</div>
+  <div class="note">The SAP warehouse task export uses the same layout for every pull. Loading it here, or with the load button inside Warehouse transactions, Inventory differences, Putaway audit or Picking audit, does the same thing: the file is read once and every tool that uses it is updated. Days already loaded are refreshed, not doubled, and the inventory differences, putaway and pick lists only grow. When the export has the Source Handling Unit column (or Dest. Handling Unit), the handling unit is saved with every difference, putaway, pick and open task and shown in each tool, on its print sheets and in its Excel exports; an export without the column still loads and leaves the handling units already saved in place. HU consolidation uses a second file, the SAP stock export (stock by storage bin and handling unit); load it here or on its own page and each load replaces the one before; the same load fills in stock on hand on the Inventory operations dashboard. The dashboard's cycle counts come from a third file, the SAP physical inventory export, loaded here; each load replaces the one before. Cycle count resolution keeps the counts from every load of that file: a count that is already saved is not added again, and one whose status changed in SAP is brought up to date. The inventory view is built from a fourth file, the SAP storage bin export (one line per storage bin), loaded here or on its own page, and it also uses the stock export to show what is in each location. The receiving dock board and inbound exceptions are entered by hand and do not use the export.</div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -287,18 +288,24 @@ let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=fa
 function startData(){
   const {Fs,fs}=S.fb,newest=(col,set)=>S.unsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs,col),Fs.orderBy("date","desc"),Fs.limit(1)),
     snap=>{set(snap.docs.length?snap.docs[0].data()||{}:null);render()},()=>{set(null);render()}));
-  newest("wtdays",x=>S.wt=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);
+  newest("wtdays",x=>S.wt=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);newest("pickdays",x=>S.pick=x);
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"hucons","current"),snap=>{S.hu=snap.exists()?snap.data():null;render()},()=>{S.hu=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccount","current"),snap=>{S.cc=snap.exists()?snap.data():null;render()},()=>{S.cc=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),snap=>{S.cch=snap.exists()?snap.data():null;render()},()=>{S.cch=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{S.ivb=snap.exists()?snap.data():null;render()},()=>{S.ivb=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","picks"),snap=>{S.ivp=snap.exists()?snap.data():null;render()},()=>{S.ivp=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{S.ivs=snap.exists()?snap.data():null;render()},()=>{S.ivs=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"wt","open"),snap=>{S.open=snap.exists()?snap.data():null;render()},()=>{S.open=null;render()}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.wt=S.open=S.inv=S.put=undefined;S.last=null}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.wt=S.open=S.inv=S.put=S.pick=S.hu=S.cc=S.ivb=S.ivs=undefined;S.last=null}
 function load(f){
   if(!f)return;
-  if(!S.canLoad){toast("Only supervisors and admins can load an export.");return}
+  if(!S.canLoad){toast("Your user group cannot load an export.");return}
   if(S.busy)return;
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
     try{S.last=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true));
-      const bad=SapExport.describe(S.last).filter(x=>!x.ok||x.skipped).length;toast(bad?"Loaded, but "+bad+" tool"+(bad===1?" was":"s were")+" not updated. See the list on this page.":"Loaded. Every tool is updated.");render()}
+      const bad=SapExport.describe(S.last).filter(x=>!x.ok||x.skipped).length;toast(bad?"Loaded, but "+bad+" tool"+(bad===1?" was":"s were")+" not updated. See the list on this page.":S.last.stock?"Loaded. HU consolidation, the dashboard's stock on hand and the inventory view are updated.":S.last.bins?"Loaded. The inventory view's locations are updated.":S.last.counts?"Loaded. The dashboard's cycle counts are updated.":"Loaded. Every tool that uses the warehouse task export is updated.");render()}
     catch(e){$("msg").textContent=e.message;$("msg").hidden=false;$("toast").hidden=true}
     finally{S.busy=false;$("loadBtn").classList.remove("busy")}
   };rd.readAsArrayBuffer(f)}
@@ -310,10 +317,10 @@ W.addEventListener("drop",e=>load(e.dataTransfer.files[0]));
 /* ---------- drawing ---------- */
 function render(){
   if(!S.role)return;
-  $("status").innerHTML=`<span>Signed in as <b>${esc(S.myName||S.authUser.email||"")}</b></span><span>${ROLE_LABEL[S.role]}</span>`;
+  $("status").innerHTML=`<span>Signed in as <b>${esc(S.myName||S.authUser.email||"")}</b></span><span>${(S.who||ROLE_LABEL[S.role])}</span>`;
   $("loadBtn").hidden=!S.canLoad;
-  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences and Putaway audit together."
-    :"A supervisor or admin loads the SAP warehouse task export here. Every tool updates on its own when they do.";
+  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences, Putaway audit and Picking audit together. The SAP stock export (for HU consolidation and the dashboard's stock on hand), the SAP physical inventory export (for the dashboard's cycle counts) and the SAP storage bin export (for the inventory view) go here too: the page tells the files apart by their columns."
+    :"Someone with edit access loads the SAP warehouse task export here. Every tool updates on its own when they do.";
   $("pRes").hidden=!S.last;
   if(S.last){$("resFile").textContent=S.last.file;
     $("res").innerHTML=SapExport.describe(S.last).map(x=>`<li class="${x.ok?(x.skipped?"skip":""):"bad"}"><b>${esc(x.tool)}</b><span>${esc(x.text)}</span></li>`).join("")}
@@ -323,7 +330,15 @@ function render(){
     +`<tr><td><a href="../transactions/">Warehouse transactions</a>, completed work</td>${cells(S.wt,S.wt?mdy(S.wt.date)+", "+nf(S.wt.n)+" lines that day":"")}</tr>`
     +`<tr><td><a href="../transactions/">Warehouse transactions</a>, open tasks</td>${cells(S.open,S.open?nf(S.open.count)+" open as of "+asOfFmt(+S.open.asOf):"")}</tr>`
     +`<tr><td><a href="../inventory-differences/">Inventory differences</a></td>${cells(S.inv,S.inv?mdy(S.inv.date)+", "+nf(S.inv.n)+(+S.inv.n===1?" difference":" differences")+" that day":"")}</tr>`
-    +`<tr><td><a href="../putaway-audit/">Putaway audit</a></td>${cells(S.put,S.put?mdy(S.put.date)+", "+nf(S.put.n)+(+S.put.n===1?" putaway":" putaways")+" that day":"")}</tr></tbody>`;
+    +`<tr><td><a href="../putaway-audit/">Putaway audit</a></td>${cells(S.put,S.put?mdy(S.put.date)+", "+nf(S.put.n)+(+S.put.n===1?" putaway":" putaways")+" that day":"")}</tr>`
+    +`<tr><td><a href="../picking-audit/">Picking audit</a></td>${cells(S.pick,S.pick?mdy(S.pick.date)+", "+nf(S.pick.n)+(+S.pick.n===1?" pick":" picks")+" that day":"")}</tr>`
+    +`<tr><td><a href="../consolidation/">HU consolidation</a>, from the stock export</td>${cells(S.hu,S.hu?S.hu.free==null?"Saved by location; load it again":nf(S.hu.n)+(+S.hu.n===1?" SKU":" SKUs")+" to consolidate, "+nf(S.hu.free)+" of "+nf(S.hu.hus)+" HUs can be freed":"")}</tr>`
+    +`<tr><td><a href="../dashboard/">Inventory dashboard</a>, stock on hand from the stock export</td>${cells(S.hu,S.hu?S.hu.snap?nf(S.hu.lines)+" stock lines in "+nf(S.hu.bins)+" bins":"Load the stock export again to fill this in":"")}</tr>`
+    +`<tr><td><a href="../dashboard/">Inventory dashboard</a>, cycle counts from the physical inventory export</td>${cells(S.cc,S.cc?nf(S.cc.n)+(+S.cc.n===1?" item":" items")+" counted, "+nf(S.cc.ok)+" with no variance, "+nf(S.cc.open)+" open":"")}</tr>`
+    +`<tr><td><a href="../cycle-counts/">Cycle count resolution</a>, from the physical inventory export</td>${cells(S.cch,S.cch?nf(S.cch.lines)+" count lines, "+nf(S.cch.counted)+" counted":"")}</tr>`
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, locations from the storage bin export</td>${cells(S.ivb,S.ivb?nf(S.ivb.n)+" locations, "+nf(S.ivb.n-S.ivb.empty)+" with stock, "+nf(S.ivb.hus)+" HUs":"")}</tr>`
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, what is in each location from the stock export</td>${cells(S.ivs,S.ivs?nf(S.ivs.n)+" stock lines in "+nf(S.ivs.bins)+" bins":"")}</tr>`
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, picks by location from the task export</td>${cells(S.ivp,S.ivp?"Picks from "+nf(S.ivp.n)+" locations, "+SapExport.mdyDay(S.ivp.from)+" to "+SapExport.mdyDay(S.ivp.to):"")}</tr></tbody>`;
 }
 
 /* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
@@ -382,10 +397,11 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
     if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
     showGate("wait","Checking access…");
     reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
-    roleUnsub=Fs.onSnapshot(Fs.doc(fs,"roles",user.uid),{includeMetadataChanges:true},snap=>{
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"data",snap=>{
       const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
-      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=role==="supervisor"||role==="admin";
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
