@@ -115,11 +115,11 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
     <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
   </header>
 
-  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts into 9010-GR-ZONE. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts into 9010-GR-ZONE and the moves to IQC01. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
     <label class="btn primary" for="file">Load SAP exports<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
   <section class="panel ctl" aria-label="Filters">
-    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into 9010-GR-ZONE (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in 9010-GR-ZONE (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
+    <div class="fld"><label for="scope">Label from</label><select class="inp" id="scope"><option value="put">Receipts into 9010-GR-ZONE, with moves to IQC01 (task export)</option><option value="all">Entire warehouse (stock export)</option><option value="gr">Stock now in 9010-GR-ZONE (stock export)</option><option value="rec">Goods receipt postings (task export)</option></select></div>
     <div class="fld"><label for="bin">Aisle or zone</label><select class="inp" id="bin"></select></div>
     <div class="fld"><label for="from">On or after</label><input class="inp" type="date" id="from"></div>
     <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Part number, HU or bin"></div>
@@ -194,7 +194,7 @@ const CFG=LS.get("cfg",{}),PER=LS.get("perbox",{}),DONE=LS.get("printed",{}),JUS
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
 const dkey=g=>g.e.keep||g.k;
 const isDone=g=>{const x=DONE[dkey(g)];return !!x&&!!x.pal&&(!!x.box||g.e.boxes<1)};
-const ZONE=/^9010-GR-ZONE$/i;                   // the bins where received stock waits for its labels
+const ZONE=/^9010-GR-ZONE$/i,IQC=/^IQC01$/i;            // IQC01: received stock sent to incoming quality, labelled like any other receipt                   // the bins where received stock waits for its labels
 const isGR=l=>ZONE.test(l.bin);
 const zoneOf=b=>{const m=/^([A-Z0-9]+)-\d+-[A-Z]\d+$/i.exec(b||"");return m?"Aisle "+m[1]:(b||"No bin")};
 const p2=n=>String(n).padStart(2,"0");
@@ -224,7 +224,7 @@ function parse(buf){
         const byH=new Map();
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;
           const o=leg.get(g(r,"Warehouse Order")+"|"+h),d=g(r,"Destination Bin")||o.d,src=g(r,"Source Storage Bin");
-          if(!ZONE.test(g(r,"Destination Bin"))&&!(ZONE.test(src)&&g(r,"Whse Proc. Category")==="1"))continue;
+          if(!ZONE.test(g(r,"Destination Bin"))&&!IQC.test(d)&&!(ZONE.test(src)&&g(r,"Whse Proc. Category")==="1"))continue;
           const x={hu:h,p:g(r,"Product")||o.p||huP.get(h)||"",q:qty(r),bin:"9010-GR-ZONE",to:ZONE.test(d)?"":d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")},y=byH.get(h);
           if(!y||x.gr+x.gt>y.gr+y.gt)byH.set(h,x)}
         for(const x of byH.values())put.push(x);
@@ -406,7 +406,7 @@ window.__labels={makePdf:makePdf};
 /* ---------- screen ---------- */
 function shown(){
   const sc=$("scope").value,b=$("bin").value,fr=$("from").value,q=$("q").value.trim().toUpperCase(),nw=$("show").value==="new";
-  return pallets().filter(g=>(!nw||JUST.has(g.k)||!isDone(g))&&(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
+  return pallets().filter(g=>(!nw||JUST.has(g.k)||!isDone(g))&&(sc!=="gr"||g.gr0)&&(!b||zoneOf(g.bin)===b)&&(!fr||g.gr>=fr)&&(!q||(g.p+" "+g.huList.join(" ")+" "+g.bin+" "+(g.to||"")+" "+g.doc+" "+g.d).toUpperCase().includes(q)));
 }
 function setFrom(){const sc=$("scope").value;let mx="";for(const l of PUT)if(l.gr>mx)mx=l.gr;$("from").value=!mx||sc!=="put"?"":mx}   // receipts open on the latest day in the file
 function fillBins(){
@@ -503,7 +503,7 @@ $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(
     if(STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put){STK=[];REC=[];PUT=[]}
     ok++;last=r.kind;
     if(r.kind==="task"){REC=r.lines;PUT=r.put;
-      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units received into 9010-GR-ZONE":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
+      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units received into 9010-GR-ZONE or moved to IQC01":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
     else{STK=r.lines;
       NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in 9010-GR-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
   }
