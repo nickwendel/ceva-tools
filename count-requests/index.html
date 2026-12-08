@@ -340,7 +340,7 @@ td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-
     <div><button class="btn" type="button" id="nPull">Pull out the part numbers</button></div></div>
   <div class="fld" id="nForFld" hidden><label for="nFor">Who asked for it (if you are entering it for someone else)</label><input class="inp" id="nFor" maxlength="80" autocomplete="off"></div>
   <div class="fld"><label>What to count</label>
-    <p class="gate-p">One line per count. Give the part number, the storage bin, or both. A part number with no bin means every bin it is in. Rows copied from Excel can be pasted into any box.</p>
+    <p class="gate-p">One line per count. Give the part number, the storage bin, or both. A part number is counted in every bin it is in, even when you also give a bin. Rows copied from Excel can be pasted into any box.</p>
     <div id="nLines"></div>
     <div><button class="btn" type="button" id="nAdd">Add a line</button></div>
     <div class="dup" id="nDup" role="status" hidden></div>
@@ -490,8 +490,8 @@ function indexCounts(d){
   return {byBin,byProd,n:G.size}}
 /* Recounts go by part number. When the first count of a part number differs from the system quantity in any location of a
    line, every location of that part number on the line is recounted, not only the one that differed: the missing or extra
-   stock is usually in another bin of the same part. A line asked for as one part number in one bin then widens to every bin
-   the stock export shows the part number in (buildLine). */
+   stock is usually in another bin of the same part. A line asked for as one part number in one bin covers every bin the
+   stock export shows the part number in from the start (buildLine). */
 const firstOf=x=>x.c1==null?x.cnt:x.c1;
 const offFirst=x=>x.cnt!=null&&!!r3((+firstOf(x)||0)-(+x.sys||0));
 const reParts=l=>new Set(rowsOf(l).filter(offFirst).map(x=>x.p||""));
@@ -510,9 +510,12 @@ function roll(l){const rows=rowsOf(l),C=rows.filter(x=>x.cnt!=null),o={p:l.p||""
   if(rows.length-C.length)o.nleft=rows.length-C.length;if(l.nostock)o.nostock=true;return o}
 function buildLine(r,l){
   const p=up(l.p),b0=up(l.b),st=S.stock||null,C=S.counts||null,t0=wall(r.at||0),R=new Map(),key=(x,y)=>x+"|"+y;
-  /* one part number in one bin, and its count differs: from here on the line covers every bin of the part number */
-  const b=p&&b0&&(isWide(l)||rowsOf(l).some(offFirst))?"":b0;
+  /* every requested part number gets every one of its locations counted: a line asked for as one part number in one bin still
+     covers every bin the stock export shows the part number in, from the first count */
+  const b=p&&b0&&(st||isWide(l))?"":b0;
   for(const x of rowsOf(l))R.set(key(x.b,x.p),x);
+  /* the bin that was asked for stays on the line even when the stock export does not show the part number there */
+  if(st&&p&&b0&&!R.has(key(b0,p)))R.set(key(b0,p),{b:b0,p,sys:(st.byBin.get(b0)||new Map()).get(p)||0});
   if(st){const add=(bb,pp,q)=>{const k=key(bb,pp),x=R.get(k);if(!x)R.set(k,{b:bb,p:pp,sys:q});else if(x.cnt==null&&x.sys!==q)R.set(k,{b:bb,p:pp,sys:q})};
     if(p&&b)add(b,p,(st.byBin.get(b)||new Map()).get(p)||0);
     else if(p)for(const [bb,q] of st.byProd.get(p)||[])add(bb,p,q);
@@ -670,7 +673,7 @@ function openReq(id){
   $("dLines").innerHTML=`<thead><tr><th class="t">Location</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th></tr></thead><tbody>`+L.map((l,i)=>{
     const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<label class="okl"><input type="checkbox" data-ok="${k}" data-i="${i}"${can?' data-can="1"':""}${v?" checked":""} disabled title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}">${name}</label>`};
     const R=rowsOf(l),h=hasRes(l),nr=needReIn(l),tag=l.nostock&&!R.length?"Not in the stock export":!R.length?"No locations listed":l.nleft>0?cnt(l.nleft,"location")+" to count":"";
-    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b)+(isWide(l)?", recount in every bin":""):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
+    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b)+(isWide(l)?" and every other bin":""):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
       +R.map((x,j)=>{const id=i+"_"+j,nm=(x.b||"")+" line "+(i+1),c=x.cnt!=null,note=nr(x)?'<small class="w">Recount needed</small>':x.c2!=null?"<small>Recounted</small>":x.flag==="reco"?'<small class="w">Recount open in SAP</small>':x.flag==="dele"?"<small>Count deleted in SAP</small>":"";
         return `<tr data-row="${id}" data-sys="${x.sys==null?"":x.sys}"><td class="t"><b>${esc(x.b)||"&nbsp;"}</b>${!l.p&&x.p?`<small>${esc(x.p)}</small>`:""}${note}</td>`
           +(ed?`<td>${x.sys==null?inp("sy_"+id,null,"System quantity, "+nm):nf(x.sys)}</td><td>${inp("c1_"+id,x.c1,"Count, "+nm)}</td><td>${inp("c2_"+id,x.c2,"Recount, "+nm,!(c&&(nr(x)||x.c2!=null)))}</td>`
@@ -738,8 +741,7 @@ $("dSave").addEventListener("click",async()=>{
       else if(rows.some(x=>x.b===nb&&x.p===np))oops=(xb?nb:np)+" is already listed on line "+(i+1)+".";
       else{const sys=xs===""?0:r3(+xs),c1=r3(+xc);rows.push({b:nb,p:np,sys,c1,cnt:c1,diff:r3(c1-sys),ct:now,src:"manual"});rows.sort((x,y)=>x.b<y.b?-1:x.b>y.b?1:x.p<y.p?-1:x.p>y.p?1:0);ch=true}}
     if(!ch)return l;typed=true;const o=roll({p:l.p,b:l.b,rows,nostock:l.nostock});
-    /* one part number in one bin whose count differs: bring in every other bin of the part number now, so the request is not marked Counted */
-    return S.stock&&o.p&&o.b&&!isWide(o)&&rows.some(offFirst)?buildLine(r,o):o});
+    return S.stock&&o.p&&o.b&&!isWide(o)?buildLine(r,o):o});
   if(oops){bad(oops);return}
   const plan=$("dPlan").value,who=str($("dWho").value,40),res=$("dRes").value,pri=PRI.includes($("dPri").value)?$("dPri").value:r.pri;let st=S.dStatus;
   if(plan&&!isIso(plan)){bad("Check the planned count date.");return}
