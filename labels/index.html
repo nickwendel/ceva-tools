@@ -210,14 +210,14 @@ function parse(buf){
     const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""});if(!a.length)continue;
     const h=a[0].map(v=>String(v).trim()),c=k=>h.indexOf(k),g=(r,k)=>{const i=c(k);return i<0?"":String(r[i]==null?"":r[i]).trim()},out=[];
     if(c("Warehouse Task")>=0&&c("Whse Proc. Category")>=0&&c("Destination Bin")>=0){       // warehouse task export
-      const seen=new Set(),put=[],iH=c("Source Handling Unit"),qty=r=>Number(r[c("Act Dest Qty Alt UoM")])||Number(r[c("Src Trgt Qty AUoM")])||0;
+      const seen=new Set(),put=[],iH=c("Source Handling Unit"),iD=h.findIndex(x=>/descr/i.test(x)&&!/proc|categ|type|activity|status/i.test(x)),ds=r=>iD<0?"":String(r[iD]==null?"":r[iD]).trim(),pD=new Map(),qty=r=>Number(r[c("Act Dest Qty Alt UoM")])||Number(r[c("Src Trgt Qty AUoM")])||0;
       for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Whse Proc. Category")!=="5"&&!/goods\s+receipt/i.test(g(r,"Whse Process Category Desc.")))continue;   // goods receipt postings
         const bin=g(r,"Destination Bin");if(!bin)continue;const k=r.join("|");if(seen.has(k))continue;seen.add(k);
-        out.push({bin:bin,p:g(r,"Product"),q:qty(r),gr:dISO(r[c("Confirmation Date")]),gt:tHMS(r[c("Confirmation Time")]),doc:g(r,"Document"),task:g(r,"Warehouse Task")})}
+        out.push({bin:bin,p:g(r,"Product"),d:ds(r),q:qty(r),gr:dISO(r[c("Confirmation Date")]),gt:tHMS(r[c("Confirmation Time")]),doc:g(r,"Document"),task:g(r,"Warehouse Task")})}
       if(iH>=0){                                                                              // handling units received into 9010-GR-ZONE
         const leg=new Map(),huP=new Map();                                                                   // the other leg of the same move: warehouse order + HU
         for(let i=1;i<a.length;i++){const r=a[i],h=g(r,"Source Handling Unit");if(!h)continue;const k=g(r,"Warehouse Order")+"|"+h;let o=leg.get(k);if(!o){o={p:"",d:""};leg.set(k,o)}
-          const pp=g(r,"Product");if(!o.p)o.p=pp;const d=g(r,"Destination Bin");if(d)o.d=d;
+          const pp=g(r,"Product");if(!o.p)o.p=pp;if(pp&&!pD.has(pp)&&ds(r))pD.set(pp,ds(r));const d=g(r,"Destination Bin");if(d)o.d=d;
           if(pp){const x=huP.get(h);huP.set(h,x===undefined||x===pp?pp:"")}}                                   // one part number on every line of this HU, else none
         /* The receipt line into 9010-GR-ZONE carries no HU in this export. The HU shows on the putaway pick-up out of 9010-GR-ZONE,
            or on a move that ends there. One pallet per HU, the latest line. */
@@ -227,9 +227,9 @@ function parse(buf){
           if(!ZONE.test(g(r,"Destination Bin"))&&!IQC.test(d)&&!((ZONE.test(src)||IQC.test(src))&&g(r,"Whse Proc. Category")==="1"))continue;   // into 9010-GR-ZONE, into IQC01, or a putaway out of either
           const x={hu:h,p:g(r,"Product")||o.p||huP.get(h)||"",q:qty(r),bin:IQC.test(src)||IQC.test(d)?"IQC01":"9010-GR-ZONE",to:ZONE.test(d)||IQC.test(d)?"":d,gr:dISO(r[c("Confirmation Date")]||r[c("Created On")]),gt:tHMS(r[c("Confirmation Time")]||r[c("Created At")]),task:g(r,"Warehouse Task")},y=byH.get(h);
           if(!y||x.gr+x.gt>y.gr+y.gt)byH.set(h,x)}
-        for(const x of byH.values())put.push(x);
+        for(const x of byH.values()){x.d=pD.get(x.p)||"";put.push(x)}
       }
-      return {kind:"task",lines:out,put:put,hasHU:iH>=0};
+      return {kind:"task",lines:out,put:put,hasHU:iH>=0,hasD:iD>=0};
     }
     if(c("Storage Bin")<0||c("Product")<0||c("Quantity")<0)continue;
     const iHU=c("Handling Unit"),iTop=c("Highest-Level HU");
@@ -253,7 +253,7 @@ function pallets(){
     for(const r of PUT){
       const k="P|"+r.task+"|"+r.hu,st=byHU.get(r.hu)||[],ps=new Set(st.map(x=>x.p)),e0=E.get(k);
       let p=r.p,from="";if(!p&&ps.size===1){p=st[0].p;from="stock"}if(!p&&e0&&e0.p){p=e0.p;from="typed"}
-      const inf=info.get(p)||{},s0=st.find(x=>x.p===p),g={k:k,bin:r.bin,p:p,d:inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:"",doc:s0?s0.doc:"",q:r.q,hus:new Map([[r.hu,r.q]]),gr0:true,put:true,to:r.to||"",blank:!r.p,from:from,
+      const inf=info.get(p)||{},s0=st.find(x=>x.p===p),g={k:k,bin:r.bin,p:p,d:(p===r.p&&r.d)||inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:"",doc:s0?s0.doc:"",q:r.q,hus:new Map([[r.hu,r.q]]),gr0:true,put:true,to:r.to||"",blank:!r.p,from:from,
         rd:s0&&s0.gr?s0.gr:r.gr,dcap:"RECEIVED"};
       m.set(k,g)}
   }else if(sc==="rec"){
@@ -263,7 +263,7 @@ function pallets(){
       const k="R|"+r.task+"|"+r.doc+"|"+r.p+"|"+r.q+"|"+i,same=at.get(r.gr+" "+r.gt)||[],ps=new Set(same.map(x=>x.p));
       let p=r.p,from="";if(!p&&ps.size===1){p=same[0].p;from="stock"}
       const st=same.filter(x=>x.p===p),e0=E.get(k);if(!p&&e0&&e0.p){p=e0.p;from="typed"}
-      const inf=info.get(p)||{},g={k:k,bin:r.bin,p:p,d:inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:st.length?st[0].asn:"",doc:r.doc,q:r.q,hus:new Map(),gr0:true,rec:true,blank:!r.p,from:from};
+      const inf=info.get(p)||{},g={k:k,bin:r.bin,p:p,d:(p===r.p&&r.d)||inf.d||"",u:inf.u||"",sk:"",gr:r.gr,gt:r.gt,asn:st.length?st[0].asn:"",doc:r.doc,q:r.q,hus:new Map(),gr0:true,rec:true,blank:!r.p,from:from};
       for(const x of st)if(x.hu)g.hus.set(x.hu,(g.hus.get(x.hu)||0)+x.q);
       m.set(k,g)});
   }else{
@@ -350,9 +350,10 @@ function palletLabel(g,H,w){
   o.push({t:"r",x:M,y:.38*s,w:W-2*M,h:.025});
   o.push({t:"s",x:W-M,y:.51*s,s:"PART NUMBER",pt:6.5*f,b:true,a:"r"});
   if(g.p)o.push({t:"s",x:W-M,y:.75*s,s:g.p,pt:16*f,b:true,a:"r",mw:1.7});else o.push({t:"l",x1:W-M-1.6,y1:.75*s,x2:W-M,y2:.75*s});
-  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.72*s,v:hu})}
-  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.72*s})}
-  const y=1.84*s;
+  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.7*s,v:hu})}
+  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.7*s})}
+  o.push({t:"s",x:M,y:1.7*s,s:wrap(g.d,7*f,W-2*M,1,w)[0]||"",pt:7*f,mw:W-2*M});
+  const y=1.87*s;
   o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.35});
   o.push({t:"s",x:1.58,y:y,s:fmt(g.q)+(g.u?" "+g.u:"")+(e.boxes>0?" in "+e.boxes+(e.boxes===1?" box":" boxes"):""),pt:8*f,b:true,mw:1.25});
   o.push({t:"s",x:W-M,y:y,s:n>1?n+" HUs into 1":g.doc?"Del. "+g.doc:"",pt:8*f,a:"r",mw:.95});
@@ -503,7 +504,7 @@ $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(
     if(STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put){STK=[];REC=[];PUT=[]}
     ok++;last=r.kind;
     if(r.kind==="task"){REC=r.lines;PUT=r.put;
-      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units received into 9010-GR-ZONE or through IQC01":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")}
+      NOTE.rec=f.name+": "+(PUT.length?fmt(PUT.length)+" handling units received into 9010-GR-ZONE or through IQC01":fmt(REC.length)+" goods receipt lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so no HU can be printed from it.")+(r.hasD?" Part descriptions come from this file.":"")}
     else{STK=r.lines;
       NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in 9010-GR-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
   }

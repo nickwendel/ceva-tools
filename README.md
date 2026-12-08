@@ -368,7 +368,8 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 
 - **Box label, 4 x 6:** CEVA logo, box number of the total, part number with barcode, description, quantity in the box, received date, inbound delivery when known, and the pallet handling unit with barcode.
 - **Box label, 4 x 2 (alternate):** pick it under Box label size. CEVA logo, box number of the total, part number with a short barcode, quantity in the box, the pallet handling unit with the larger barcode, received date and description.
-- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number in large type beside it, received date, quantity and box count.
+- **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number in large type beside it, part description, received date, quantity and box count.
+- **Part description:** on every label. It is read from the task export when that has a description column (any heading with "Description" other than the process category), and from the stock export otherwise.
 - **Printing:** **Print** opens the browser's print window with one page per label at the label's real size. Pick the ZD421, the matching paper size, margins none and scale 100. **Save a PDF instead** gives the same labels as a PDF to print at actual size. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
 
 **Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.
