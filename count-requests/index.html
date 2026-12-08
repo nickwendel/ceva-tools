@@ -488,7 +488,20 @@ function indexCounts(d){
   const byBin=new Map(),byProd=new Map(),add=(m,k,g)=>{if(!k)return;(m.get(k)||m.set(k,[]).get(k)).push(g)};
   for(const g of G.values()){add(byBin,g.bin,g);add(byProd,g.prod,g)}
   return {byBin,byProd,n:G.size}}
-const needRe=x=>x.cnt!=null&&!!x.diff&&x.c2==null;
+/* Recounts go by part number. When the first count of a part number differs from the system quantity in any location of a
+   line, every location of that part number on the line is recounted, not only the one that differed: the missing or extra
+   stock is usually in another bin of the same part. A line asked for as one part number in one bin then widens to every bin
+   the stock export shows the part number in (buildLine). */
+const firstOf=x=>x.c1==null?x.cnt:x.c1;
+const offFirst=x=>x.cnt!=null&&!!r3((+firstOf(x)||0)-(+x.sys||0));
+const reParts=l=>new Set(rowsOf(l).filter(offFirst).map(x=>x.p||""));
+/* the test for "this location is counted and still waits for its recount", for the rows of one line */
+const needReIn=l=>{const P=reParts(l);return x=>x.cnt!=null&&x.c2==null&&P.has(x.p||"")};
+/* what a recount sheet lists for a line: the same locations, and any location of those part numbers not counted at all yet */
+const reRows=l=>{const P=reParts(l);return P.size?rowsOf(l).filter(x=>x.c2==null&&P.has(x.p||"")):[]};
+const reSheet=r=>lines(r).some(l=>reRows(l).length);
+const reOpen=r=>lines(r).flatMap(l=>rowsOf(l).filter(needReIn(l)));
+const isWide=l=>!!(l.p&&l.b)&&rowsOf(l).length>1;
 const rowsOf=l=>Array.isArray(l.rows)?l.rows:[];
 /* the line's totals from its rows: system, physical and difference over the counted rows, and how many are still to count */
 function roll(l){const rows=rowsOf(l),C=rows.filter(x=>x.cnt!=null),o={p:l.p||"",b:l.b||"",rows};
@@ -496,20 +509,22 @@ function roll(l){const rows=rowsOf(l),C=rows.filter(x=>x.cnt!=null),o={p:l.p||""
     o.src=C.some(x=>x.src==="manual")?"manual":"saved";if(C.some(x=>x.flag==="reco"))o.flag="reco"}
   if(rows.length-C.length)o.nleft=rows.length-C.length;if(l.nostock)o.nostock=true;return o}
 function buildLine(r,l){
-  const p=up(l.p),b=up(l.b),st=S.stock||null,C=S.counts||null,t0=wall(r.at||0),R=new Map(),key=(x,y)=>x+"|"+y;
+  const p=up(l.p),b0=up(l.b),st=S.stock||null,C=S.counts||null,t0=wall(r.at||0),R=new Map(),key=(x,y)=>x+"|"+y;
+  /* one part number in one bin, and its count differs: from here on the line covers every bin of the part number */
+  const b=p&&b0&&(isWide(l)||rowsOf(l).some(offFirst))?"":b0;
   for(const x of rowsOf(l))R.set(key(x.b,x.p),x);
   if(st){const add=(bb,pp,q)=>{const k=key(bb,pp),x=R.get(k);if(!x)R.set(k,{b:bb,p:pp,sys:q});else if(x.cnt==null&&x.sys!==q)R.set(k,{b:bb,p:pp,sys:q})};
     if(p&&b)add(b,p,(st.byBin.get(b)||new Map()).get(p)||0);
     else if(p)for(const [bb,q] of st.byProd.get(p)||[])add(bb,p,q);
     else for(const [pp,q] of st.byBin.get(b)||[])add(b,pp,q)}
-  else if(!R.size&&b)R.set(key(b,p),{b,p});
+  else if(!R.size&&b0)R.set(key(b0,p),{b:b0,p});
   if(C){const L=new Map(),A=new Map();
     for(const g of (b?C.byBin.get(b):C.byProd.get(p))||[]){if((p&&g.prod!==p)||g.t<t0)continue;const k=g.bin+"|"+g.prod+"|"+g.stk,c=L.get(k);if(!c||g.t>c.t)L.set(k,g)}
     for(const g of L.values()){const k=key(g.bin,g.prod);let x=A.get(k);if(!x){x={b:g.bin,p:g.prod,book:0,cnt:0,t:-1,f:""};A.set(k,x)}x.book+=g.book;x.cnt+=g.cnt;if(g.t>x.t)x.t=g.t;if(g.st==="RECO")x.f="reco";else if(g.st==="DELE"&&!x.f)x.f="dele"}
     for(const [k,a] of A){const x=R.get(k);if(x&&x.src==="manual")continue;
       const o={b:a.b,p:a.p,sys:r3(a.book),c1:r3(a.cnt),cnt:r3(a.cnt),diff:r3(a.cnt-a.book),ct:a.t,src:"saved"};if(a.f)o.flag=a.f;R.set(k,o)}}
   const rows=[...R.values()].sort((x,y)=>x.b<y.b?-1:x.b>y.b?1:x.p<y.p?-1:x.p>y.p?1:0).slice(0,MAX_BINS);
-  return roll({p:l.p,b:l.b,rows,nostock:!!(st&&p&&!b&&!st.byProd.has(p))})}
+  return roll({p:l.p,b:l.b,rows,nostock:!!(st&&p&&!b0&&!st.byProd.has(p))})}
 const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
 const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
 /* The same content as text whatever order the fields are in. Firestore hands fields back in its own order, so comparing plain
@@ -532,7 +547,7 @@ function resultOf(r){
   const R=allRows(r),C=R.filter(x=>x.cnt!=null);
   if(!C.length)return {text:r.status==="Cancelled"?"":"Not counted yet",cls:"wait",k:2};
   if(C.length<R.length)return {text:C.length+" of "+R.length+" locations counted",cls:"wait",k:1};
-  const re=C.filter(needRe).length;if(re&&isOpen(r))return {text:"Recount needed, "+cnt(re,"location"),cls:"warnc",k:0};
+  const re=reOpen(r).length;if(re&&isOpen(r))return {text:"Recount needed, "+cnt(re,"location"),cls:"warnc",k:0};
   const off=C.filter(x=>x.diff),net=r3(C.reduce((t,x)=>t+(+x.diff||0),0));
   return off.length?{text:(R.length>1?off.length+" of "+R.length+" locations differ, net ":"Difference ")+sgn(net),cls:"bad",k:0}:{text:"No difference",cls:"good",k:3}}
 const what=l=>[l.p,l.b].filter(Boolean).join(" · ");
@@ -576,7 +591,7 @@ function render(){
         <td class="what"><b>${esc(L[0]?what(L[0]):"")}</b>${L.length>1?`<span>and ${cnt(L.length-1,"more line")}</span>`:""}</td><td class="c pri-${esc(r.pri)}">${esc(r.pri)}</td><td class="c${late?" late":""}">${mdy(r.need)}</td>
         <td class="c">${pill(r.status)}</td><td class="c">${mdy(r.plan)}</td><td>${esc(r.who)}</td><td class="res ${res.cls}">${esc(res.text)}</td><td class="okc"><span class="${okN(r,"okC")===L.length?"all":""}">CEVA ${okN(r,"okC")} of ${L.length}</span><span class="${okN(r,"okL")===L.length?"all":""}">Lenovo ${okN(r,"okL")} of ${L.length}</span></td></tr>`}).join("")+"</tbody>"}
   const c=S.cmeta;
-  $("note").textContent=(S.canEdit?"A request lists every location to count: each bin the SAP stock export shows a part number in, with its system quantity. Open a request, type the count for each location and save. Locations whose count does not match are marked for recount: print the recount sheet, then type the recounts in the same window. "
+  $("note").textContent=(S.canEdit?"A request lists every location to count: each bin the SAP stock export shows a part number in, with its system quantity. Open a request, type the count for each location and save. When a count does not match, every location of that part number is marked for recount, not only the one that differed: print the recount sheet, then type the recounts in the same window. "
       +(S.stock?"Stock export: "+(S.smeta&&S.smeta.file||"")+(S.smeta&&S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+". ":S.stock===false?"No stock export is loaded, so the locations of a part number are not listed. Load it on the Data upload page. ":!S.canStock?"Your user group cannot read the stock export, so locations are listed when someone who can opens this page. ":"")
       +(S.counts?"Counts saved by the Cycle count resolution tool after a request was sent also fill in. ":"")
     :"You see the requests from your own user group. CEVA inventory control counts every location, and the system quantity, the physical count and the difference appear here. ")
@@ -654,16 +669,16 @@ function openReq(id){
   const inp=(id,v,lab,dis)=>`<input class="inp" id="${id}" type="number" step="any" inputmode="decimal" aria-label="${lab}" value="${v==null?"":v}"${dis?" disabled":""}>`;
   $("dLines").innerHTML=`<thead><tr><th class="t">Location</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th></tr></thead><tbody>`+L.map((l,i)=>{
     const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<label class="okl"><input type="checkbox" data-ok="${k}" data-i="${i}"${can?' data-can="1"':""}${v?" checked":""} disabled title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}">${name}</label>`};
-    const R=rowsOf(l),h=hasRes(l),tag=l.nostock&&!R.length?"Not in the stock export":!R.length?"No locations listed":l.nleft>0?cnt(l.nleft,"location")+" to count":"";
-    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
-      +R.map((x,j)=>{const id=i+"_"+j,nm=(x.b||"")+" line "+(i+1),c=x.cnt!=null,note=needRe(x)?'<small class="w">Recount needed</small>':x.c2!=null?"<small>Recounted</small>":x.flag==="reco"?'<small class="w">Recount open in SAP</small>':x.flag==="dele"?"<small>Count deleted in SAP</small>":"";
+    const R=rowsOf(l),h=hasRes(l),nr=needReIn(l),tag=l.nostock&&!R.length?"Not in the stock export":!R.length?"No locations listed":l.nleft>0?cnt(l.nleft,"location")+" to count":"";
+    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b)+(isWide(l)?", recount in every bin":""):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
+      +R.map((x,j)=>{const id=i+"_"+j,nm=(x.b||"")+" line "+(i+1),c=x.cnt!=null,note=nr(x)?'<small class="w">Recount needed</small>':x.c2!=null?"<small>Recounted</small>":x.flag==="reco"?'<small class="w">Recount open in SAP</small>':x.flag==="dele"?"<small>Count deleted in SAP</small>":"";
         return `<tr data-row="${id}" data-sys="${x.sys==null?"":x.sys}"><td class="t"><b>${esc(x.b)||"&nbsp;"}</b>${!l.p&&x.p?`<small>${esc(x.p)}</small>`:""}${note}</td>`
-          +(ed?`<td>${x.sys==null?inp("sy_"+id,null,"System quantity, "+nm):nf(x.sys)}</td><td>${inp("c1_"+id,x.c1,"Count, "+nm)}</td><td>${inp("c2_"+id,x.c2,"Recount, "+nm,!(c&&(x.diff||x.c2!=null)))}</td>`
+          +(ed?`<td>${x.sys==null?inp("sy_"+id,null,"System quantity, "+nm):nf(x.sys)}</td><td>${inp("c1_"+id,x.c1,"Count, "+nm)}</td><td>${inp("c2_"+id,x.c2,"Recount, "+nm,!(c&&(nr(x)||x.c2!=null)))}</td>`
             :`<td>${x.sys==null?"":nf(x.sys)}</td><td>${c?nf(x.c1==null?x.cnt:x.c1):""}</td><td>${x.c2==null?"":nf(x.c2)}</td>`)
           +`<td id="df_${id}" class="${c?(x.diff?"bad":"good"):"wait"}">${c?(x.diff?sgn(x.diff):"0"):"To count"}</td></tr>`}).join("")
       +(ed&&!(l.p&&l.b)&&R.length<MAX_BINS?`<tr class="xr"><td class="t">${l.p?`<input class="inp xb" id="xb_${i}" maxlength="24" placeholder="Other bin" aria-label="Another storage bin, line ${i+1}" autocomplete="off">`:`<input class="inp xb" id="xp_${i}" maxlength="40" placeholder="Other part number" aria-label="Another part number, line ${i+1}" autocomplete="off">`}</td><td>${inp("xs_"+i,null,"System quantity, other location, line "+(i+1))}</td><td>${inp("xc_"+i,null,"Count, other location, line "+(i+1))}</td><td></td><td></td></tr>`:"")
       +(R.length>1&&h?`<tr class="tot"><td class="t">Total counted</td><td>${nf(l.book)}</td><td colspan="2">${nf(l.cnt)}</td><td class="${l.diff?"bad":"good"}">${l.diff?sgn(l.diff):"0"}</td></tr>`:"")}).join("")+"</tbody>";
-  $("dRecount").hidden=!(ed&&allRows(r).some(needRe));
+  $("dRecount").hidden=!(ed&&reSheet(r));
   $("dWork").hidden=!ed;$("dPrint").hidden=!ed;$("dSave").hidden=$("dHint").hidden=!(ed||canC||canL);$("dWhy").value="";$("dWhyF").hidden=true;syncTicks();
   if(ed){$("dPlan").value=r.plan||"";$("dWho").value=r.who||"";$("dReply").value=r.reply||"";opts($("dPri"),null,PRI,r.pri);opts($("dRes"),"Not resolved yet",RESOLVED,r.res||"");drawStatus()}
   $("dCancel").hidden=!(!ed&&mine&&r.status==="Requested");$("dCancel").textContent="Cancel this request";delete $("dCancel").dataset.sure;
@@ -722,7 +737,9 @@ $("dSave").addEventListener("click",async()=>{
       if(!(xb?nb:np)||!isN(xc)||(xs!==""&&!isN(xs)))oops="For another location on line "+(i+1)+", enter the "+(xb?"storage bin":"part number")+" and the count.";
       else if(rows.some(x=>x.b===nb&&x.p===np))oops=(xb?nb:np)+" is already listed on line "+(i+1)+".";
       else{const sys=xs===""?0:r3(+xs),c1=r3(+xc);rows.push({b:nb,p:np,sys,c1,cnt:c1,diff:r3(c1-sys),ct:now,src:"manual"});rows.sort((x,y)=>x.b<y.b?-1:x.b>y.b?1:x.p<y.p?-1:x.p>y.p?1:0);ch=true}}
-    if(!ch)return l;typed=true;return roll({p:l.p,b:l.b,rows,nostock:l.nostock})});
+    if(!ch)return l;typed=true;const o=roll({p:l.p,b:l.b,rows,nostock:l.nostock});
+    /* one part number in one bin whose count differs: bring in every other bin of the part number now, so the request is not marked Counted */
+    return S.stock&&o.p&&o.b&&!isWide(o)&&rows.some(offFirst)?buildLine(r,o):o});
   if(oops){bad(oops);return}
   const plan=$("dPlan").value,who=str($("dWho").value,40),res=$("dRes").value,pri=PRI.includes($("dPri").value)?$("dPri").value:r.pri;let st=S.dStatus;
   if(plan&&!isIso(plan)){bad("Check the planned count date.");return}
@@ -746,8 +763,8 @@ $("dSave").addEventListener("click",async()=>{
   if(u.reply!==(r.reply||"")&&u.reply)notes.push("Reply added");
   if(notes.length)u.hist=histAdd(r,notes.join(". "));
   $("dSave").disabled=true;
-  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),u);S.dirty=false;const re=typed?L.flatMap(rowsOf).filter(needRe).length:0;
-    if(re&&st!=="Closed"&&st!=="Cancelled"){S.reqs=(S.reqs||[]).map(x=>x.id===r.id?{...x,...u}:x);$("dlg").close();openReq(r.id);toast(num(r)+" saved. "+cnt(re,"location")+" differ"+(re===1?"s":"")+": print the recount sheet, then enter the recounts.")}
+  try{await S.fb.Fs.updateDoc(S.fb.Fs.doc(S.fb.fs,"ccreq",r.id),u);S.dirty=false;const re=typed?L.flatMap(reRows).length:0;
+    if(re&&st!=="Closed"&&st!=="Cancelled"){S.reqs=(S.reqs||[]).map(x=>x.id===r.id?{...x,...u}:x);$("dlg").close();openReq(r.id);toast(num(r)+" saved. A count differs, so every location of that part number is recounted: "+cnt(re,"location")+". Print the recount sheet, then enter the recounts.")}
     else{$("dlg").close();toast(num(r)+" saved"+(st!==r.status?" · "+st:""))}}
   catch(e){bad(saveErr(e))}finally{$("dSave").disabled=false}});
 $("dCancel").addEventListener("click",async()=>{const r=S.cur,b=$("dCancel");if(!r)return;
@@ -762,10 +779,10 @@ $("dDel").addEventListener("click",async()=>{const r=S.cur,b=$("dDel");if(!r||!S
 /* ---------- results as text, to paste into Teams or an email ---------- */
 function resultText(r){
   const sv=(a,b,d)=>"system "+nf(a)+", physical "+nf(b)+", difference "+(d?sgn(d):"0"),T=["Cycle count "+num(r)+", requested "+mdy(msIso(r.at))+" by "+whoAsked(r)+" · "+r.status];
-  for(const l of lines(r)){const name=what(l),R=rowsOf(l),left=l.nleft||0;
+  for(const l of lines(r)){const name=what(l),R=rowsOf(l),left=l.nleft||0,nr=needReIn(l);
     if(!hasRes(l)){T.push(name+": not counted yet"+(left?" ("+cnt(left,"location")+" to count)":l.nostock?" (not in the stock export)":""));continue}
     T.push(name+": "+sv(l.book,l.cnt,+l.diff||0)+(left?" ("+l.items+" of "+R.length+" locations counted so far)":""));
-    if(R.length>1)for(const x of R)T.push("    "+x.b+(!l.p&&x.p?" "+x.p:"")+": "+(x.cnt==null?"to count":sv(x.sys,x.cnt,x.diff)+(x.c2!=null?", recounted":needRe(x)?", recount needed":"")))}
+    if(R.length>1)for(const x of R)T.push("    "+x.b+(!l.p&&x.p?" "+x.p:"")+": "+(x.cnt==null?"to count":sv(x.sys,x.cnt,x.diff)+(x.c2!=null?", recounted":nr(x)?", recount needed":"")))}
   if(r.res)T.push("Resolved: "+r.res);if(r.reply)T.push(r.reply);
   return T.join("\n")}
 async function copyText(t){try{await navigator.clipboard.writeText(t);return true}catch(_){}
@@ -776,8 +793,9 @@ $("dCopy").addEventListener("click",async()=>{const r=S.cur;if(!r)return;toast(a
    One sheet per request, one table per line of the request. A part number line lists every bin the stock export shows it in
    (and any bin already counted for it); a bin line lists the part numbers the stock export shows in that bin. The storage type
    comes from the storage bin export. The sheet is a blind count: system quantities are not printed. */
-/* re: a recount sheet, which lists only the locations whose count differs from the system quantity and has no recount yet */
-function sheetRows(l,re){const R=rowsOf(l);return re?R.filter(needRe):R.length?R:[{p:up(l.p),b:up(l.b)}]}
+/* re: a recount sheet, which lists every location of each part number whose first count differed somewhere on the line and
+   that has no recount yet */
+function sheetRows(l,re){const R=rowsOf(l);return re?reRows(l):R.length?R:[{p:up(l.p),b:up(l.b)}]}
 function sheetHtml(r,re){
   const st=S.stock||null,wh=S.wh||null,bx='<span class="bx"></span>';
   return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
@@ -786,19 +804,19 @@ function sheetHtml(r,re){
       <div><dt>Reason</dt><dd>${esc(r.reason)}</dd></div><div><dt>Planned count date</dt><dd>${mdy(r.plan)||"&nbsp;"}</dd></div><div><dt>Assigned to</dt><dd>${esc(r.who)||"&nbsp;"}</dd></div><div><dt>Sheet</dt><dd>${re?"Recount":"First count"}</dd></div>
       ${r.note?`<div class="wide"><dt>Note</dt><dd>${esc(r.note)}</dd></div>`:""}</dl>`
     +lines(r).map((l,i)=>{const R=sheetRows(l,re);if(re&&!R.length)return "";
-      return `<h2><span>Line ${i+1} of ${lines(r).length}: ${esc(l.p||"Storage bin "+l.b)}${l.p&&l.b?" in "+esc(l.b):l.p?", every bin":", everything in the bin"}</span><small>${bx}CEVA complete ${bx}Lenovo complete</small></h2>
+      return `<h2><span>Line ${i+1} of ${lines(r).length}: ${esc(l.p||"Storage bin "+l.b)}${l.p&&l.b?" in "+esc(l.b)+(isWide(l)?", and every other bin of the part number":""):l.p?", every bin":", everything in the bin"}</span><small>${bx}CEVA complete ${bx}Lenovo complete</small></h2>
       <table><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>${re?"Recount":"Physical count"}</th>${re?"":"<th>Recount</th>"}<th>Notes</th></tr></thead><tbody>`
       +R.map(x=>{const w=wh&&x.b?wh.get(x.b):null;return `<tr><td class="b">${esc(x.b)||"&nbsp;"}${wh&&x.b&&!w?"<small>Not in the storage bin export</small>":w&&w.blk?"<small>Blocked in SAP</small>":""}</td><td>${esc(w?w.t:"")}</td><td class="b">${esc(x.p)||"&nbsp;"}${st&&x.p&&st.desc.get(x.p)?`<small>${esc(st.desc.get(x.p))}</small>`:""}</td><td class="w"></td>${re?"":'<td class="w"></td>'}<td class="nt"></td></tr>`}).join("")
       +(re?"":`<tr><td>&nbsp;</td><td></td><td><small>Anything else found</small></td><td class="w"></td><td class="w"></td><td class="nt"></td></tr>`)+"</tbody></table>"}).join("")
     +`<div class="sign"><div>Counted by</div><div>Date and time</div><div>Checked by</div></div>
-    <div class="foot">${re?"Recount of the locations whose first count did not match the system quantity. ":""}Blind count: write what is physically there. System quantities are compared in the Cycle count requests tool.${S.smeta&&S.smeta.file?" Locations from "+esc(S.smeta.file)+(S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+".":" No stock export is loaded, so only the requested lines are listed."}</div></section>`}
+    <div class="foot">${re?"Recount of every location of each part number whose first count did not match the system quantity in at least one location. ":""}Blind count: write what is physically there. System quantities are compared in the Cycle count requests tool.${S.smeta&&S.smeta.file?" Locations from "+esc(S.smeta.file)+(S.smeta.at?", loaded "+mdy(msIso(S.smeta.at)):"")+".":" No stock export is loaded, so only the requested lines are listed."}</div></section>`}
 function showSheets(R,re){if(!R.length){toast(re?"No location needs a recount.":"There are no open requests to print.");return}
   if($("dlg").open)$("dlg").close();$("shTitle").textContent=(re?"Recount sheet":"Count sheet")+(R.length===1?" "+num(R[0]):"s: "+R.length);$("shBody").innerHTML=R.map(r=>sheetHtml(r,re)).join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
 const curReq=()=>(S.reqs||[]).find(x=>x.id===S.cur.id)||S.cur;
 $("dPrint").addEventListener("click",()=>{if(S.cur&&S.canEdit)showSheets([curReq()])});
 $("dRecount").addEventListener("click",()=>{if(S.cur&&S.canEdit)showSheets([curReq()],true)});
 $("prAll").addEventListener("click",()=>{if(S.canEdit)showSheets(filtered().filter(isOpen))});
-$("prRe").addEventListener("click",()=>{if(S.canEdit)showSheets(filtered().filter(r=>isOpen(r)&&allRows(r).some(needRe)),true)});
+$("prRe").addEventListener("click",()=>{if(S.canEdit)showSheets(filtered().filter(r=>isOpen(r)&&reSheet(r)),true)});
 $("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML=""});
 $("shPrint").addEventListener("click",()=>window.print());
 
