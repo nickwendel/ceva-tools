@@ -396,7 +396,11 @@ const STATUS=[["Requested","rq"],["Scheduled","sc"],["Counted","cn"],["Closed","
 const PRI=["Standard","High","Urgent"];
 const RESOLVED=["No difference","Recounted, no difference","Stock found or moved","Adjusted in SAP","Could not count","Other"];
 const REASONS=["Customer request","Pick short or over","Inventory difference","Damage or quality hold","Audit finding","Empty bin check","Other"];
-const MAX_LINES=60,MAX_BINS=40,HIST=40;
+/* A line has no limit on its locations: a part number is counted in every bin it is in, however many. MAX_ROWS only guards the
+   size of one saved request (Firestore holds about 1 MB in a document), and is more than every location in the building. */
+const MAX_LINES=60,MAX_ROWS=6000,HIST=40;
+const tooBig=L=>L.reduce((t,l)=>t+(Array.isArray(l.rows)?l.rows.length:0),0)>MAX_ROWS;
+const BIG_MSG=" covers more locations than one request can hold. Split it into smaller requests.";
 const S={reqs:null,reasons:REASONS,counts:undefined,cmeta:null,stock:undefined,smeta:null,wh:undefined,canStock:false,q:"",st:"Open",reason:"",grp:"",sort:"",dir:1,
   fb:null,authUser:null,role:null,level:"",myName:"",group:"",groupName:"",canEdit:false,isAdmin:false,canCounts:false,pendingReq:null,unsubs:[],cur:null,dStatus:"",dTouched:false,nl:[],nPri:"Standard",tried:new Set()};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
@@ -526,7 +530,7 @@ function buildLine(r,l){
     for(const g of L.values()){const k=key(g.bin,g.prod);let x=A.get(k);if(!x){x={b:g.bin,p:g.prod,book:0,cnt:0,t:-1,f:""};A.set(k,x)}x.book+=g.book;x.cnt+=g.cnt;if(g.t>x.t)x.t=g.t;if(g.st==="RECO")x.f="reco";else if(g.st==="DELE"&&!x.f)x.f="dele"}
     for(const [k,a] of A){const x=R.get(k);if(x&&x.src==="manual")continue;
       const o={b:a.b,p:a.p,sys:r3(a.book),c1:r3(a.cnt),cnt:r3(a.cnt),diff:r3(a.cnt-a.book),ct:a.t,src:"saved"};if(a.f)o.flag=a.f;R.set(k,o)}}
-  const rows=[...R.values()].sort((x,y)=>x.b<y.b?-1:x.b>y.b?1:x.p<y.p?-1:x.p>y.p?1:0).slice(0,MAX_BINS);
+  const rows=[...R.values()].sort((x,y)=>x.b<y.b?-1:x.b>y.b?1:x.p<y.p?-1:x.p>y.p?1:0);
   return roll({p:l.p,b:l.b,rows,nostock:!!(st&&p&&!b0&&!st.byProd.has(p))})}
 const histAdd=(r,text)=>(Array.isArray(r.hist)?r.hist:[]).concat([{t:Date.now(),w:S.myName||"",x:text}]).slice(-HIST);
 const stamp=()=>({upAt:Date.now(),upBy:S.authUser.uid});
@@ -539,6 +543,7 @@ async function runMatch(){
   for(const r of S.reqs){if(!isOpen(r))continue;
     const L=lines(r).map(l=>buildLine(r,l));
     const sig=r.id+canon(L);if(canon(L)===canon(lines(r))||S.tried.has(sig))continue;S.tried.add(sig);
+    if(tooBig(L)){toast(num(r)+BIG_MSG,true);continue}
     const u={lines:L,...stamp()};
     if(r.status!=="Counted"&&L.every(lineDone)){u.status="Counted";u.countedAt=Date.now();u.hist=histAdd(r,"Counted. Every location has a count.")}
     try{await Fs.updateDoc(Fs.doc(fs,"ccreq",r.id),u);done++}catch(_){}}
@@ -679,7 +684,7 @@ function openReq(id){
           +(ed?`<td>${x.sys==null?inp("sy_"+id,null,"System quantity, "+nm):nf(x.sys)}</td><td>${inp("c1_"+id,x.c1,"Count, "+nm)}</td><td>${inp("c2_"+id,x.c2,"Recount, "+nm,!(c&&(nr(x)||x.c2!=null)))}</td>`
             :`<td>${x.sys==null?"":nf(x.sys)}</td><td>${c?nf(x.c1==null?x.cnt:x.c1):""}</td><td>${x.c2==null?"":nf(x.c2)}</td>`)
           +`<td id="df_${id}" class="${c?(x.diff?"bad":"good"):"wait"}">${c?(x.diff?sgn(x.diff):"0"):"To count"}</td></tr>`}).join("")
-      +(ed&&!(l.p&&l.b)&&R.length<MAX_BINS?`<tr class="xr"><td class="t">${l.p?`<input class="inp xb" id="xb_${i}" maxlength="24" placeholder="Other bin" aria-label="Another storage bin, line ${i+1}" autocomplete="off">`:`<input class="inp xb" id="xp_${i}" maxlength="40" placeholder="Other part number" aria-label="Another part number, line ${i+1}" autocomplete="off">`}</td><td>${inp("xs_"+i,null,"System quantity, other location, line "+(i+1))}</td><td>${inp("xc_"+i,null,"Count, other location, line "+(i+1))}</td><td></td><td></td></tr>`:"")
+      +(ed&&!(l.p&&l.b)?`<tr class="xr"><td class="t">${l.p?`<input class="inp xb" id="xb_${i}" maxlength="24" placeholder="Other bin" aria-label="Another storage bin, line ${i+1}" autocomplete="off">`:`<input class="inp xb" id="xp_${i}" maxlength="40" placeholder="Other part number" aria-label="Another part number, line ${i+1}" autocomplete="off">`}</td><td>${inp("xs_"+i,null,"System quantity, other location, line "+(i+1))}</td><td>${inp("xc_"+i,null,"Count, other location, line "+(i+1))}</td><td></td><td></td></tr>`:"")
       +(R.length>1&&h?`<tr class="tot"><td class="t">Total counted</td><td>${nf(l.book)}</td><td colspan="2">${nf(l.cnt)}</td><td class="${l.diff?"bad":"good"}">${l.diff?sgn(l.diff):"0"}</td></tr>`:"")}).join("")+"</tbody>";
   $("dRecount").hidden=!(ed&&reSheet(r));
   $("dWork").hidden=!ed;$("dPrint").hidden=!ed;$("dSave").hidden=$("dHint").hidden=!(ed||canC||canL);$("dWhy").value="";$("dWhyF").hidden=true;syncTicks();
@@ -743,6 +748,7 @@ $("dSave").addEventListener("click",async()=>{
     if(!ch)return l;typed=true;const o=roll({p:l.p,b:l.b,rows,nostock:l.nostock});
     return S.stock&&o.p&&o.b&&!isWide(o)?buildLine(r,o):o});
   if(oops){bad(oops);return}
+  if(tooBig(L)){bad(num(r)+BIG_MSG);return}
   const plan=$("dPlan").value,who=str($("dWho").value,40),res=$("dRes").value,pri=PRI.includes($("dPri").value)?$("dPri").value:r.pri;let st=S.dStatus;
   if(plan&&!isIso(plan)){bad("Check the planned count date.");return}
   if(!S.dTouched){
