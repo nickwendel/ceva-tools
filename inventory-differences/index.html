@@ -245,7 +245,7 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
   <!-- Action list -->
   <div id="vList" hidden>
     <div class="tools">
-      <input class="inp" id="q" type="search" placeholder="Search product, bin, associate, order, owner" aria-label="Search">
+      <input class="inp" id="q" type="search" placeholder="Search product, bin, HU, associate, order, owner" aria-label="Search">
       <div class="chips" id="priChips" role="group" aria-label="Priority"></div>
       <div class="chips" id="stChips" role="group" aria-label="Action status"></div>
       <button type="button" class="btn" id="xlsBtn" style="margin-left:auto">Export action list</button>
@@ -293,7 +293,10 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../assets/sap-export.js"></script>
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
@@ -318,51 +321,12 @@ const keyOf=r=>[r.t,r.p,r.b].join("|");
 const docId=k=>encodeURIComponent(k).slice(0,1400)||"_";
 const kindOf=r=>r.df>0?"Short pick":"Over pick";
 
-/* ---------- reading the SAP export ----------
-   Every SAP pull uses the same warehouse task layout. A difference is a task line whose difference quantity is not zero:
-   positive when less was confirmed than the task asked for (short pick), negative when more was confirmed (over pick). */
-function toDayNum(v){if(v==null||v==="")return -1;if(typeof v==="number")return v>20000&&v<80000?Math.floor(v-25569):-1;
-  const d=new Date(v);return isNaN(d)?-1:Math.floor((d.getTime()/1000-d.getTimezoneOffset()*60)/86400)}
-function toSec(v){if(v==null||v==="")return -1;if(typeof v==="number")return Math.round((v%1)*86400);const m=String(v).match(/(\d+):(\d+)(?::(\d+))?/);return m?+m[1]*3600+ +m[2]*60+ +(m[3]||0):-1}
-function parse(buf,name){
-  const wb=XLSX.read(buf,{type:"array"});let a=null,h=null,firstH=null;
-  const pick=(hh,...n)=>n.find(x=>hh.includes(x))||"";
-  for(const sn of wb.SheetNames){const x=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,raw:true,defval:""}),hh=(x[0]||[]).map(v=>String(v).trim());
-    if(!firstH)firstH=hh;if(hh.includes("Warehouse Task")&&pick(hh,"Diff. Qty in Alt.Un","Diff. Qty in BUoM")){a=x;h=hh;break}}
-  if(!a){h=firstH||[];
-    const miss=["Warehouse Task","Product","Source Storage Bin","Confirmation Date"].filter(n=>!h.includes(n));if(!pick(h,"Diff. Qty in Alt.Un","Diff. Qty in BUoM"))miss.push("Diff. Qty in Alt.Un");
-    throw new Error("This file is missing these columns: "+miss.join(", ")+". Load the SAP warehouse task export.")}
-  const dC=pick(h,"Diff. Qty in Alt.Un","Diff. Qty in BUoM"),tC=pick(h,"Src Trgt Qty AUoM","Src Trgt Qty BUoM"),qC=pick(h,"Act Dest Qty Alt UoM","Act. Qty Dest. BUoM");
-  const miss=["Product","Source Storage Bin","Confirmation Date"].filter(n=>!h.includes(n));
-  if(miss.length)throw new Error("This file is missing these columns: "+miss.join(", ")+". Load the SAP warehouse task export.");
-  const c=n=>h.indexOf(n),v=(r,n)=>n&&c(n)>=0?r[c(n)]:"",g=(r,n)=>String(v(r,n)??"").trim();
-  const by=new Map();let lines=0,minDay=Infinity,maxDay=-1;
-  for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Warehouse Task")==="")continue;lines++;
-    let dt=toDayNum(v(r,"Confirmation Date"));const conf=dt>=0;if(!conf)dt=toDayNum(v(r,"Created On"));
-    if(dt>=0){if(dt<minDay)minDay=dt;if(dt>maxDay)maxDay=dt}
-    const df=+v(r,dC)||0;if(!df||dt<0)continue;
-    const row={t:g(r,"Warehouse Task"),p:g(r,"Product"),b:g(r,"Source Storage Bin")||g(r,"Destination Bin"),tg:+v(r,tC)||0,ac:+v(r,qC)||0,df:Math.round(df*1000)/1000,
-      by:g(r,"Confirmed By")||g(r,"Created By"),dt,tm:toSec(v(r,conf?"Confirmation Time":"Created At")),pt:g(r,"Whse Process Type"),cat:g(r,"Whse Process Category Desc.")||g(r,"Activity"),
-      aa:g(r,"Activity Area"),wo:g(r,"Warehouse Order"),doc:g(r,"Document"),wv:g(r,"Wave"),ph:g(r,"Pull header ID")};
-    const k=keyOf(row);if(!by.has(k))by.set(k,row)}
-  if(!lines)throw new Error("No warehouse task lines were found in this file.");
-  return {file:str(name.replace(/\.[^.]+$/,""),80),rows:[...by.values()],lines,minDay,maxDay}}
-
 /* ---------- shared data ----------
+   The SAP export is read and saved by ../assets/sap-export.js, the loader every tool shares, so one load updates all of them.
    invdays/{YYYY-MM-DD}             the differences confirmed on that date, as JSON text. Loading an export adds to a day, it never removes
                                     a difference that is already there, so the list builds up over time.
    invact/{task|product|bin}        the action on one difference (status, owner, notes)
    invcfg/settings                  priority thresholds (admins) */
-async function publish(d){
-  const {Fs,fs}=S.fb,m=new Map();for(const r of d.rows){const k=iso(r.dt);(m.get(k)||m.set(k,[]).get(k)).push(r)}
-  const dates=[...m.keys()].sort();let added=0,i=0;
-  for(const date of dates){
-    const snap=await Fs.getDoc(Fs.doc(fs,"invdays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
-    const all=new Map(old.map(r=>[keyOf(r),r]));for(const r of m.get(date)){const k=keyOf(r);if(!all.has(k))added++;all.set(k,r)}
-    const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
-    await Fs.setDoc(Fs.doc(fs,"invdays",date),{date,n:all.size,rows,file:d.file,by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()});
-    if(dates.length>3)toast("Saving day "+(++i)+" of "+dates.length+"…",true)}
-  return {added,days:dates.length}}
 function startData(){
   const {Fs,fs}=S.fb;
   S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"invdays"),snap=>{
@@ -375,19 +339,16 @@ function startData(){
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.rows=null;S.days=new Map();S.acts=new Map();S.cfg={...DEF_CFG}}
 function load(f){
   if(!f)return;
-  if(!S.canLoad){toast("Only supervisors and admins can load an export.");return}
+  if(!S.canLoad){toast("Your user group cannot load an export.");return}
   if(S.busy)return;
   const rd=new FileReader();rd.onload=async()=>{
-    let d;try{d=parse(new Uint8Array(rd.result),f.name)}catch(e){$("msg").textContent=e.message;$("msg").hidden=false;return}
-    $("msg").hidden=true;
-    if(!d.rows.length){toast("Read "+nf(d.lines,0)+" task lines. None of them has a difference, so nothing was added.",10000);return}
-    S.busy=true;$("loadBtn").classList.add("busy");toast("Saving "+nf(d.rows.length,0)+" differences…",true);
-    try{const r=await publish(d);S.q="";$("q").value="";S.view="list";if(S.range!=="all"&&d.minDay<dayNow()-(+S.range-1))S.range="all";
-      toast("Read "+nf(d.lines,0)+" task lines from "+mdyDay(d.minDay)+" to "+mdyDay(d.maxDay)+" and found "+nf(d.rows.length,0)+" with a difference. "
-        +(r.added?nf(r.added,0)+(r.added===1?" is":" are")+" new to the list":"All of them were already on the list")+".",12000);render()}
-    catch(e){$("msg").textContent=e&&e.message==="too-big"?"One day in this file has too many differences to save. Tell the tool owner."
-      :"The file could not be saved"+(e&&e.code==="permission-denied"?" because Firebase refused it. Either your account is not a supervisor or admin, or the latest security rules have not been published yet.":". Check the connection and load it again.");
-      $("msg").hidden=false;$("toast").hidden=true}
+    S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.diffs;
+      if(r.cost){if(r.cost.error){$("msg").textContent=r.cost.error;$("msg").hidden=false;$("toast").hidden=true}else toast(SapExport.summary(r),15000);return}
+      if(x.error||x.skipped){$("msg").textContent=x.error||x.skipped;$("msg").hidden=false;$("toast").hidden=true;return}
+      if(x.found){S.q="";$("q").value="";S.view="list";if(S.range!=="all"&&x.minDay<dayNow()-(+S.range-1))S.range="all"}
+      toast(SapExport.summary(r),15000);render()}
+    catch(e){$("msg").textContent=e.message;$("msg").hidden=false;$("toast").hidden=true}
     finally{S.busy=false;$("loadBtn").classList.remove("busy")}
   };rd.readAsArrayBuffer(f)}
 $("file").addEventListener("change",e=>{load(e.target.files[0]);e.target.value=""});
@@ -399,10 +360,10 @@ W.addEventListener("drop",e=>load(e.dataTransfer.files[0]));
 function pri(r){const c=S.cfg,q=Math.abs(r.df);return q>=c.q1?1:q>=c.q2?2:3}
 function inRange(){if(S.range==="all")return S.rows;const from=dayNow()-(+S.range-1);return S.rows.filter(r=>r.dt>=from)}
 function enrich(rows){const bins=new Map();for(const r of rows){const k=r.b+"|"+r.p;bins.set(k,(bins.get(k)||0)+1)}
-  for(const r of rows){const a=S.acts.get(keyOf(r))||null;r._a=a;r._s=a&&SL[a.status]?a.status:"new";r._p=pri(r);r._r=bins.get(r.b+"|"+r.p)}}
+  for(const r of rows){const a=S.acts.get(keyOf(r))||null;r._a=a;r._s=a&&SL[a.status]?a.status:"new";r._p=pri(r);r._r=bins.get(r.b+"|"+r.p);r._v=CevaCost.ext(r.p,Math.abs(r.df))}}
 function group(rows,fn,other){const m=new Map();
-  for(const r of rows){const k=fn(r);let o=m.get(k);if(!o){o={k,n:0,sn:0,on:0,sq:0,oq:0,open:0,last:-1,x:new Set()};m.set(k,o)}
-    o.n++;if(r.df>0){o.sn++;o.sq+=r.df}else{o.on++;o.oq-=r.df}if(r._s!=="closed")o.open++;if(r.dt>o.last)o.last=r.dt;o.x.add(other(r))}
+  for(const r of rows){const k=fn(r);let o=m.get(k);if(!o){o={k,n:0,sn:0,on:0,sq:0,oq:0,sv:0,ov:0,open:0,last:-1,x:new Set()};m.set(k,o)}
+    o.n++;if(r.df>0){o.sn++;o.sq+=r.df;o.sv+=r._v||0}else{o.on++;o.oq-=r.df;o.ov+=r._v||0}if(r._s!=="closed")o.open++;if(r.dt>o.last)o.last=r.dt;o.x.add(other(r))}
   return [...m.values()]}
 function listRows(R){
   const q=norm(S.q);
@@ -410,9 +371,9 @@ function listRows(R){
     if(S.pri!=="All"&&r._p!==+S.pri)return false;
     if(S.kind!=="All"&&(S.kind==="short")!==(r.df>0))return false;
     if(S.st==="open"?r._s==="closed":S.st!=="all"&&r._s!==S.st)return false;
-    if(q){const a=r._a;const hay=norm([r.p,r.b,r.by,r.t,r.doc,r.wo,r.wv,a&&a.owner,a&&a.note].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
+    if(q){const a=r._a;const hay=norm([r.p,r.b,r.hu,r.by,r.t,r.doc,r.wo,r.wv,a&&a.owner,a&&a.note].join(" "));if(!q.split(" ").every(w=>hay.includes(w)))return false}
     return true})}
-const SORTS={pri:r=>[r._p,-Math.abs(r.df)],dt:r=>[-r.dt,-r.tm],p:r=>[r.p,r.b],b:r=>[r.b,r.p],df:r=>[-r.df],by:r=>[r.by],s:r=>[STATUS.findIndex(x=>x[0]===r._s),r._p],o:r=>[norm(r._a&&r._a.owner)||"￿"]};
+const SORTS={pri:r=>[r._p,-Math.abs(r.df)],dt:r=>[-r.dt,-r.tm],p:r=>[r.p,r.b],b:r=>[r.b,r.p],df:r=>[-r.df],v:r=>[-(r._v||0)],by:r=>[r.by],s:r=>[STATUS.findIndex(x=>x[0]===r._s),r._p],o:r=>[norm(r._a&&r._a.owner)||"￿"]};
 function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i])return 1}return 0}
 
 /* ---------- drawing ---------- */
@@ -423,15 +384,15 @@ function render(){
   $("loadBtn").hidden=!S.canLoad;$("cfgBtn").hidden=!S.isAdmin;
   let newest=null;for(const d of S.days.values())if(!newest||d.at>newest.at)newest=d;
   const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} differences kept over ${S.days.size} ${S.days.size===1?"day":"days"} · last load <b>${esc(newest.file)}</b> ${esc(new Date(newest.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
-  $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${ROLE_LABEL[S.role]}</span><span>${live}</span>`;
+  $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${(S.who||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
   $("noData").hidden=has||S.rows===null;
   const hide=()=>["vList","vGroup","vDay"].forEach(id=>$(id).hidden=true);
   if(!has){$("noData").innerHTML=S.rows===null?"":`<strong>No differences loaded</strong><span>${S.canLoad?"Load the SAP warehouse task export with <b>Load SAP export</b>, or drag the file onto this page. The page picks out the lines with a difference and keeps them.":"A supervisor loads the SAP warehouse task export here. Once it is loaded, everyone signed in sees the differences."}</span>`;
     hide();$("stats").innerHTML="";$("views").innerHTML="";$("rangeBtns").innerHTML="";renderNote();return}
   const R=CUR=inRange();enrich(R);
-  let sn=0,sq=0,on=0,oq=0,open=0,p1=0;const bins=new Set();
-  for(const r of R){if(r.df>0){sn++;sq+=r.df}else{on++;oq-=r.df}bins.add(r.b);if(r._s!=="closed"){open++;if(r._p===1)p1++}}
-  $("stats").innerHTML=[["Differences",nf(R.length,0),""],["Open actions",nf(open,0),""],["P1 open",nf(p1,0),p1?"hot":""],["Short picks",nf(sn,0),sn?"warn":""],["Units short",nf(sq),""],["Over picks",nf(on,0),""],["Units over",nf(oq),""],["Bins affected",nf(bins.size,0),""]]
+  let sn=0,sq=0,on=0,oq=0,open=0,p1=0,sv=0,ov=0;const bins=new Set(),CO=CevaCost.on;
+  for(const r of R){if(r.df>0){sn++;sq+=r.df;sv+=r._v||0}else{on++;oq-=r.df;ov+=r._v||0}bins.add(r.b);if(r._s!=="closed"){open++;if(r._p===1)p1++}}
+  $("stats").innerHTML=[["Differences",nf(R.length,0),""],["Open actions",nf(open,0),""],["P1 open",nf(p1,0),p1?"hot":""],["Short picks",nf(sn,0),sn?"warn":""],["Units short",nf(sq),""]].concat(CO?[["Value short",CevaCost.big(sv),""]]:[]).concat([["Over picks",nf(on,0),""],["Units over",nf(oq),""]]).concat(CO?[["Value over",CevaCost.big(ov),""]]:[]).concat([["Bins affected",nf(bins.size,0),""]])
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("rangeBtns").innerHTML=RANGES.map(r=>`<button type="button" data-r="${r[0]}" aria-pressed="${S.range===r[0]}">${r[1]}</button>`).join("");
   const cnt={list:open,bin:bins.size,prod:new Set(R.map(r=>r.p)).size,user:new Set(R.map(r=>r.by)).size,day:new Set(R.map(r=>r.dt)).size};
@@ -449,30 +410,30 @@ function renderList(R){
   const rows=listRows(R),f=SORTS[S.sort]||SORTS.pri;rows.sort((a,b)=>S.dir*cmp(f(a),f(b)));
   $("cList").textContent=nf(rows.length,0);$("listHint").textContent=S.canEdit?"Select a row to set its status, owner and notes":"Select a row to see its details";
   const th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
-  let h="<thead><tr>"+th("pri","Pri",1)+th("dt","Confirmed",1)+th("p","Product",1)+th("b","Bin",1)+'<th class="t">Type</th><th>Asked</th><th>Confirmed</th>'+th("df","Difference")+th("by","Associate",1)+'<th class="t">Document</th>'+th("s","Status",1)+th("o","Owner",1)+'<th class="t">Notes</th></tr></thead><tbody>';
+  let h="<thead><tr>"+th("pri","Pri",1)+th("dt","Confirmed",1)+th("p","Product",1)+th("b","Bin",1)+'<th class="t" title="Handling unit the stock was on">HU</th><th class="t">Type</th><th>Asked</th><th>Confirmed</th>'+th("df","Difference")+(CevaCost.on?th("v","Value"):"")+th("by","Associate",1)+'<th class="t">Document</th>'+th("s","Status",1)+th("o","Owner",1)+'<th class="t">Notes</th></tr></thead><tbody>';
   for(const r of rows.slice(0,S.show)){const a=r._a||{};
     h+=`<tr class="click${r._s==="closed"?" closed":""}" data-k="${esc(keyOf(r))}"><td><span class="pill${r._p<3?" p"+r._p:" p3"}">P${r._p}</span></td><td class="t">${mdyDay(r.dt)} ${hm(r.tm)}</td><td class="t n">${esc(r.p||"(blank)")}</td>`
-      +`<td class="t">${esc(r.b)}${r._r>=REPEAT?` <span class="pill p2" title="This product has ${r._r} differences in this bin in the dates shown">×${r._r}</span>`:""}</td><td class="t"><span class="pill${r.df>0?"":" off"}">${kindOf(r)}</span></td>`
-      +`<td>${nf(r.tg)}</td><td>${nf(r.ac)}</td><td class="n ${r.df>0?"neg":"pos"}">${r.df>0?"short "+nf(r.df):"over "+nf(-r.df)}</td><td class="t">${esc(r.by)}</td><td class="t">${esc(r.doc)}</td>`
+      +`<td class="t">${esc(r.b)}${r._r>=REPEAT?` <span class="pill p2" title="This product has ${r._r} differences in this bin in the dates shown">×${r._r}</span>`:""}</td><td class="t">${esc(r.hu||"")}</td><td class="t"><span class="pill${r.df>0?"":" off"}">${kindOf(r)}</span></td>`
+      +`<td>${nf(r.tg)}</td><td>${nf(r.ac)}</td><td class="n ${r.df>0?"neg":"pos"}">${r.df>0?"short "+nf(r.df):"over "+nf(-r.df)}</td>${CevaCost.on?`<td class="${r.df>0?"neg":"pos"}" title="${r._v==null?"No cost on file for this part number":"Unit cost "+CevaCost.money(CevaCost.of(r.p))}">${CevaCost.money(r._v)}</td>`:""}<td class="t">${esc(r.by)}</td><td class="t">${esc(r.doc)}</td>`
       +`<td class="t"><span class="pill st-${r._s}">${SL[r._s]}</span></td><td class="t">${esc(a.owner||"")}</td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td></tr>`}
-  if(!rows.length)h+=`<tr><td colspan="13" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
+  if(!rows.length)h+=`<tr><td colspan="15" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="list">Show ${nf(Math.min(PAGE,rows.length-S.show),0)} more of ${nf(rows.length-S.show,0)}</button>`:""}
 function renderGroup(R){
   const [title,label,fn]=GROUPS[S.view],other=S.view==="bin"?r=>r.p||"(blank)":r=>r.b,oLabel=S.view==="bin"?"Products":"Bins";
-  const L=group(R,fn,other),ks={k:o=>o.k,n:o=>o.n,sn:o=>o.sn,sq:o=>o.sq,on:o=>o.on,oq:o=>o.oq,open:o=>o.open,last:o=>o.last,x:o=>o.x.size};
+  const L=group(R,fn,other),CO=CevaCost.on,ks={sv:o=>o.sv,ov:o=>o.ov,k:o=>o.k,n:o=>o.n,sn:o=>o.sn,sq:o=>o.sq,on:o=>o.on,oq:o=>o.oq,open:o=>o.open,last:o=>o.last,x:o=>o.x.size};
   const f=ks[S.gsort]||ks.n;L.sort((a,b)=>{const x=f(a),y=f(b);return S.gdir*(x<y?-1:x>y?1:0)||b.sq+b.oq-a.sq-a.oq});
   const th=(k,l,t)=>`<th class="s${t?" t":""}" data-gs="${k}">${l}${S.gsort===k?(S.gdir>0?" ▲":" ▼"):""}</th>`;
   $("hGroup").textContent=title;$("cGroup").textContent=nf(L.length,0);
-  $("tGroup").innerHTML="<thead><tr>"+th("k",label,1)+th("n","Differences")+th("sn","Short picks")+th("sq","Units short")+th("on","Over picks")+th("oq","Units over")+th("x",oLabel)+th("open","Open")+th("last","Last seen",1)+"</tr></thead><tbody>"
-    +L.slice(0,S.showG).map(o=>`<tr class="click" data-g="${esc(o.k)}"><td class="t n">${esc(o.k)}${S.view!=="user"&&o.n>=REPEAT?' <span class="pill p2">Repeat</span>':""}</td><td class="n">${o.n}</td><td>${o.sn||""}</td><td class="neg">${o.sq?nf(o.sq):""}</td><td>${o.on||""}</td><td class="pos">${o.oq?nf(o.oq):""}</td>`
+  $("tGroup").innerHTML="<thead><tr>"+th("k",label,1)+th("n","Differences")+th("sn","Short picks")+th("sq","Units short")+(CO?th("sv","Value short"):"")+th("on","Over picks")+th("oq","Units over")+(CO?th("ov","Value over"):"")+th("x",oLabel)+th("open","Open")+th("last","Last seen",1)+"</tr></thead><tbody>"
+    +L.slice(0,S.showG).map(o=>`<tr class="click" data-g="${esc(o.k)}"><td class="t n">${esc(o.k)}${S.view!=="user"&&o.n>=REPEAT?' <span class="pill p2">Repeat</span>':""}</td><td class="n">${o.n}</td><td>${o.sn||""}</td><td class="neg">${o.sq?nf(o.sq):""}</td>${CO?`<td class="neg">${o.sv?CevaCost.money(o.sv):""}</td>`:""}<td>${o.on||""}</td><td class="pos">${o.oq?nf(o.oq):""}</td>${CO?`<td class="pos">${o.ov?CevaCost.money(o.ov):""}</td>`:""}`
       +`<td title="${esc([...o.x].slice(0,12).join(", "))}">${o.x.size===1?esc([...o.x][0]):o.x.size}</td><td>${o.open||""}</td><td class="t">${mdyDay(o.last)}</td></tr>`).join("")+"</tbody>";
   $("moreGroup").innerHTML=L.length>S.showG?`<button type="button" class="btn" data-more="group">Show more</button>`:""}
 function renderDay(R){
   const L=group(R,r=>r.dt,r=>r.b).sort((a,b)=>b.k-a.k),mx=Math.max(1,...L.map(o=>o.n));
   $("cDay").textContent=nf(L.length,0);
-  $("tDay").innerHTML='<thead><tr><th class="t">Date</th><th class="t">Differences</th><th>Short picks</th><th>Units short</th><th>Over picks</th><th>Units over</th><th>Bins</th><th>Open</th></tr></thead><tbody>'
-    +L.map(o=>`<tr><td class="t n">${new Date(o.k*86400000).toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"})} ${mdyDay(o.k)}</td><td class="t"><span class="meter" style="width:${(o.n/mx*9).toFixed(2)}em"></span>${o.n}</td><td>${o.sn||""}</td><td class="neg">${o.sq?nf(o.sq):""}</td><td>${o.on||""}</td><td class="pos">${o.oq?nf(o.oq):""}</td><td>${o.x.size}</td><td>${o.open||""}</td></tr>`).join("")+"</tbody>"}
+  $("tDay").innerHTML=`<thead><tr><th class="t">Date</th><th class="t">Differences</th><th>Short picks</th><th>Units short</th>${CevaCost.on?"<th>Value short</th>":""}<th>Over picks</th><th>Units over</th>${CevaCost.on?"<th>Value over</th>":""}<th>Bins</th><th>Open</th></tr></thead><tbody>`
+    +L.map(o=>`<tr><td class="t n">${new Date(o.k*86400000).toLocaleDateString("en-US",{weekday:"short",timeZone:"UTC"})} ${mdyDay(o.k)}</td><td class="t"><span class="meter" style="width:${(o.n/mx*9).toFixed(2)}em"></span>${o.n}</td><td>${o.sn||""}</td><td class="neg">${o.sq?nf(o.sq):""}</td>${CevaCost.on?`<td class="neg">${o.sv?CevaCost.money(o.sv):""}</td>`:""}<td>${o.on||""}</td><td class="pos">${o.oq?nf(o.oq):""}</td>${CevaCost.on?`<td class="pos">${o.ov?CevaCost.money(o.ov):""}</td>`:""}<td>${o.x.size}</td><td>${o.open||""}</td></tr>`).join("")+"</tbody>"}
 function renderNote(){
   const c=S.cfg;
   $("note").innerHTML=`A difference is a warehouse task line in the SAP export whose difference quantity is not zero. Short pick means less was confirmed than the task asked for (the bin did not have the stock); over pick means more was confirmed than asked. Each difference is kept once, by task, product and bin, on its confirmation date. Loading another export only adds to the list, so the same days can be loaded again without doubling up and nothing is removed. Priority: P1 from ${nf(c.q1)} units, P2 from ${nf(c.q2)} units, otherwise P3${S.isAdmin?" (change under Thresholds)":""}. ×N and Repeat mark a bin or product with ${REPEAT} or more differences in the dates shown, which is where a count is most likely needed. 7 days and 30 days include today.`}
@@ -482,7 +443,7 @@ function openDlg(k){
   const r=CUR.find(x=>keyOf(x)===k);if(!r)return;S.cur=r;const a=r._a||{};S.dStatus=r._s;
   $("dTitle").textContent=(r.p||"(blank product)")+" · bin "+(r.b||"—");
   const F=[["Type",kindOf(r)],["Asked",nf(r.tg)],["Confirmed",nf(r.ac)],["Difference",(r.df>0?"short ":"over ")+nf(Math.abs(r.df))],["Priority","P"+r._p],["Confirmed",mdyDay(r.dt)+" "+hm(r.tm)],["Associate",r.by||"—"],
-    ["Warehouse task",r.t],["Warehouse order",r.wo||"—"],["Document",r.doc||"—"],["Wave",r.wv||"—"],["Pull header",r.ph||"—"],["Process",[r.cat,r.pt].filter(Boolean).join(" · ")||"—"],["Activity area",r.aa||"—"],["Same bin and product",r._r+" in dates shown"]];
+    ["Handling unit",r.hu||"—"],["Warehouse task",r.t],["Warehouse order",r.wo||"—"],["Document",r.doc||"—"],["Wave",r.wv||"—"],["Pull header",r.ph||"—"],["Process",[r.cat,r.pt].filter(Boolean).join(" · ")||"—"],["Activity area",r.aa||"—"],["Same bin and product",r._r+" in dates shown"]];
   $("dFacts").innerHTML=F.map(f=>`<div><b>${f[0]}</b><span>${esc(f[1])}</span></div>`).join("");
   $("dOwner").value=a.owner||"";$("dNoteIn").value=a.note||"";
   $("dWho").textContent=a.at?"Last updated "+new Date(a.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+(a.byName?" by "+a.byName:""):"";
@@ -494,7 +455,7 @@ $("dSave").addEventListener("click",async()=>{
   const r=S.cur;if(!r||!S.canEdit)return;const {Fs,fs}=S.fb,k=keyOf(r);$("dSave").disabled=true;
   try{await Fs.setDoc(Fs.doc(fs,"invact",docId(k)),{k:k.slice(0,600),status:S.dStatus,owner:str($("dOwner").value,40),note:str($("dNoteIn").value,500),p:r.p.slice(0,60),b:r.b.slice(0,60),
       by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()});$("dlg").close();toast("Saved")}
-  catch(e){$("dErr").textContent=e&&e.code==="permission-denied"?"Firebase refused the change. Your role may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";$("dErr").hidden=false}
+  catch(e){$("dErr").textContent=e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";$("dErr").hidden=false}
   finally{$("dSave").disabled=false}});
 
 /* ---------- thresholds (admins) ---------- */
@@ -509,10 +470,10 @@ $("cSave").addEventListener("click",async()=>{
 $("xlsBtn").addEventListener("click",()=>{
   if(!CUR.length)return;const rows=listRows(CUR),f=SORTS[S.sort]||SORTS.pri;rows.sort((a,b)=>S.dir*cmp(f(a),f(b)));
   const PN={1:"High",2:"Medium",3:"Low"},ST={new:"Not Started",recount:"In Progress",research:"In Progress",post:"In Progress",closed:"Complete"};
-  const head=["#","Category","Action Item","Details / Scope","Owner","Priority","Status","Action status","Notes / Updates","Confirmed on","Time","Product","Source bin","Type","Asked qty","Confirmed qty","Difference","Associate","Warehouse task","Warehouse order","Document","Wave","Pull header ID","Process type","Same bin and product"];
+  const head=["#","Category","Action Item","Details / Scope","Owner","Priority","Status","Action status","Notes / Updates","Confirmed on","Time","Product","Source bin","Handling unit","Type","Asked qty","Confirmed qty","Difference","Associate","Warehouse task","Warehouse order","Document","Wave","Pull header ID","Process type","Same bin and product"].concat(CevaCost.on?["Unit cost","Value of the difference"]:[]);
   const out=[head].concat(rows.map((r,i)=>{const a=r._a||{};return [i+1,"Inventory Control","Count bin "+(r.b||"?")+" for "+(r.p||"(blank product)")+": "+kindOf(r).toLowerCase()+" of "+nf(Math.abs(r.df)),
     "Task asked for "+nf(r.tg)+", "+nf(r.ac)+" confirmed by "+(r.by||"?")+" on "+mdyDay(r.dt)+". Priority P"+r._p+"."+(r._r>=REPEAT?" "+r._r+" differences for this product in this bin.":""),a.owner||"",PN[r._p],ST[r._s],SL[r._s],a.note||"",
-    mdyDay(r.dt),hm(r.tm),r.p,r.b,kindOf(r),r.tg,r.ac,r.df,r.by,r.t,r.wo,r.doc,r.wv,r.ph,r.pt,r._r]}));
+    mdyDay(r.dt),hm(r.tm),r.p,r.b,r.hu||"",kindOf(r),r.tg,r.ac,r.df,r.by,r.t,r.wo,r.doc,r.wv,r.ph,r.pt,r._r].concat(CevaCost.on?[CevaCost.of(r.p)??"",r._v==null?"":(r.df>0?-r._v:r._v)]:[])}));
   const ws=XLSX.utils.aoa_to_sheet(out);ws["!cols"]=head.map((h,i)=>({wch:[4,16,52,52,14,9,12,13,40][i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Inventory actions");
   const t=new Date();XLSX.writeFile(wb,"CEVA Inventory Actions "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx");
@@ -584,11 +545,13 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
     if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
     showGate("wait","Checking access…");
     reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
-    roleUnsub=Fs.onSnapshot(Fs.doc(fs,"roles",user.uid),{includeMetadataChanges:true},snap=>{
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"differences",snap=>{
       const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
-      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=S.canEdit=role==="supervisor"||role==="admin";S.isAdmin=role==="admin";
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

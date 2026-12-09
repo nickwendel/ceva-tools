@@ -1,0 +1,875 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Inventory View</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, headline tiles, then eight views (overview, warehouse map, opportunities, pick heat map, commodity and velocity, SKU consolidation, clear an aisle, locations). Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+/* inventory view */
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.hero button{display:block;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1em 1.1em .9em;position:relative;overflow:hidden;color:inherit;cursor:pointer;transition:border-color .15s}
+.hero button::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.hero button:hover{border-color:var(--info)}
+.hero .good{--kpi:var(--good)}.hero .warn{--kpi:var(--warn)}.hero .hot{--kpi:var(--bad)}.hero .info{--kpi:var(--info)}
+.hero .k{font:700 .72em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint)}
+.hero .v{font:800 1.75em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.4em;white-space:nowrap}
+.hero .s{font-size:.82em;color:var(--muted);margin-top:.45em;line-height:1.35}
+.dgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:1em;align-items:start}
+.b-panel.wide{grid-column:1/-1}
+.p-sub{font-size:.85em;color:var(--muted);margin:.2em 0 .7em;line-height:1.5;max-width:110ch}
+.sec{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);margin:1.1em 0 .5em}
+.quiet{color:var(--muted);padding:.4em 0;line-height:1.5}
+td.w{white-space:normal;min-width:12em;max-width:30em}
+select.inp,input.inp.s{width:auto;min-height:2.5rem;font-size:13px}
+input.inp.s{min-width:min(100%,19em)}
+/* bars */
+.hb{display:grid;grid-template-columns:minmax(6.5em,max-content) 1fr max-content;gap:.35em .8em;align-items:center}
+.hb .l{font-weight:700;white-space:nowrap}.hb .l small{font-weight:400;color:var(--faint);margin-left:.4em}
+.hb .t{display:flex;height:1.05em;background:var(--row);border-radius:3px;overflow:hidden;min-width:6em}
+.hb .t i{display:block;height:100%}
+.hb .r{font-variant-numeric:tabular-nums;color:var(--muted);white-space:nowrap;text-align:right}.hb .r b{color:var(--fg)}
+.hb button.l{background:none;border:0;padding:0;color:var(--info);cursor:pointer;text-align:left;font:inherit;font-weight:700}
+.hb button.l:hover{text-decoration:underline}
+/* the map: one block per aisle, a square per location, top level at the top */
+:root{--c-empty:#1c3554;--c-one:#3d9fe8;--c-multi:#e8a33d;--c-block:#e2231a;--c-nohu:#a78bfa;
+  --i0:#24507a;--i1:#3d9fe8;--i2:#e9d36a;--i3:#e8a33d;--i4:#e2231a}
+.aisles{display:flex;flex-wrap:wrap;gap:1em;align-items:flex-start}
+.aisle{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:.8em .9em .7em;max-width:100%;overflow-x:auto}
+.a-h{display:flex;gap:.8em;align-items:baseline;justify-content:space-between;margin-bottom:.55em;white-space:nowrap}
+.a-h b{font-size:1.02em}.a-h span{font-size:.82em;color:var(--muted);font-variant-numeric:tabular-nums}
+.rk{display:flex;align-items:center;height:11px;margin-bottom:1px}
+.rk>b{width:14px;flex:none;font:700 9px/1 var(--f);color:var(--faint)}
+.c{width:10px;height:10px;flex:none;margin-right:1px;border-radius:1.5px;background:var(--c-empty);cursor:pointer}
+.c.g{margin-left:3px}
+.c.x{background:transparent;cursor:default}
+.c.f1{background:var(--c-one)}.c.f2{background:var(--c-multi)}.c.f4{background:var(--c-nohu)}
+.c.f3{background:repeating-linear-gradient(45deg,var(--c-block) 0 2px,#5b1512 2px 4px)}
+.c.d0{background:var(--i0)}.c.d1{background:var(--i1)}.c.d2{background:var(--i2)}.c.d3{background:var(--i3)}.c.d4{background:var(--i4)}
+.c.dim{opacity:.13}
+.c.hit{outline:2px solid #fff;outline-offset:0;position:relative;z-index:1}
+.c:hover{outline:2px solid var(--fg)}
+.c.x:hover{outline:0}
+:root{--sk-stay:#6f93bd;--sk-other:#35506e}.c.rv{background:var(--good)}.c.sm{background:var(--sk-stay)}.c.so{background:var(--sk-other)}.c.dim{opacity:.25}
+.ax{display:flex;height:12px;margin-top:2px}
+.ax>b{width:14px;flex:none}
+.ax span{flex:none;font:600 8px/12px var(--f);color:var(--faint);text-align:center;margin-left:3px;margin-right:1px;overflow:visible;white-space:nowrap}
+.legend i.h{background:repeating-linear-gradient(45deg,var(--c-block) 0 2px,#5b1512 2px 4px)}
+.tip{position:fixed;z-index:40;pointer-events:none;background:#061021;border:1px solid var(--line-light);border-radius:8px;padding:.55em .75em;font-size:12.5px;line-height:1.45;box-shadow:0 8px 24px rgba(0,0,0,.5);max-width:300px}
+.tip b{display:block;font-size:13.5px}.tip span{color:var(--muted)}
+/* opportunities */
+.opps{display:flex;flex-direction:column;gap:.8em}
+.opp{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);position:relative;overflow:hidden}
+.opp::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.opp.warn{--kpi:var(--warn)}.opp.hot{--kpi:var(--bad)}.opp.info{--kpi:var(--info)}.opp.good{--kpi:var(--good)}
+.o-h{display:grid;grid-template-columns:6.2em 1fr max-content;gap:.3em 1.1em;align-items:center;padding:1em 1.1em 1em 1.3em;width:100%;background:none;border:0;text-align:left;cursor:pointer;color:inherit}
+.o-h:hover{background:rgba(255,255,255,.025)}
+.o-n{font:800 1.9em/1 var(--f);font-variant-numeric:tabular-nums;text-align:right}
+.o-n small{display:block;font:700 .34em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);margin-top:.45em}
+.o-t b{display:block;font-size:1.05em}.o-t span{display:block;color:var(--muted);line-height:1.5;margin-top:.25em;max-width:110ch}
+.o-x{font:600 .85em/1 var(--f);color:var(--info);white-space:nowrap}
+.o-b{padding:0 1.1em 1em 1.3em}
+.o-b .acts{display:flex;gap:.6em;flex-wrap:wrap;margin:.2em 0 .7em}
+@media (max-width:640px){.o-h{grid-template-columns:4.6em 1fr}.o-x{grid-column:2}}
+/* one location */
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(720px,calc(100vw - 24px));max-height:calc(100vh - 40px);box-shadow:0 16px 60px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(3,9,18,.7)}
+.dl-h{display:flex;justify-content:space-between;align-items:center;gap:1em;padding:1em 1.2em;border-bottom:1px solid var(--line)}
+.dl-h h2{margin:0;font:800 1.3em/1.1 var(--f)}
+.dl-b{padding:1em 1.2em 1.2em;overflow:auto}
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.9em 1em;margin:0}
+.kv dt{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.kv dd{margin:.3em 0 0;font-weight:700}
+@media print{body{background:#fff;color:#000}.controls,.bar,.navrow{display:none}}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Inventory view</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>inventory-view/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Inventory view</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <label class="btn primary" id="loadBtn" hidden>Load export<input type="file" id="file" accept=".xlsx,.xls,.csv,.txt"></label>
+      <button type="button" class="btn" id="xlsBtn" hidden>Export to Excel</button>
+      <a class="btn" href="../">All tools</a>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <div class="msg" id="msg" style="margin-top:1em" hidden></div>
+  <div class="hero" id="hero"></div>
+  <div class="navrow"><div class="views" id="views" role="tablist" aria-label="Views"></div></div>
+  <div id="view" style="margin-top:1em"></div>
+  <div class="note" id="note"></div>
+</div>
+<div class="tip" id="tip" hidden></div>
+<dialog id="dlg" aria-labelledby="dlgT"><div class="dl-h"><h2 id="dlgT"></h2><button type="button" class="btn" id="dlgX">Close</button></div><div class="dl-b" id="dlgB"></div></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="../assets/sap-export.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["heat","Pick heat map"],["com","Commodity and velocity"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
+/* A rack location is named aisle-bay-level and position, such as 06-08-E1 or HVP1-02-A2. Anything else is a floor, staging or work location. */
+const RACK=/^(.+)-(\d+)-([A-Z])(\d)$/;
+const IDLE=[[7,"0 to 7 days"],[30,"8 to 30 days"],[60,"31 to 60 days"],[90,"61 to 90 days"],[Infinity,"Over 90 days"]];
+const PAGE=200;
+const S={hw:"90",easy:"",com:"",skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?0:d});
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const dayNow=()=>Math.floor((Date.now()/1000-new Date().getTimezoneOffset()*60)/86400);
+const mdyDay=SapExport.mdyDay;
+const stamp=t=>t?new Date(t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}):"";
+const pct=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";
+const pl=(n,one,many)=>nf(n)+" "+(n===1?one:many||one+"s");
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(keep!==true)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
+
+/* ---------- data ----------
+   invview/bins   the newest SAP storage bin export: every storage bin, with or without stock (see parseBins in ../assets/sap-export.js)
+   invview/stock  the stock lines of the newest SAP stock export, the file HU consolidation uses: what is in each bin
+   In S.D a value is undefined while loading, null when it could not be read and false when nothing is loaded yet. */
+function startData(){
+  const {Fs,fs}=S.fb,one=(id,key)=>S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview",id),snap=>{S.D[key]=snap.exists()?(snap.data()||{}):false;draw()},()=>{S.D[key]=null;draw()}));
+  one("bins","bins");one("stock","stock");
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","picks"),snap=>{let d=false;if(snap.exists()){const x=snap.data()||{};try{d={at:+x.at||1,file:x.file,rows:JSON.stringify(pickRows(JSON.parse(x.rows)))}}catch(_){d=false}}S.D.picks=d;draw()},()=>{S.D.picks=null;draw()}));
+  loadCom()}
+/* invview/picks holds picks per day (see parsePickView in ../assets/sap-export.js). The views want them per location and per product
+   for the last 30, 90 and 120 days, counted back from the newest pick: [bin, 30, 90, 120, 0, last pick day, and the same three naming no product]. */
+function pickRows(j){const max=+j.max,bins=[],prods=[];let n=0;
+  for(const a of j.b||[]){const r=[a[0],0,0,0,0,-1,0,0,0];for(let i=1;i+2<a.length;i+=3){const age=max-a[i],c=a[i+1],z=a[i+2];n+=c;if(age<30){r[1]+=c;r[6]+=z}if(age<90){r[2]+=c;r[7]+=z}r[3]+=c;r[8]+=z;if(a[i]>r[5])r[5]=a[i]}bins.push(r)}
+  for(const a of j.p||[]){const r=[a[0],0,0,0];for(let i=1;i+1<a.length;i+=2){const age=max-a[i],c=a[i+1];if(age<30)r[1]+=c;if(age<90)r[2]+=c;r[3]+=c}prods.push(r)}
+  return {v:2,min:+j.min,max,n,bins,prods}}
+/* The commodity of a part number comes from the Basic Name in the part number report loaded in the Part number lookup tool. A group
+   that cannot read that tool, or a site with no report loaded, falls back to the product descriptions. */
+async function loadCom(){const {Fs,fs}=S.fb;
+  try{const ms=await Fs.getDoc(Fs.doc(fs,"partsmeta","current"));if(!ms.exists()){S.D.com=false;return}
+    const m=ms.data(),n=Math.min(+m.n||0,12),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"partsdata",m.gen+"-"+i))));
+    const parts=docs.map(d=>d.data().d.toUint8Array());let u8=new Uint8Array(parts.reduce((t,x)=>t+x.length,0)),o=0;for(const p of parts){u8.set(p,o);o+=p.length}
+    if(m.z)u8=new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    const by={};for(const r of JSON.parse(new TextDecoder().decode(u8))){const p=String(r[0]||"").trim(),k=String(r[5]||"").trim();if(p&&k)(by[k]=by[k]||[]).push(p)}
+    S.D.com={at:+m.at||1,rows:JSON.stringify({by})};draw()}
+  catch(_){S.D.com=false}}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D={};M=null;MK=""}
+
+/* ---------- the picture of the warehouse ----------
+   One object per storage bin. A bin has stock when SAP does not mark it empty. Days since the last movement and since the
+   first putaway are counted to the day the storage bin export was loaded, so they do not drift while the file gets older. */
+let M=null,MK="";
+function model(){
+  const b=S.D.bins,s=S.D.stock;if(!b)return null;
+  const key=(+b.at||0)+"|"+(s?+s.at||0:0)+"|"+CevaCost.version;if(M&&MK===key)return M;
+  let jb=null,js=null;try{jb=JSON.parse(b.rows)}catch(_){}if(!jb||!Array.isArray(jb.bins))return null;
+  if(s){try{js=JSON.parse(s.rows)}catch(_){}if(!js||!Array.isArray(js.lines)||!Array.isArray(js.prods))js=null}
+  const day=+jb.day||dayNow(),by=new Map();
+  if(js)for(const l of js.lines){const pr=js.prods[l[1]]||["",""],x={p:pr[0],d:pr[1],sk:l[2],hu:l[3],q:+l[4]||0,gr:+l[5]};let a=by.get(l[0]);if(!a){a=[];by.set(l[0],a)}a.push(x)}
+  const bins=jb.bins.map((r,i)=>{const m=RACK.exec(r[0]),f=r[3]|0,L=by.get(r[0])||[];
+    const o={i,b:String(r[0]),st:String(r[1]||"(blank)"),hu:r[2]|0,e:!!(f&1),pb:!!(f&2),rb:!!(f&4),lm:+r[4],fp:+r[5],w:+r[6]||0,rack:!!m,aisle:m?m[1]:"",bay:m?m[2]:"",lv:m?m[3]:"",pos:m?m[4]:"",L};
+    o.blk=o.pb||o.rb;o.idle=o.lm>=0?Math.max(0,day-o.lm):null;o.age=o.fp>=0?Math.max(0,day-o.fp):null;
+    const ps=[...new Set(L.map(x=>x.p))];o.np=ps.length;o.prod=ps.slice(0,3).join(", ")+(ps.length>3?" +"+(ps.length-3):"");o.qty=L.length?L.reduce((t,x)=>t+x.q,0):null;
+    /* value of what is in the location: quantity x unit cost, over the lines whose part number has a cost (see ../assets/cost.js) */
+    o.val=null;for(const x of L){x.c=CevaCost.of(x.p);x.v=CevaCost.ext(x.p,x.q);if(x.v!=null)o.val=(o.val||0)+x.v}
+    o.find=(o.b+" "+L.map(x=>x.p+" "+x.hu+" "+x.d).join(" ")).toLowerCase();
+    o.fill=o.blk?3:o.e?0:o.hu>1?2:o.hu===1?1:4;return o});
+  const grp=(key,name)=>{const m=new Map();for(const o of bins){const k=key(o);if(k==null)continue;let g=m.get(k);if(!g){g={k,name:name?name(k):k,n:0,occ:0,empty:0,blk:0,hus:0,bins:[]};m.set(k,g)}
+    g.n++;g.bins.push(o);if(o.blk)g.blk++;else if(o.e)g.empty++;if(!o.e)g.occ++;g.hus+=o.hu}return [...m.values()]};
+  const aKey=a=>/^\d+$/.test(a)?[0,+a,a]:[1,0,a],cmpA=(x,y)=>{const p=aKey(x.k),q=aKey(y.k);return p[0]-q[0]||p[1]-q[1]||(p[2]<q[2]?-1:p[2]>q[2]?1:0)};
+  const aisles=grp(o=>o.rack?o.aisle:null).sort(cmpA),types=grp(o=>o.st).sort((x,y)=>y.n-x.n),levels=grp(o=>o.rack?o.lv:null).sort((x,y)=>x.k<y.k?1:-1);
+  const occ=bins.filter(o=>!o.e),prods=new Set();let units=0,value=0,noCost=0;if(js)for(const l of js.lines){prods.add(l[1]);units+=+l[4]||0;const v=CevaCost.ext((js.prods[l[1]]||[""])[0],+l[4]||0);if(v==null)noCost++;else value+=v}
+  M={day,bins,aisles,types,levels,occ,n:bins.length,empty:bins.filter(o=>o.e&&!o.blk).length,blk:bins.filter(o=>o.blk).length,hus:bins.reduce((t,o)=>t+o.hu,0),
+    stock:js?{value,noCost,lines:js.lines.length,prods:prods.size,units,day:+js.day||0,st:js.st||{}}:null};
+  MK=key;return M}
+const rackName=a=>(/^\d+$/.test(a)?"Aisle ":"")+a;
+const bucket=d=>d==null?-1:IDLE.findIndex(x=>d<=x[0]);
+const statusOf=o=>o.blk?"Blocked"+(o.e?"":", with stock"):o.e?"Empty":"With stock";
+function buckets(list,get){const c=IDLE.map(()=>0);let none=0;for(const o of list){const k=bucket(get(o));if(k<0)none++;else c[k]++}return {c,none}}
+
+/* ---------- opportunities ----------
+   Each one is a count, a sentence on why it matters and the list behind it. Only what the two exports can show is here: SAP gives no
+   bin capacity in the storage bin export (maximum weight, volume and handling units are all blank), so how full a bin is cannot be worked out. */
+function opps(m){
+  const out=[],dt=d=>mdyDay(d),has=!!m.stock,rk=m.bins.filter(o=>o.rack),nRack=rk.length;
+  const add=(id,tone,title,n,unit,text,head,rows,extra)=>out.push(Object.assign({id,tone,title,n,unit,text,head,rows},extra||{}));
+  /* empty space */
+  const emp=m.bins.filter(o=>o.e&&!o.blk).sort((x,y)=>x.b<y.b?-1:1),byT=new Map();for(const o of emp)byT.set(o.st,(byT.get(o.st)||0)+1);
+  add("empty","good","Empty locations ready to use",emp.length,"locations",`${pct(emp.length,m.n)} of all locations are empty and not blocked. By storage type: ${[...byT].sort((a,b)=>b[1]-a[1]).slice(0,5).map(x=>x[0]+" has "+nf(x[1])).join(", ")}. Use it to plan putaway space, or to see where stock can be drawn together.`,
+    ["Location","Storage type","Level","Last movement","Days empty"],emp.map(o=>({i:o.i,c:[o.b,o.st,o.lv,dt(o.lm),o.idle]})));
+  const half=m.aisles.filter(a=>a.n>=20&&a.occ/a.n<.5).sort((x,y)=>x.occ/x.n-y.occ/y.n);
+  add("aisles","info","Aisles less than half full",half.length,"aisles",half.length?`The emptiest is ${rackName(half[0].k).toLowerCase()} with ${nf(half[0].occ)} of ${nf(half[0].n)} locations in use. Moving the stock out of the emptiest aisles into the gaps elsewhere would free whole aisles, and shortens the walk for picking and counting.`:"Every aisle is at least half full.",
+    ["Aisle","Locations","With stock","Empty","Blocked","Filled","Handling units"],half.map(a=>({a:a.k,c:[rackName(a.k),a.n,a.occ,a.empty,a.blk,pct(a.occ,a.n),a.hus]})));
+  /* handling units */
+  const multi=rk.filter(o=>!o.e&&o.hu>1).sort((x,y)=>y.hu-x.hu||(x.b<y.b?-1:1));let same=0;
+  if(has)for(const o of multi){const c=new Map();for(const x of o.L)if(x.hu)c.set(x.p+"|"+x.sk,(c.get(x.p+"|"+x.sk)||new Set()).add(x.hu));if([...c.values()].some(v=>v.size>1)){o._same=1;same++}else o._same=0}
+  add("multi","warn","Rack locations holding more than one handling unit",multi.length,"locations",`These hold ${nf(multi.reduce((t,o)=>t+o.hu,0))} handling units between them.`+(has?` In ${nf(same)} of them the same product and stock type sits on more than one handling unit, so it can be merged without leaving the location.`:" Load the SAP stock export to see which hold the same product on more than one handling unit.")+" HU consolidation plans the merges SKU by SKU.",
+    ["Location","Storage type","Handling units"].concat(has?["Same product on 2+ HUs","Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]).concat(["Last movement"]),multi.map(o=>({i:o.i,c:[o.b,o.st,o.hu].concat(has?[o._same?"Yes":"",o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[]).concat([dt(o.lm)])})),{link:["../consolidation/","Open HU consolidation"]});
+  const out2=m.bins.filter(o=>!o.rack&&o.hu>0).sort((x,y)=>y.hu-x.hu),oh=out2.reduce((t,o)=>t+o.hu,0);
+  add("outside","warn","Handling units outside the racks",oh,"handling units",out2.length?`${pl(out2.length,"floor, staging or work location")} hold stock, led by ${out2.slice(0,3).map(o=>o.b+" ("+nf(o.hu)+")").join(", ")}. Stock left in goods issue zones, rework and reconciliation locations is the stock most likely to go missing or be forgotten, so the oldest of it is worth a look.`:"No stock is sitting in a floor, staging or work location.",
+    ["Location","Storage type","Handling units","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),out2.map(o=>({i:o.i,c:[o.b,o.st,o.hu,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})));
+  /* slow stock */
+  const slow=m.occ.filter(o=>o.idle!=null&&o.idle>S.idle).sort((x,y)=>y.idle-x.idle);
+  add("idle","warn",`Stock not moved in more than ${S.idle} days`,slow.length,"locations",`${pct(slow.length,m.occ.length)} of the locations with stock have had no movement in or out for more than ${S.idle} days`+(slow.length?`; the longest is ${slow[0].b} at ${nf(slow[0].idle)} days`:"")+(has&&CevaCost.on&&slow.length?`. The stock in them is worth ${CevaCost.big(slow.reduce((t,o)=>t+(o.val||0),0))}`:"")+`. Slow stock in good pick locations can move up or back, and stock nobody has touched is worth checking with the customer.`,
+    ["Location","Storage type","Handling units","Last movement","Days since","First putaway"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),slow.map(o=>({i:o.i,c:[o.b,o.st,o.hu,dt(o.lm),o.idle,dt(o.fp)].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})),{pick:1});
+  /* locked or odd locations */
+  const blk=m.bins.filter(o=>o.blk),bs=blk.filter(o=>!o.e).length;
+  add("blocked","hot","Blocked locations",blk.length,"locations",blk.length?(bs?`${nf(bs)} of them hold stock that cannot be picked or added to. `:"None of them holds stock, so this is space that cannot be used until the block is lifted. ")+"Check each block is still needed and lift the ones that are not.":"No location is blocked.",
+    ["Location","Storage type","Putaway block","Stock removal block","Handling units","Status"],blk.map(o=>({i:o.i,c:[o.b,o.st,o.pb?"Yes":"",o.rb?"Yes":"",o.hu,o.e?"Empty":"With stock"]})));
+  const nohu=m.occ.filter(o=>o.hu===0);
+  add("nohu","info","Locations with stock but no handling unit",nohu.length,"locations","SAP does not mark these empty, yet counts no handling unit in them. It is usually loose stock, or a leftover quantity after a pick. A quick check of each one either clears the location or puts the stock on a handling unit.",
+    ["Location","Storage type","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),nohu.map(o=>({i:o.i,c:[o.b,o.st,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})));
+  if(has){const mix=rk.filter(o=>o.np>1).sort((x,y)=>y.np-x.np);
+    add("mixed","info","Rack locations holding more than one product",mix.length,"locations","Mixed locations are where picks and counts go wrong most often. Where space allows, give each product its own location.",
+      ["Location","Storage type","Products","Product numbers","Handling units","Quantity"],mix.map(o=>({i:o.i,c:[o.b,o.st,o.np,o.prod,o.hu,o.qty]})))}
+  const never=m.bins.filter(o=>o.e&&!o.blk&&o.lm<0&&o.rack).sort((x,y)=>x.b<y.b?-1:1);
+  add("never","","Rack locations never used",never.length,"locations",`Empty, with no movement on record. ${pct(never.length,nRack)} of the rack locations have never held stock; check they exist on the floor and that putaway can reach them.`,
+    ["Location","Storage type","Aisle","Level"],never.map(o=>({i:o.i,c:[o.b,o.st,o.aisle,o.lv]})));
+  {const sp=skuPlan(m);if(sp)out.splice(2,0,{id:"skucon",tone:sp.moves.length?"good":"info",title:"Locations freed by putting like SKUs together",n:sp.moves.length,unit:"locations",text:sp.moves.length?nf(sp.multi.length)+" SKUs sit in more than one location. "+nf(sp.moves.length)+" moves would put them into fewer, "+nf(sp.fits)+" of which fit for sure and "+nf(sp.moves.length-sp.fits)+" need a look at the space. The SKU consolidation view shows them on the map.":"No SKU can be drawn into fewer locations under the current rule.",head:skMoveHead,rows:sp.moves.map(x=>({i:x.from.i,c:skMoveRow(x)}))})}
+  return out}
+
+/* ---------- drawing ---------- */
+const hb=rows=>`<div class="hb">${rows.map(r=>`${r.go?`<button type="button" class="l" data-go="${esc(r.go)}">${esc(r.l)}</button>`:`<span class="l">${esc(r.l)}${r.s?`<small>${esc(r.s)}</small>`:""}</span>`}<span class="t" title="${esc(r.tip||"")}">${r.seg.map(s=>`<i style="width:${s[0]}%;background:var(${s[1]})"></i>`).join("")}</span><span class="r">${r.r}</span>`).join("")}</div>`;
+const fillRows=(list,name,go)=>list.map(g=>({l:name(g),go:go?g.k:"",seg:[[(g.occ-g.bins.filter(o=>o.blk&&!o.e).length)/g.n*100,"--c-one"],[g.blk/g.n*100,"--c-block"]],tip:`${nf(g.occ)} with stock, ${nf(g.empty)} empty, ${nf(g.blk)} blocked`,r:`<b>${pct(g.occ,g.n)}</b> · ${nf(g.occ)} of ${nf(g.n)}`}));
+const legend=items=>`<div class="legend">${items.map(x=>`<span><i class="${x[2]||""}" style="${x[2]?"":"background:var("+x[0]+")"}"></i>${esc(x[1])}</span>`).join("")}</div>`;
+const FILL_LG=[["--c-one","One handling unit"],["--c-multi","Two or more handling units"],["--c-nohu","Stock, no handling unit"],["--c-empty","Empty"],["","Blocked","h"]];
+const IDLE_LG=IDLE.map((x,i)=>["--i"+i,x[1]]).concat([["--c-nohu","No date"],["--c-empty","Empty"]]);
+function table(head,rows,max){const cut=rows.slice(0,max||rows.length);
+  return `<div class="scroll"><table><thead><tr>${head.map((h,i)=>`<th${i===0||typeof (rows[0]&&rows[0].c[i])!=="number"?' class="t"':""}>${esc(h)}</th>`).join("")}</tr></thead><tbody>${cut.map(r=>`<tr${r.i!=null?` class="click" data-i="${r.i}"`:r.a!=null?` class="click" data-go="${esc(r.a)}"`:""}>${r.c.map((v,i)=>typeof v==="number"?`<td${i===0?' class="t n"':""}>${nf(v,2)}</td>`:`<td class="t${i===0?" n":""}">${esc(v==null?"":v)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`
+    +(rows.length>cut.length?`<div class="p-sub" style="margin-top:.7em">Showing the first ${nf(cut.length)} of ${nf(rows.length)}. Export to Excel has them all.</div>`:"")}
+const panel=(title,sub,body,wide)=>`<section class="b-panel${wide?" wide":""}"><div class="p-head"><h2>${esc(title)}</h2></div><div class="p-body">${sub?`<div class="p-sub">${sub}</div>`:""}${body}</div></section>`;
+
+function drawOver(m){
+  const big=m.types.filter(t=>t.n>=10),small=m.types.filter(t=>t.n<10),P=[];
+  if(small.length){const g={k:"",n:0,occ:0,empty:0,blk:0,hus:0,bins:[]};for(const t of small){g.n+=t.n;g.occ+=t.occ;g.empty+=t.empty;g.blk+=t.blk;g.bins=g.bins.concat(t.bins)}g.other=small.length;big.push(g)}
+  P.push(panel("How full each storage type is","Share of the locations in each storage type that hold stock. Red is blocked.",hb(fillRows(big,g=>g.other?"Other ("+g.other+" types)":g.k))+legend([["--c-one","With stock"],["--c-block","Blocked"],["--row","Empty"]])
+    +`<div class="sec">By rack level, floor level at the bottom</div>`+hb(fillRows(m.levels,g=>"Level "+g.k))));
+  const tb=(get,list)=>{const b=buckets(list,get),mx=Math.max(1,...b.c,b.none);return hb(IDLE.map((x,i)=>({l:x[1],seg:[[b.c[i]/mx*100,"--i"+i]],r:`<b>${nf(b.c[i])}</b> · ${pct(b.c[i],list.length)}`})).concat(b.none?[{l:"No date",seg:[[b.none/mx*100,"--c-nohu"]],r:`<b>${nf(b.none)}</b> · ${pct(b.none,list.length)}`}]:[]))};
+  P.push(panel("How long stock has been sitting","Locations with stock, by the days since anything last moved in or out of the location.",tb(o=>o.idle,m.occ)
+    +`<div class="sec">Days since the stock was first put away in the location</div>`+tb(o=>o.age,m.occ)));
+  P.push(panel("How full each aisle is","Select an aisle to see it on the map.",`<div style="columns:2 22em;column-gap:2.5em">${hb(fillRows(m.aisles,g=>rackName(g.k),true)).replace('class="hb"','class="hb" style="break-inside:auto"')}</div>`,true));
+  $("view").innerHTML=`<div class="dgrid">${P.join("")}</div>`}
+
+function drawMap(m){
+  const q=S.mapQ.trim().toLowerCase(),idle=S.mapBy==="idle";let hits=0;
+  const cls=o=>{let c=idle?(o.e?"":o.idle==null?" f4":" d"+bucket(o.idle)):(o.fill?" f"+o.fill:"");if((q&&!o.find.includes(q))||(S.mapSt&&o.st!==S.mapSt))c+=" dim";else if(q||S.mapSt)hits++;return c};
+  const blocks=m.aisles.map(a=>{
+    const bays=[...new Set(a.bins.map(o=>o.bay))].sort(),lvs=[...new Set(a.bins.map(o=>o.lv))].sort().reverse(),pos=[...new Set(a.bins.map(o=>o.pos))].sort(),at=new Map(a.bins.map(o=>[o.bay+o.lv+o.pos,o]));
+    const rows=lvs.map(l=>`<div class="rk"><b>${esc(l)}</b>${bays.map(b=>pos.map((p,pi)=>{const o=at.get(b+l+p);return o?`<i class="c${pi?"":" g"}${cls(o)}" data-i="${o.i}"></i>`:`<i class="c x${pi?"":" g"}"></i>`}).join("")).join("")}</div>`).join("");
+    const ax=`<div class="ax"><b></b>${bays.map((b,i)=>`<span style="width:${pos.length*11-1}px">${pos.length>1||i%2===0?esc(b):""}</span>`).join("")}</div>`;
+    return `<div class="aisle" id="aisle-${esc(a.k)}"><div class="a-h"><b>${esc(rackName(a.k))}</b><span>${pct(a.occ,a.n)} full · ${nf(a.occ)} of ${nf(a.n)}</span></div>${rows}${ax}</div>`}).join("");
+  const other=m.bins.filter(o=>!o.rack).sort((x,y)=>y.hu-x.hu||(x.b<y.b?-1:1));
+  $("view").innerHTML=`<div class="bar" style="margin-top:0"><div class="segm" role="group" aria-label="Colour the map by"><button type="button" data-by="fill" aria-pressed="${!idle}">What is in it</button><button type="button" data-by="idle" aria-pressed="${idle}">Days since last movement</button></div>
+      <input class="inp s" id="mapQ" type="search" placeholder="${m.stock?"Find a product, handling unit or location":"Find a location"}" value="${esc(S.mapQ)}" aria-label="Find on the map">
+      <select class="inp" id="mapSt" aria-label="Storage type"><option value="">All storage types</option>${m.types.map(t=>`<option${t.k===S.mapSt?" selected":""}>${esc(t.k)}</option>`).join("")}</select>
+      <span class="quiet" id="mapN"></span></div>`
+    +legend(idle?IDLE_LG:FILL_LG)+`<div class="p-sub" style="margin-top:.8em">Each square is one location: bays run left to right, levels bottom to top. Point at a square for what is in it, select it for the detail.</div>`
+    +`<div class="aisles">${blocks}</div>`
+    +`<div style="margin-top:1em">${panel("Floor, staging and work locations","Locations that are not a rack position, such as goods receipt and goods issue zones, rework and reconciliation.",table(["Location","Storage type","Status","Handling units","Weight used (kg)","Last movement","Days since"],other.map(o=>({i:o.i,c:[o.b,o.st,statusOf(o),o.hu,o.w,mdyDay(o.lm),o.idle]}))))}</div>`;
+  $("mapN").textContent=q||S.mapSt?pl(hits,"location")+" match":"";
+  if(S.goAisle){const e=document.getElementById("aisle-"+S.goAisle);S.goAisle="";if(e){e.scrollIntoView({block:"center"});e.style.borderColor="var(--info)"}}}
+
+function drawOpp(m){
+  const L=opps(m);
+  $("view").innerHTML=`<div class="p-sub">What the stock on hand says could be improved, biggest space and handling unit gains first. Select one to see the locations behind it.</div><div class="opps">${L.map(o=>{const open=S.open===o.id;
+    return `<div class="opp ${o.tone}"><button type="button" class="o-h" data-opp="${o.id}" aria-expanded="${open}"><span class="o-n">${nf(o.n)}<small>${esc(o.unit)}</small></span><span class="o-t"><b>${esc(o.title)}</b><span>${esc(o.text)}</span></span><span class="o-x">${o.rows.length?(open?"Hide the list":"Show the list"):""}</span></button>`
+      +(open&&o.rows.length?`<div class="o-b"><div class="acts">${o.pick?`<label class="quiet" style="padding:0">Not moved in more than <select class="inp" id="idleSel" style="margin-left:.4em">${[30,60,90,180].map(d=>`<option value="${d}"${d===S.idle?" selected":""}>${d} days</option>`).join("")}</select></label>`:""}${o.link?`<a class="btn" href="${o.link[0]}">${esc(o.link[1])}</a>`:""}</div>${table(o.head,o.rows,PAGE)}</div>`:"")+"</div>"}).join("")}</div>`}
+
+const LOC_COLS=[["b","Location"],["st","Storage type"],["status","Status"],["hu","Handling units"],["lm","Last movement"],["idle","Days since"],["fp","First putaway"],["w","Weight used (kg)"]];
+function locRows(m){
+  const f=S.f,q=f.q.trim().toLowerCase();
+  const L=m.bins.filter(o=>(!q||o.find.includes(q))&&(!f.st||o.st===f.st)&&(!f.aisle||o.aisle===f.aisle)
+    &&(!f.stat||(f.stat==="stock"?!o.e:f.stat==="empty"?o.e&&!o.blk:f.stat==="blocked"?o.blk:f.stat==="multi"?o.hu>1:f.stat==="other"?!o.rack:true)));
+  const [k,dir]=S.sort,val=o=>k==="status"?statusOf(o):k==="idle"?(o.idle==null?-1:o.idle):k==="val"?(o.val==null?-1:o.val):o[k];
+  return L.sort((x,y)=>{const a=val(x),b=val(y);return (a<b?-1:a>b?1:x.b<y.b?-1:1)*dir})}
+function drawLoc(m){
+  const f=S.f,L=locRows(m),has=!!m.stock,cols=LOC_COLS.concat(has?[["prod","Products"],["qty","Quantity"]]:[]).concat(has&&CevaCost.on?[["val","Value"]]:[]),num={hu:1,idle:1,w:1,qty:1,val:1};
+  const cell=(o,k)=>k==="status"?esc(statusOf(o)):k==="lm"||k==="fp"?mdyDay(o[k]):k==="idle"?(o.idle==null?"":nf(o.idle)):k==="val"?CevaCost.money(o.val):k==="qty"&&o.qty==null?"":k==="w"||k==="qty"?nf(o[k],2):k==="hu"?nf(o.hu):esc(o[k]);
+  const opt=(v,t,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(t)}</option>`;
+  $("view").innerHTML=`<div class="bar" style="margin-top:0"><input class="inp s" id="locQ" type="search" placeholder="${has?"Search location, product or handling unit":"Search location"}" value="${esc(f.q)}" aria-label="Search">
+      <select class="inp" id="locStat" aria-label="Status">${[["","All locations"],["stock","With stock"],["empty","Empty"],["blocked","Blocked"],["multi","Two or more handling units"],["other","Not a rack location"]].map(x=>opt(x[0],x[1],f.stat)).join("")}</select>
+      <select class="inp" id="locSt" aria-label="Storage type">${opt("","All storage types",f.st)}${m.types.map(t=>opt(t.k,t.k,f.st)).join("")}</select>
+      <select class="inp" id="locA" aria-label="Aisle">${opt("","All aisles",f.aisle)}${m.aisles.map(a=>opt(a.k,rackName(a.k),f.aisle)).join("")}</select>
+      <span class="quiet">${pl(L.length,"location")}</span></div>`
+    +`<section class="b-panel"><div class="scroll"><table><thead><tr>${cols.map(c=>`<th class="s${num[c[0]]?"":" t"}" data-sort="${c[0]}">${esc(c[1])}${S.sort[0]===c[0]?(S.sort[1]>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>`
+    +(L.length?L.slice(0,S.show).map(o=>`<tr class="click" data-i="${o.i}">${cols.map((c,i)=>`<td class="${num[c[0]]?"":"t"}${i?"":" n"}">${cell(o,c[0])}</td>`).join("")}</tr>`).join(""):`<tr><td class="t" colspan="${cols.length}" style="color:var(--muted)">No location matches.</td></tr>`)
+    +`</tbody></table></div>${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>`}
+
+/* One block per aisle with a square per location; cls gives each square its colour class and head the text beside the aisle name. */
+function aisleBlocks(m,cls,head){return m.aisles.map(a=>{const bays=[...new Set(a.bins.map(o=>o.bay))].sort(),lv=[...new Set(a.bins.map(o=>o.lv))].sort().reverse(),pos=[...new Set(a.bins.map(o=>o.pos))].sort(),at=new Map(a.bins.map(o=>[o.bay+o.lv+o.pos,o]));
+  return '<div class="aisle" id="aisle-'+esc(a.k)+'"><div class="a-h"><b>'+esc(rackName(a.k))+"</b><span>"+head(a)+"</span></div>"
+    +lv.map(l=>'<div class="rk"><b>'+esc(l)+"</b>"+bays.map(b=>pos.map((q,pi)=>{const o=at.get(b+l+q);return o?'<i class="c'+(pi?"":" g")+cls(o)+'" data-i="'+o.i+'"></i>':'<i class="c x'+(pi?"":" g")+'"></i>'}).join("")).join("")+"</div>").join("")
+    +'<div class="ax"><b></b>'+bays.map((b,i)=>'<span style="width:'+(pos.length*11-1)+'px">'+(pos.length>1||i%2===0?esc(b):"")+"</span>").join("")+"</div></div>"}).join("")}
+/* ---------- pick heat map and slotting ----------
+   Picks are counted per location from the warehouse task export (confirmed picks out of a storage bin). A location is fast when it is in
+   the top fifth of the picked rack locations. Easy reach levels are a choice on the page. Picks belong to the location, so they describe
+   what was picked from it during the period, which may not be the stock sitting in it today. */
+let PKc=null,PKk=0;
+function picks(){const d=S.D.picks;if(!d)return null;if(PKc&&PKk===d.at)return PKc;let j=null;try{j=JSON.parse(d.rows)}catch(_){}
+  if(!j||!Array.isArray(j.bins))return null;PKc={min:j.min,max:j.max,n:j.n,by:new Map(j.bins.map(r=>[r[0],r])),prods:Array.isArray(j.prods)?j.prods:[]};PKk=d.at;return PKc}
+const WIN=[["30","Last 30 days",1,30],["90","Last 90 days",2,90],["all","Last 120 days",3,0]];
+function heatData(m){
+  const pk=picks();if(!pk)return null;
+  const w=WIN.find(x=>x[0]===S.hw)||WIN[1],n=o=>{const r=pk.by.get(o.b);return r?r[w[2]]:0},last=o=>{const r=pk.by.get(o.b);return r?r[5]:-1};
+  const from=w[3]?Math.max(pk.min,pk.max-w[3]+1):pk.min,rk=m.bins.filter(o=>o.rack),known=new Set(m.bins.map(o=>o.b));
+  let all=0,off=0;for(const r of pk.by.values()){all+=r[w[2]];if(!known.has(r[0]))off+=r[w[2]]}
+  const picked=rk.filter(o=>n(o)>0).sort((x,y)=>n(y)-n(x)),tot=picked.reduce((t,o)=>t+n(o),0),floor=m.bins.filter(o=>!o.rack).reduce((t,o)=>t+n(o),0);
+  const nFast=Math.ceil(picked.length*.2),fast=new Set(picked.slice(0,nFast).map(o=>o.i)),fastPicks=picked.slice(0,nFast).reduce((t,o)=>t+n(o),0);
+  /* up to five colour steps, cut at the middle, the top quarter, the top tenth and the top 3% of picked locations */
+  const asc=picked.map(n).reverse(),cuts=[...new Set([.5,.75,.9,.97].map(q=>asc[Math.min(asc.length-1,Math.floor(asc.length*q))]||0))],bk=v=>{let k=0;for(const c of cuts)if(v>=c)k++;return Math.min(4,k+(4-cuts.length))};
+  const rng=[0,1,2,3,4].map(k=>{const v=asc.filter(x=>bk(x)===k);return v.length?[v[0],v[v.length-1]]:null});
+  const lvs=[...new Set(rk.map(o=>o.lv))].sort();if(!S.easy||!lvs.includes(S.easy))S.easy=lvs[Math.min(1,lvs.length-1)]||"";
+  const easy=o=>o.lv<=S.easy,easyPicks=picked.filter(easy).reduce((t,o)=>t+n(o),0);
+  const quiet=rk.filter(o=>easy(o)&&!o.blk&&n(o)===0),byA=new Map();for(const o of quiet){let a=byA.get(o.aisle);if(!a){a=[];byA.set(o.aisle,a)}a.push(o)}
+  const taken=new Set(),near=o=>{let best=null,bs=Infinity;for(const t of byA.get(o.aisle)||[]){if(taken.has(t.i)||t.st!==o.st&&!t.e)continue;const sc=Math.abs(+t.bay-+o.bay)+(t.e?0:.5)+(t.st===o.st?0:.25);if(sc<bs){bs=sc;best=t}}if(best)taken.add(best.i);return best};
+  const fastHigh=picked.filter(o=>fast.has(o.i)&&!easy(o)).map(o=>{const t=near(o);return {o,n:n(o),t}});
+  const slowEasy=quiet.filter(o=>!o.e).sort((x,y)=>(y.idle==null?-1:y.idle)-(x.idle==null?-1:x.idle));
+  const grp=(key)=>{const g=new Map();for(const o of rk){const k=key(o);let a=g.get(k);if(!a){a={k,n:0,p:0,loc:0};g.set(k,a)}a.n++;const v=n(o);a.p+=v;if(v)a.loc++}return [...g.values()]};
+  return {pk,w,from,n,last,rk,picked,tot,all,off,floor,nFast,fastPicks,bk,rng,lvs,easyPicks,fastHigh,slowEasy,
+    levels:grp(o=>o.lv).sort((x,y)=>x.k<y.k?1:-1),aisles:grp(o=>o.aisle).sort((x,y)=>y.p-x.p)}}
+const heatFast=(h,has)=>[["Location","Storage type","Level","Picks","Last pick"].concat(has?["Products now"]:[]).concat(["Nearest easy reach location with no picks","That location"]),
+  h.fastHigh.map(x=>({i:x.o.i,c:[x.o.b,x.o.st,x.o.lv,x.n,mdyDay(h.last(x.o))].concat(has?[x.o.prod]:[]).concat([x.t?x.t.b:"None in this aisle",x.t?(x.t.e?"Empty, move in":"Has stock, swap"):""])}))];
+const heatSlow=(h,has)=>[["Location","Storage type","Level","Handling units","Last movement","Days since","Last pick in the file"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),
+  h.slowEasy.map(o=>({i:o.i,c:[o.b,o.st,o.lv,o.hu,mdyDay(o.lm),o.idle,mdyDay(h.last(o))].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])}))];
+function drawHeat(m){
+  const h=heatData(m),has=!!m.stock;
+  if(!h){$("view").innerHTML='<div class="empty"><strong>No picks loaded yet</strong><span>This view needs the SAP warehouse task export, the same file the transactions tool uses. Load it with Load export above or on the Data upload page. Picks are kept for the last 120 days, and each load adds to them.</span></div>';return}
+  const share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a",mxL=Math.max(1,...h.levels.map(x=>x.p)),mxA=Math.max(1,...h.aisles.map(x=>x.p));
+  const tiles=[["Picks from rack locations",nf(h.tot),""],["Rack locations picked",nf(h.picked.length)+" · "+share(h.picked.length,h.rk.length),""],["Share of picks from the busiest fifth",share(h.fastPicks,h.tot),""],
+    ["Picks from easy reach levels",share(h.easyPicks,h.tot),""],["Fast locations above easy reach",nf(h.fastHigh.length),h.fastHigh.length?"p2":"ok"],["Easy reach stock with no picks",nf(h.slowEasy.length),h.slowEasy.length?"p2":"ok"]];
+  const cls=o=>{const v=h.n(o);return v?" d"+h.bk(v):o.e?"":" f4"};
+  const blocks=aisleBlocks(m,cls,a=>{const p=a.bins.reduce((t,o)=>t+h.n(o),0);return nf(p)+" picks · "+share(p,h.tot)});
+  const lg=h.rng.map((r,k)=>r?["--i"+k,(r[0]===r[1]?nf(r[0]):nf(r[0])+" to "+nf(r[1]))+(r[1]===1?" pick":" picks")]:null).filter(Boolean).concat([["--c-nohu","Stock, no picks"],["--c-empty","Empty, no picks"]]);
+  const F=heatFast(h,has),Sl=heatSlow(h,has);
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><div class="segm" role="group" aria-label="Period">'+WIN.map(x=>'<button type="button" data-hw="'+x[0]+'" aria-pressed="'+(x[0]===h.w[0])+'">'+x[1]+"</button>").join("")+"</div>"
+    +'<label class="quiet" style="padding:0">Easy reach levels <select class="inp" id="heatEasy" style="margin-left:.4em">'+h.lvs.map(l=>'<option value="'+esc(l)+'"'+(l===S.easy?" selected":"")+">"+(l===h.lvs[0]?esc(l)+" only":esc(h.lvs[0])+" to "+esc(l))+"</option>").join("")+"</select></label>"
+    +'<span class="quiet">Picks from '+mdyDay(h.from)+" to "+mdyDay(h.pk.max)+"</span></div>"
+    +'<div class="p-sub">Where the picking happens, location by location. A location is fast when it is in the busiest fifth of the picked rack locations, and the easy reach levels are the ones chosen above. Picks are counted for the location, so they show what was picked from it in the period, which may not be the stock in it today.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +legend(lg)+'<div class="aisles" style="margin-top:.8em">'+blocks+"</div>"
+    +'<div class="dgrid" style="margin-top:1em">'+panel("Picks by rack level","Floor level at the bottom.",hb(h.levels.map(x=>({l:"Level "+x.k,seg:[[x.p/mxL*100,x.k<=S.easy?"--good":"--i3"]],r:"<b>"+nf(x.p)+"</b> · "+share(x.p,h.tot)})))+legend([["--good","Easy reach"],["--i3","Above easy reach"]]))
+    +panel("Picks by aisle","Busiest first. Select an aisle to see it on the warehouse map.",'<div style="max-height:22em;overflow:auto">'+hb(h.aisles.map(x=>({l:rackName(x.k),go:x.k,seg:[[x.p/mxA*100,"--i1"]],r:"<b>"+nf(x.p)+"</b> · "+nf(x.loc)+" of "+nf(x.n)+" picked"})))+"</div>")
+    +panel("Fast locations above easy reach",nf(h.fastHigh.length)+" of the "+nf(h.nFast)+" busiest locations sit above level "+esc(S.easy)+". Each is offered the nearest easy reach location in its aisle that had no picks: an empty one to move into, or one whose stock could swap places.",h.fastHigh.length?table(F[0],F[1],PAGE):'<div class="quiet">None.</div>',true)
+    +panel("Easy reach stock with no picks","Locations with stock on the easy reach levels that had no pick in the period, longest without any movement first. This is the stock to move up or back to free the good spots.",h.slowEasy.length?table(Sl[0],Sl[1],PAGE):'<div class="quiet">None.</div>',true)+"</div>"
+    +'<div class="p-sub" style="margin-top:1em">'+nf(h.all)+" picks in the period. "+nf(h.floor)+" came from floor, staging or work locations and "+nf(h.off)+" from locations that are not in the storage bin export; neither is on the map.</div>"}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-hw]");if(b){S.hw=b.dataset.hw;draw()}});
+document.addEventListener("change",e=>{if(e.target.id==="heatEasy"){S.easy=e.target.value;draw()}});
+
+/* ---------- commodity and velocity ----------
+   Commodity of a part number: the Basic Name in the Lenovo part number report when the part is listed there, else the commodity word
+   the SAP product description starts with. Picks are tied to a part number when the pick line names the product, or when it does not
+   and the location it came from holds exactly one part number today. Picks that cannot be tied are left out and counted on the page.
+   Velocity class: commodities in order of picks, A up to 80% of the tied picks, B up to 95%, C the rest.
+   Suggestion: by picks per location against the average of all commodities. Over 1.25 times the average earns easy reach; under 0.75 times gives it up. */
+const EXTRA=["WATERLOOP"],NOC="Not classified";
+let CMc=null,CMk=-1;
+function comRef(){const d=S.D.com,at=d?d.at:0;if(CMc&&CMk===at)return CMc;let j=null;if(d)try{j=JSON.parse(d.rows)}catch(_){}
+  const map=new Map(),names=new Set(EXTRA);if(j&&j.by)for(const k in j.by){names.add(k);for(const p of j.by[k])map.set(p,k)}
+  const g=new Map();for(const [p,k] of map){const x=p.slice(0,3);let c=g.get(x);if(!c){c=new Map();g.set(x,c)}c.set(k,(c.get(k)||0)+1)}
+  const pre=new Map();for(const [x,c] of g){let t=0,b="",bn=0;for(const [k,n] of c){t+=n;if(n>bn){bn=n;b=k}}if(t>=20&&bn/t>=.95)pre.set(x,b)}
+  CMc={map,pre,names:[...names].sort((a,b)=>b.length-a.length).map(n=>[n,n.toUpperCase()])};CMk=at;return CMc}
+/* In order: the Lenovo report, the commodity word the description starts with, a word inside the description, then the first three
+   characters of the part number when at least 20 listed parts share them and 95% of those are one commodity. */
+const KEYW=[[/\b(TAPE|BAG|WRAP|CARTON|FOAM|CONTAINER|MULTIPACK|MULITPK|PKG)\b/,"PACKAGING"],[/TRANSC/,"TRANSCVR"],[/\bPDU\b/,"PDU"],[/CABLE|\bDAC\b|CAT5E|CAT6/,"CABLE"],[/\d+GB \dRX\d/,"MEMORY"],[/NVME|\bSSD\b/,"SSD"]];
+function comOf(ref,p,d){const k=ref.map.get(p);if(k)return [k,"Lenovo report"];const u=String(d||"").toUpperCase();
+  for(const n of ref.names)if(u===n[1]||u.startsWith(n[1]+" "))return [n[0],"Description, first word"];
+  if(!ref.map.size){const w=/^([A-Z][A-Z_]{2,})(?=[ ,]|$)/.exec(u);if(w)return [w[1],"Description, first word"]}
+  if(/^(0000|X0000)/.test(p))return ["PACKAGING","Part number starts 0000 or X0000"];
+  for(const w of KEYW)if(w[0].test(u))return [w[1],"Description, key word"];
+  const x=ref.pre.get(String(p).slice(0,3));if(x)return [x,"Part number prefix "+String(p).slice(0,3)];
+  return [NOC,""]}
+function parseParts(sheets){
+  for(const a of sheets){const h=(a[0]||[]).map(x=>String(x).trim()),l=h.indexOf("Lpart Number"),b=h.indexOf("Basic Name");if(l<0||b<0)continue;
+    const by={};let n=0;for(let i=1;i<a.length;i++){const p=String(a[i][l]??"").trim(),k=String(a[i][b]??"").trim();if(p&&k){(by[k]=by[k]||[]).push(p);n++}}
+    if(n)return {n,by}}
+  throw new Error("not the part number report")}
+function comData(m){
+  if(!m.stock)return null;
+  const ref=comRef(),pk=picks(),w=WIN.find(x=>x[0]===S.hw)||WIN[1],col=w[2];
+  const lvs=[...new Set(m.bins.filter(o=>o.rack).map(o=>o.lv))].sort();if(!S.easy||!lvs.includes(S.easy))S.easy=lvs[Math.min(1,lvs.length-1)]||"";
+  const C=new Map(),P=new Map(),byB=new Map(),get=k=>{let c=C.get(k);if(!c){c={k,prods:new Set(),bins:[],hus:new Set(),units:0,picks:0,easy:0,rack:0,aisles:new Map(),idle:[]};C.set(k,c)}return c};
+  let fromRef=0;
+  for(const o of m.bins){o._com=null;byB.set(o.b,o);if(!o.L.length)continue;const seen=new Set();
+    for(const x of o.L){const ks=comOf(ref,x.p,x.d),k=ks[0],c=get(k);c.prods.add(x.p);if(x.hu)c.hus.add(x.hu);c.units+=x.q;
+      let p=P.get(x.p);if(!p){p={p:x.p,d:x.d,k,src:ks[1],bins:new Set(),hus:new Set(),q:0,picks:0};P.set(x.p,p);if(ref.map.has(x.p))fromRef++}p.bins.add(o.b);if(x.hu)p.hus.add(x.hu);p.q+=x.q;
+      if(!seen.has(k)){seen.add(k);c.bins.push(o);if(o.rack){c.rack++;if(o.lv<=S.easy)c.easy++;c.aisles.set(o.aisle,(c.aisles.get(o.aisle)||0)+1)}if(o.idle!=null)c.idle.push(o.idle)}}
+    o._com=seen}
+  let total=0,tied=0;
+  if(pk){for(const r of pk.prods){const n=r[col];total+=n;const p=P.get(r[0]);if(p){p.picks+=n;C.get(p.k).picks+=n;tied+=n}}
+    for(const r of pk.by.values()){const n=r.length>6?r[5+col]:r[col];total+=n;const o=byB.get(r[0]);if(o&&o.np===1&&o.L.length){const p=P.get(o.L[0].p);p.picks+=n;C.get(p.k).picks+=n;tied+=n}}}
+  const list=[...C.values()].sort((x,y)=>y.picks-x.picks||y.bins.length-x.bins.length),avg=(tied/Math.max(1,list.reduce((t,c)=>t+c.bins.length,0)))||1;let cum=0;
+  for(const c of list){c.cls=!c.picks?"None":cum<tied*.8?"A":cum<tied*.95?"B":"C";cum+=c.picks;
+    c.locs=c.bins.length;c.es=c.rack?c.easy/c.rack:null;const as=[...c.aisles].sort((x,y)=>y[1]-x[1]);c.na=as.length;c.top2=c.rack?as.slice(0,2).reduce((t,x)=>t+x[1],0)/c.rack:0;
+    c.main=as.slice(0,3).map(x=>x[0]+" ("+Math.round(x[1]/c.rack*100)+"%)").join(", ");c.idle.sort((x,y)=>x-y);c.med=c.idle.length?c.idle[Math.floor(c.idle.length/2)]:null;c.ppl=c.locs?c.picks/c.locs:0;
+    const dn=c.ppl/avg;c.say=c.es==null?"Not in the racks":dn>1.25?(c.es<.6?"Bring down to easy reach":c.na>4&&c.top2<.6?"Pull together into one zone near the front":"Well placed, protect these spots")
+      :dn<.75?(c.es>.4?"Move up or to the far aisles to free easy reach":"Leave as is"):"Leave as is"}
+  return {list,P,total,tied,fromRef,pk,w,nProd:P.size,noc:C.get(NOC)}}
+const comHead=["Commodity","Velocity class","Part numbers","Locations","Handling units","Units","Picks","Picks per location","On easy reach levels","Aisles","Main aisles","Median days since movement","First suggestion"];
+const comRow=c=>[c.k,c.cls,c.prods.size,c.locs,c.hus.size,Math.round(c.units),c.picks,Math.round(c.ppl*10)/10,c.es==null?"":Math.round(c.es*100)+"%",c.na,c.main,c.med==null?"":c.med,c.say];
+const comPartHead=["Part number","Description","Commodity","How it was classified","Locations","Handling units","Quantity","Picks"];
+const comParts=(d,k)=>[...d.P.values()].filter(p=>!k||p.k===k).sort((x,y)=>y.picks-x.picks||y.bins.size-x.bins.size).map(p=>[p.p,p.d,p.k,p.src,p.bins.size,p.hus.size,Math.round(p.q*1000)/1000,p.picks]);
+function drawCom(m){
+  const d=comData(m);
+  if(!d){$("view").innerHTML='<div class="empty"><strong>The stock export is needed</strong><span>Commodity comes from the part numbers in stock. Load the SAP stock export with Load exports above.</span></div>';return}
+  const L=d.list,share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";if(!S.com||!L.some(c=>c.k===S.com))S.com=(L[0]||{}).k||"";
+  const sel=L.find(c=>c.k===S.com),A=L.filter(c=>c.cls==="A"),locAll=L.reduce((t,c)=>t+c.locs,0),mxP=Math.max(1,...L.map(c=>c.picks)),mxL=Math.max(1,...L.map(c=>c.locs));
+  const classed=d.nProd-(d.noc?d.noc.prods.size:0);
+  const tiles=[["Commodities in stock",nf(L.length-(d.noc?1:0)),""],["Part numbers given a commodity",nf(classed)+" of "+nf(d.nProd),classed===d.nProd?"ok":""],["Picks tied to a part number",d.pk?share(d.tied,d.total):"No picks loaded",d.pk&&d.tied/d.total<.7?"p2":"ok"],
+    ["Class A commodities",nf(A.length),""],["Their share of picks",share(A.reduce((t,c)=>t+c.picks,0),d.tied),""],["Their share of locations",share(A.reduce((t,c)=>t+c.locs,0),locAll),""]];
+  const pill=c=>'<span class="pill'+(c==="A"?" p1":c==="B"?" p2":"")+'">'+c+"</span>",bar=(v,mx,col)=>'<span class="meter" style="width:'+Math.max(v?2:0,v/mx*60)+'px;background:var('+col+')"></span>';
+  const rows=L.map(c=>'<tr class="click'+(c.k===S.com?" sel":"")+'" data-com="'+esc(c.k)+'"><td class="t n">'+esc(c.k)+'</td><td class="t">'+pill(c.cls)+"</td><td>"+nf(c.prods.size)+"</td><td>"+bar(c.locs,mxL,"--i1")+nf(c.locs)+"</td><td>"+nf(c.hus.size)+"</td><td>"+bar(c.picks,mxP,"--i3")+nf(c.picks)+"</td><td>"+nf(c.ppl,1)+"</td><td>"+(c.es==null?"":Math.round(c.es*100)+"%")+"</td><td>"+nf(c.na)+'</td><td class="t">'+esc(c.main)+"</td><td>"+(c.med==null?"":nf(c.med))+'</td><td class="t w">'+esc(c.say)+"</td></tr>").join("");
+  const hit=o=>o._com&&o._com.has(S.com),cls=o=>hit(o)?(o._com.size>1?" f2":" f1"):o.e?" dim":" dim f4";
+  const parts=comParts(d,S.com);
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><div class="segm" role="group" aria-label="Period">'+WIN.map(x=>'<button type="button" data-hw="'+x[0]+'" aria-pressed="'+(x[0]===d.w[0])+'">'+x[1]+"</button>").join("")+"</div>"
+    +'<label class="quiet" style="padding:0">Easy reach levels <select class="inp" id="heatEasy" style="margin-left:.4em">'+[...new Set(m.bins.filter(o=>o.rack).map(o=>o.lv))].sort().map((l,i,a)=>'<option value="'+esc(l)+'"'+(l===S.easy?" selected":"")+">"+(i?esc(a[0])+" to "+esc(l):esc(l)+" only")+"</option>").join("")+"</select></label></div>"
+    +'<div class="p-sub">Every part number in stock is given a commodity, then each commodity is ranked by how much it is picked and how much room it takes. Class A is the commodities that make up the first 80% of picks, B the next 15%, C the rest. The first suggestion compares the picks per location of each commodity with the average: well above it earns easy reach, well below gives it up. '
+    +(d.pk?share(d.tied,d.total)+" of the picks in the period are tied to a part number: a pick is counted when its line names the product, or when it names none and the location it came from holds one part number today.":"Load a warehouse task export to add picks.")+"</div>"
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +'<section class="b-panel"><div class="p-head"><h2>Commodities</h2><span class="p-page">Select one to see where it sits</span></div><div class="p-body"><div class="scroll" style="max-height:30em;overflow-y:auto"><table><thead><tr>'+["Commodity","Class","Part numbers","Locations","Handling units","Picks","Picks per location","On easy reach","Aisles","Main aisles","Median days since movement","First suggestion"].map((x,i)=>"<th"+([0,1,9,11].includes(i)?' class="t"':"")+">"+x+"</th>").join("")+"</tr></thead><tbody>"+rows+"</tbody></table></div></div></section>"
+    +(sel?'<div style="margin-top:1em">'+panel(sel.k+": where it sits",nf(sel.locs)+" locations in "+nf(sel.na)+" aisles, "+nf(sel.picks)+" picks in the period. "+esc(sel.say)+".",legend([["--c-one",sel.k],["--c-multi",sel.k+" sharing the location with another commodity"]])+'<div class="aisles" style="margin-top:.8em">'+aisleBlocks(m,cls,a=>{const n=sel.aisles.get(a.k)||0;return n?nf(n)+" locations":""})+"</div>",true)+"</div>"
+      +'<div style="margin-top:1em">'+panel(sel.k+": part numbers","Busiest first.",table(comPartHead,parts.map(r=>({c:r})),PAGE),true)+"</div>":"")}
+document.addEventListener("click",e=>{const r=e.target.closest("[data-com]");if(r){S.com=r.dataset.com;draw();const p=document.querySelector(".aisles");if(p)p.scrollIntoView({block:"nearest"})}});
+
+/* ---------- SKU consolidation ----------
+   Puts each SKU (product and stock type) into the fewest locations. Only rack locations that hold one SKU and are not blocked take
+   part, and stock stays in its storage area (storage types 1040 and 2010, the pallet racks, count as one area). SAP holds no capacity
+   for a location, so the largest quantity of the SKU found in one location today is taken as the amount known to fit. A move marked
+   Fits ends at or below it; a move marked Check space ends within the chosen allowance above it. A location always moves whole. */
+let SKc=null,SKk="";
+const skArea=st=>st==="1040"||st==="2010"?"Pallet racks":"Storage type "+st;
+function skuPlan(m){
+  if(!m.stock)return null;const tol=+S.skTol||0,key=MK+"|"+tol;if(SKc&&SKk===key)return SKc;
+  const by=new Map();let allLoc=0;
+  for(const o of m.bins){if(!o.L.length)continue;allLoc++;const q=new Map();
+    for(const x of o.L){const k=x.p+"|"+x.sk;let a=q.get(k);if(!a){a={p:x.p,d:x.d,sk:x.sk,q:0,hu:new Set(),gr:-1};q.set(k,a)}a.q+=x.q;if(x.hu)a.hu.add(x.hu);if(x.gr>=0&&(a.gr<0||x.gr<a.gr))a.gr=x.gr}
+    for(const [k,a] of q){let s=by.get(k);if(!s){s={k,p:a.p,d:a.d,sk:a.sk,locs:[],moves:[],qty:0};by.set(k,s)}
+      s.locs.push({o,q:Math.round(a.q*1000)/1000,hu:a.hu.size,gr:a.gr,ok:o.rack&&q.size===1&&!o.blk});s.qty+=a.q}}
+  const skus=[...by.values()],moves=[],role=new Map();
+  for(const s of skus){if(s.locs.length<2)continue;const areas=new Map();
+    for(const l of s.locs)if(l.ok){const g=skArea(l.o.st);(areas.get(g)||areas.set(g,[]).get(g)).push(l)}
+    for(const [g,E] of areas){if(E.length<2)continue;const cap=Math.max(...E.map(l=>l.q)),ord=(x,y)=>y.now-x.now||(x.o.lv<y.o.lv?-1:x.o.lv>y.o.lv?1:x.o.b<y.o.b?-1:1);
+      const rem=E.map(l=>Object.assign({now:l.q,got:[]},l)).sort(ord),keep=[],keep2=[];
+      for(const l of rem){const t=keep.find(k=>k.now+l.q<=cap+1e-9);if(t){t.now+=l.q;t.got.push([l,"Fits"])}else keep.push(l)}
+      for(const l of keep.slice().sort(ord)){const t=l.got.length?null:keep2.find(k=>k.now+l.q<=cap*(1+tol)+1e-9);if(t){t.now+=l.q;t.got.push([l,"Check space"])}else keep2.push(l)}
+      for(const k of keep2){let run=k.q;for(const [l,how] of k.got){run=Math.round((run+l.q)*1000)/1000;const mv={s,area:g,how,from:l.o,to:k.o,q:l.q,hu:l.hu,before:k.q,after:run,cap};s.moves.push(mv);moves.push(mv);role.set(l.o.i,how==="Fits"?1:2);if(!role.has(k.o.i))role.set(k.o.i,3)}}}
+    for(const l of s.locs)if(!role.has(l.o.i))role.set(l.o.i,4)}
+  const why=s=>{const E=s.locs.filter(l=>l.ok);return E.length<2?"Fewer than two rack locations holding only this SKU":new Set(E.map(l=>l.q)).size===1?"Every location holds the same quantity":"No two locations fit into one"};
+  const multi=skus.filter(s=>s.locs.length>1).sort((x,y)=>y.moves.length-x.moves.length||y.locs.length-x.locs.length||(x.p<y.p?-1:1));for(const s of multi)s.why=s.moves.length?"":why(s);
+  moves.sort((x,y)=>(x.how==="Fits"?0:1)-(y.how==="Fits"?0:1)||(x.s.p<y.s.p?-1:x.s.p>y.s.p?1:0)||(x.to.b<y.to.b?-1:1));
+  SKc={skus,multi,moves,role,allLoc,fits:moves.filter(x=>x.how==="Fits").length,units:moves.reduce((t,x)=>t+x.q,0),hus:moves.reduce((t,x)=>t+x.hu,0)};SKk=key;return SKc}
+const skMoveHead=["Product","Description","Stock type","Move from","Quantity to move","Handling units","Move to","In it now","In it after","Fullest location of this SKU","Fit","Storage"];
+const skMoveRow=x=>[x.s.p,x.s.d,x.s.sk,x.from.b,x.q,x.hu,x.to.b,x.before,x.after,x.cap,x.how,x.area];
+const skSkuHead=["Product","Description","Stock type","Total quantity","Locations now","Locations after","Locations freed","Why no move"];
+const skSkuRow=s=>[s.p,s.d,s.sk,Math.round(s.qty*1000)/1000,s.locs.length,s.locs.length-s.moves.length,s.moves.length,s.why];
+function drawSkuCon(m){
+  const p=skuPlan(m);
+  if(!p){$("view").innerHTML='<div class="empty"><strong>No stock export loaded yet</strong><span>This view needs the SAP stock export, the file HU consolidation uses, next to the storage bin export. Use Load export above or drag the file onto this page. The map and the moves are worked out again every time a new file is loaded.</span></div>';return}
+  const q=(S.skq||"").trim().toLowerCase(),hit=q?new Set(p.multi.filter(s=>(s.p+" "+s.d).toLowerCase().includes(q)).flatMap(s=>s.locs.map(l=>l.o.i))):null;
+  const mv=q?p.moves.filter(x=>(x.s.p+" "+x.s.d+" "+x.from.b+" "+x.to.b).toLowerCase().includes(q)):p.moves,sk=q?p.multi.filter(s=>(s.p+" "+s.d).toLowerCase().includes(q)):p.multi;
+  const cls=o=>{const r=p.role.get(o.i);if(hit&&!hit.has(o.i))return o.e?"":" so dim";return r===1?" d2":r===2?" d3":r===3?" rv":r===4?" sm":o.e?"":" so"};
+  const freed=new Map();for(const x of p.moves)freed.set(x.from.aisle,(freed.get(x.from.aisle)||0)+1);
+  const blocks=aisleBlocks(m,cls,a=>{const n=freed.get(a.k)||0;return n?nf(n)+(n===1?" location freed":" locations freed"):"No move"});
+  const fa=[...freed].sort((x,y)=>y[1]-x[1]),mx=Math.max(1,...fa.map(x=>x[1])),share=(a,b)=>b?Math.round(a/b*100)+"%":"n/a";
+  const tiles=[["SKUs in stock",nf(p.skus.length),""],["SKUs in more than one location",nf(p.multi.length),""],["Locations that can be freed",nf(p.moves.length),p.moves.length?"ok":""],["Moves that fit",nf(p.fits),"ok"],["Moves to check for space",nf(p.moves.length-p.fits),p.moves.length-p.fits?"p2":"ok"],["Handling units to move",nf(p.hus),""]];
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><input class="inp" id="skq" type="search" placeholder="Find a product or location" value="'+esc(S.skq||"")+'" style="min-width:16em">'
+    +'<label class="quiet" style="padding:0">Allow above the fullest location <select class="inp" id="skTol" style="margin-left:.4em">'+[[0,"Nothing, only moves that fit"],[.1,"10%"],[.25,"25%"],[.5,"50%"]].map(x=>'<option value="'+x[0]+'"'+(+S.skTol===x[0]?" selected":"")+">"+x[1]+"</option>").join("")+"</select></label></div>"
+    +'<div class="p-sub">Every SKU that sits in more than one location, and the moves that would put it into the fewest. SAP holds no capacity for a location, so the largest quantity of the SKU found in one location today is taken as the amount known to fit. A move that fits ends at or below it, and a move to check ends within the allowance chosen above. Stock stays in its own storage area, stock types are not mixed, and a location always moves whole. Receipt dates are not used.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +legend([["--i2","Moves out, fits"],["--i3","Moves out, check space"],["--good","Receives stock"],["--sk-stay","SKU in several locations, stays"],["--sk-other","Other stock"],["--c-empty","Empty"]])
+    +'<div class="aisles" style="margin-top:.8em">'+blocks+"</div>"
+    +'<div class="dgrid" style="margin-top:1em">'+panel("Locations freed by aisle","Where the moves empty locations. Select an aisle to see it on the warehouse map.",fa.length?'<div style="max-height:22em;overflow:auto">'+hb(fa.map(x=>({l:rackName(x[0]),go:x[0],seg:[[x[1]/mx*100,"--i2"]],r:"<b>"+nf(x[1])+"</b> · "+share(x[1],p.moves.length)})))+"</div>":'<div class="quiet">No move was found.</div>')
+    +panel("SKUs spread the widest","Most locations freed first.",table(["Product","Description","Now","After","Freed"],sk.slice(0,12).map(s=>({i:s.locs[0].o.i,c:[s.p,s.d,s.locs.length,s.locs.length-s.moves.length,s.moves.length]}))))
+    +panel("Move map",nf(mv.length)+(mv.length===1?" move":" moves")+", the ones that fit first. Each move empties the location it comes from. Select a line for what is in that location.",mv.length?table(skMoveHead,mv.map(x=>({i:x.from.i,c:skMoveRow(x)})),PAGE):'<div class="quiet">No move matches.</div>',true)
+    +panel("SKUs in more than one location",nf(sk.length)+" SKUs. The last column says why a SKU has no move.",sk.length?table(skSkuHead,sk.map(s=>({i:s.locs[0].o.i,c:skSkuRow(s)})),PAGE):'<div class="quiet">No SKU matches.</div>',true)+"</div>"}
+let skT;document.addEventListener("input",e=>{if(e.target.id==="skq"){const v=e.target.value;clearTimeout(skT);skT=setTimeout(()=>{S.skq=v;draw();const el=$("skq");if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
+document.addEventListener("change",e=>{if(e.target.id==="skTol"){S.skTol=+e.target.value;draw()}});
+
+/* ---------- clear an aisle ----------
+   Every location with stock in the chosen aisle is given one empty, unblocked rack location in another aisle: same storage type,
+   the same level when there is one, and the nearest aisle first. A location's stock moves as a whole. */
+function clearPlan(m,k){
+  const idx=new Map(m.aisles.map((a,i)=>[a.k,i])),a=m.aisles.find(x=>x.k===k);if(!a)return null;
+  const src=a.bins.filter(o=>!o.e).sort((x,y)=>x.b<y.b?-1:1),free=m.bins.filter(o=>o.rack&&o.aisle!==k&&o.e&&!o.blk),used=new Set(),moves=[],stuck=[];
+  for(const o of src){if(o.rb){stuck.push([o,"Blocked for stock removal"]);continue}
+    let best=null,bs=Infinity;for(const t of free){if(used.has(t.i)||t.st!==o.st)continue;const sc=(t.lv===o.lv?0:50)+Math.abs(idx.get(t.aisle)-idx.get(k))+(t.b<o.b?.001:0);if(sc<bs){bs=sc;best=t}}
+    if(best){used.add(best.i);moves.push([o,best])}else stuck.push([o,"No empty location in storage type "+o.st])}
+  return {a,src,moves,stuck}}
+function drawLab(m){
+  const cand=m.aisles.filter(a=>a.occ>0),has=!!m.stock;
+  if(!S.labA||!cand.some(a=>a.k===S.labA))S.labA=(cand.slice().sort((x,y)=>x.occ/x.n-y.occ/y.n)[0]||{}).k||"";
+  const p=clearPlan(m,S.labA);if(!p){$("view").innerHTML='<div class="empty"><strong>No aisle holds stock</strong><span>Load a storage bin export with stock in the racks.</span></div>';return}
+  const hus=p.moves.reduce((t,x)=>t+x[0].hu,0),same=p.moves.filter(x=>x[0].lv===x[1].lv).length,to=new Map();for(const x of p.moves)to.set(x[1].aisle,(to.get(x[1].aisle)||0)+1);
+  const dest=[...to].sort((x,y)=>y[1]-x[1]),mx=Math.max(1,...dest.map(x=>x[1]));
+  const tiles=[["Locations with stock",nf(p.src.length),""],["Moves planned",nf(p.moves.length),"ok"],["Handling units to move",nf(hus),""],["Kept on the same level",pct(same,p.moves.length),""],["No home found",nf(p.stuck.length),p.stuck.length?"p1":"ok"],["Aisle after the moves",p.stuck.length?nf(p.stuck.length)+" left":"Empty",p.stuck.length?"p2":"ok"]];
+  $("view").innerHTML='<div class="bar" style="margin-top:0"><label class="quiet" style="padding:0">Aisle to clear <select class="inp" id="labA" style="margin-left:.4em">'+cand.map(a=>'<option value="'+esc(a.k)+'"'+(a.k===S.labA?" selected":"")+'>'+esc(rackName(a.k))+" ("+nf(a.occ)+" of "+nf(a.n)+" in use)</option>").join("")+'</select></label><button type="button" class="linkbtn" data-go="'+esc(S.labA)+'">Show this aisle on the map</button></div>'
+    +'<div class="p-sub">Picks an aisle and finds every location in it a new home, so the whole aisle can be emptied. Each location moves as a whole to an empty, unblocked rack location of the same storage type, on the same level when one exists, in the nearest aisle. It starts on the emptiest aisle.</div>'
+    +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
+    +'<div class="dgrid">'+panel("Where the stock goes","Moves by the aisle they land in.",dest.length?hb(dest.map(x=>({l:rackName(x[0]),go:x[0],seg:[[x[1]/mx*100,"--c-one"]],r:"<b>"+nf(x[1])+"</b> · "+pct(x[1],p.moves.length)}))):'<div class="quiet">No move could be planned.</div>')
+    +panel("Locations with no home",p.stuck.length?"These stay in the aisle under this rule.":"",p.stuck.length?table(["Location","Storage type","Handling units","Why"],p.stuck.map(x=>({i:x[0].i,c:[x[0].b,x[0].st,x[0].hu,x[1]]})),PAGE):'<div class="quiet">Every location found a home.</div>')
+    +panel("Move list","From the aisle being cleared to its new location. Select a line for what is in the location.",table(["From","To","Storage type","Level","Handling units"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),p.moves.map(x=>({i:x[0].i,c:[x[0].b,x[1].b,x[0].st,x[0].lv===x[1].lv?"Same":x[0].lv+" to "+x[1].lv,x[0].hu].concat(has?[x[0].prod,x[0].qty].concat(CevaCost.on?[x[0].val]:[]):[])})),PAGE),true)+"</div>"}
+
+function draw(){
+  if(!S.role)return;
+  const b=S.D.bins,s=S.D.stock,m=model();
+  $("loadBtn").hidden=!S.canLoad;$("xlsBtn").hidden=!m;
+  const src=(x,what)=>x?`<span><b>${what}:</b> ${esc(str(x.file,80))}, loaded ${esc(stamp(+x.at))}${x.byName?" by "+esc(str(x.byName,40)):""}</span>`:"";
+  $("status").innerHTML=`<span><span class="dot ${m?"ok":""}"></span>${esc(S.who)}</span>`+src(b,"Storage bins")+src(s,"Stock");
+  const msg=$("msg");
+  if(m&&s&&Math.abs((+s.at||0)-(+b.at||0))>36*3600*1000){msg.hidden=false;msg.style.borderColor="rgba(232,163,61,.5)";msg.style.color="var(--warn)";msg.textContent="The storage bin export and the stock export were loaded more than a day apart, so what is shown in a location may not match its handling unit count. Load both from the same day."}
+  else if(!S.keepMsg)msg.hidden=true;
+  $("views").innerHTML=TABS.map(t=>`<button type="button" class="view" role="tab" data-tab="${t[0]}" aria-selected="${S.tab===t[0]}">${t[1]}</button>`).join("");
+  $("views").hidden=!m;
+  if(!m){$("hero").innerHTML="";$("note").hidden=true;
+    $("view").innerHTML=`<div class="empty"><strong>${b===undefined?"Loading…":b===null?"The locations could not be read":"No storage bin export loaded yet"}</strong><span>${b===undefined?"":b===null?"Either your user group cannot see this tool or the latest security rules have not been published yet.":"This view is built from the SAP storage bin export: one line per storage bin, with the Empty Storage Bin and No. of HUs columns. "+(S.canLoad?"Use Load export above, or drag the file onto this page. Load the SAP stock export as well to see which products are in each location.":"Ask someone who loads the SAP exports to load it on the Data upload page.")}</span></div>`;return}
+  const slow=m.occ.filter(o=>o.idle!=null&&o.idle>S.idle).length,outside=m.bins.filter(o=>!o.rack).reduce((t,o)=>t+o.hu,0);
+  const T=[["","Locations",nf(m.n),pl(m.aisles.length,"aisle")+", "+pl(m.types.length,"storage type"),"loc",""],
+    ["info","With stock",nf(m.occ.length),pct(m.occ.length,m.n)+" of locations","map",""],
+    ["good","Empty and usable",nf(m.empty),pct(m.empty,m.n)+" of locations","opp","empty"],
+    ["","Handling units",nf(m.hus),nf(outside)+" outside the racks","opp","outside"],
+    ["warn","Not moved in "+S.idle+" days",nf(slow),pct(slow,m.occ.length)+" of locations with stock","opp","idle"],
+    ["hot","Blocked",nf(m.blk),"locations that cannot be used","opp","blocked"]];
+  if(m.stock)T.push(["","Products in stock",nf(m.stock.prods),nf(m.stock.units)+" units on "+nf(m.stock.lines)+" stock lines","loc",""]);
+  if(m.stock&&CevaCost.on)T.push(["","Stock value",CevaCost.big(m.stock.value),m.stock.noCost?nf(m.stock.noCost)+" of "+nf(m.stock.lines)+" stock lines have no cost on file":"Every stock line has a cost","loc",""]);
+  $("hero").innerHTML=T.map(t=>`<button type="button" class="${t[0]}" data-tab="${t[4]}" data-open="${t[5]}"><div class="k">${t[1]}</div><div class="v">${t[2]}</div><div class="s">${esc(t[3])}</div></button>`).join("");
+  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab,heat:drawHeat,com:drawCom})[S.tab](m);
+  $("note").hidden=false;
+  $("note").innerHTML=`This view shows stock on hand only, not transactions. It is built from the SAP storage bin export: a location has stock when SAP does not mark it empty, and days are counted to ${mdyDay(m.day)}, the day that file was loaded. `
+    +(m.stock?"What is in each location comes from the SAP stock export, the same file HU consolidation uses. ":"Load the SAP stock export as well (the file HU consolidation uses) to see the products and quantities in each location. ")
+    +(m.stock&&CevaCost.on?"Value is quantity times the unit cost in the cost file, loaded "+esc(stamp(CevaCost.meta.at))+"; a part number the file does not name has no value. ":"")
+    +"The storage bin export carries no bin capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is. Storage types are shown by their SAP number."}
+
+/* ---------- one location ---------- */
+function openBin(i){
+  const m=model(),o=m&&m.bins[i];if(!o)return;
+  $("dlgT").textContent=o.b;
+  const kv=[["Status",statusOf(o)],["Storage type",o.st],["Handling units",nf(o.hu)],["Last movement",o.lm>=0?mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"None on record"],["First putaway",o.fp>=0?mdyDay(o.fp)+" ("+pl(o.age,"day")+" ago)":"None on record"],["Weight used",nf(o.w,2)+" kg"]];
+  if(o.rack)kv.push(["Aisle, bay, level",o.aisle+", "+o.bay+", "+o.lv+o.pos]);
+  if(CevaCost.on&&o.val!=null)kv.push(["Value",CevaCost.money(o.val)]);
+  if(o.blk)kv.push(["Blocked for",[o.pb?"putaway":"",o.rb?"stock removal":""].filter(Boolean).join(" and ")]);
+  $("dlgB").innerHTML=`<dl class="kv">${kv.map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl>`
+    +(m.stock?`<div class="sec">What is in it</div>`+(o.L.length?table(["Product","Description","Stock type","Handling unit","Quantity","Goods receipt"].concat(CevaCost.on?["Unit cost ($)","Value ($)"]:[]),o.L.map(x=>({c:[x.p,x.d,x.sk,x.hu,x.q,mdyDay(x.gr)].concat(CevaCost.on?[x.c,x.v]:[])})))
+      :`<div class="quiet">${o.e?"Nothing: the location is empty.":"The stock export has no line for this location. The two files may be from different times."}</div>`):`<div class="quiet" style="margin-top:1em">Load the SAP stock export to see the products in this location.</div>`);
+  $("dlg").showModal()}
+$("dlgX").addEventListener("click",()=>$("dlg").close());
+$("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
+
+/* ---------- actions ---------- */
+function go(tab,open){S.tab=tab;if(open)S.open=open;S.show=PAGE;draw();if(open){const e=document.querySelector(`[data-opp="${open}"]`);if(e)e.scrollIntoView({block:"start"})}}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-tab]");if(t){go(t.dataset.tab,t.dataset.open||"");return}
+  const g=e.target.closest("[data-go]");if(g){S.goAisle=g.dataset.go;S.mapQ="";S.mapSt="";go("map");return}
+  const by=e.target.closest("[data-by]");if(by){S.mapBy=by.dataset.by;draw();return}
+  const op=e.target.closest("[data-opp]");if(op){S.open=S.open===op.dataset.opp?"":op.dataset.opp;draw();return}
+  const so=e.target.closest("th[data-sort]");if(so){const k=so.dataset.sort;S.sort=S.sort[0]===k?[k,-S.sort[1]]:[k,k==="b"||k==="st"||k==="status"||k==="prod"?1:-1];draw();return}
+  if(e.target.id==="more"){S.show+=PAGE;draw();return}
+  const c=e.target.closest("[data-i]");if(c&&!$("dlg").contains(c))openBin(+c.dataset.i)});
+let typeT;
+document.addEventListener("input",e=>{const id=e.target.id,v=e.target.value;
+  if(id==="mapQ"||id==="locQ"){clearTimeout(typeT);typeT=setTimeout(()=>{if(id==="mapQ")S.mapQ=v;else{S.f.q=v;S.show=PAGE}draw();const el=$(id);if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
+document.addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
+  if(id==="labA"){S.labA=v;draw()}else if(id==="mapSt"){S.mapSt=v;draw()}else if(id==="idleSel"){S.idle=+v;draw()}
+  else if(id==="locStat"||id==="locSt"||id==="locA"){S.f[id==="locStat"?"stat":id==="locSt"?"st":"aisle"]=v;S.show=PAGE;draw()}});
+const tip=$("tip");
+$("view").addEventListener("mouseover",e=>{const c=e.target.closest("i.c[data-i]"),m=M;if(!c||!m){tip.hidden=true;return}const o=m.bins[+c.dataset.i];
+  tip.innerHTML=`<b>${esc(o.b)}</b><span>${esc(statusOf(o))} · storage type ${esc(o.st)}${o.e?"":"<br>"+pl(o.hu,"handling unit")+(o.idle!=null?" · last moved "+mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"")}${o.L.length?"<br>"+esc(o.prod)+" · "+nf(o.qty,2)+" units"+(CevaCost.on&&o.val!=null?" · "+CevaCost.money(o.val):""):""}${(()=>{const k=picks(),r=k&&k.by.get(o.b);return r?"<br>"+nf(r[3])+" picks in the last 120 days, last "+mdyDay(r[5]):""})()}</span>`;
+  tip.hidden=false;const r=c.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
+  tip.style.left=Math.max(8,Math.min(window.innerWidth-w-8,r.left+r.width/2-w/2))+"px";tip.style.top=(r.top-h-8<8?r.bottom+8:r.top-h-8)+"px"});
+$("view").addEventListener("mouseleave",()=>tip.hidden=true);
+window.addEventListener("scroll",()=>tip.hidden=true,{passive:true});
+
+/* ---------- loading (the shared loader reads the file and saves it for every tool that uses it) ---------- */
+function load(f){
+  if(!f)return;if(!S.canLoad){toast("Your user group cannot load an export.");return}
+  if(S.busy)return;
+  const rd=new FileReader();rd.onload=async()=>{
+    S.busy=true;S.keepMsg=false;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
+    const fail=t=>{const e=$("msg");e.style.borderColor="";e.style.color="";e.textContent=t;e.hidden=false;S.keepMsg=true;$("toast").hidden=true};
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.bins||r.view||r.pickview||r.cost;
+      if(!x){fail("That file has nothing for this view: it needs the SAP storage bin export, the SAP stock export or the SAP warehouse task export. The other tools were updated from it: "+SapExport.summary(r));return}
+      if(x.error){fail(x.error);return}
+      toast(SapExport.summary(r),15000)}
+    catch(e){fail(e.message)}
+    finally{S.busy=false;$("loadBtn").classList.remove("busy")}
+  };rd.readAsArrayBuffer(f)}
+$("file").addEventListener("change",e=>{load(e.target.files[0]);e.target.value=""});
+const W=$("app");["dragenter","dragover"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();if(S.canLoad)W.classList.add("drop")}));
+["dragleave","drop"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();W.classList.remove("drop")}));
+W.addEventListener("drop",e=>load(e.dataTransfer.files[0]));
+
+/* ---------- Excel ---------- */
+$("xlsBtn").addEventListener("click",()=>{
+  const m=model();if(!m)return;const has=!!m.stock,wb=XLSX.utils.book_new(),used=new Set();
+  const sheet=(name,head,rows)=>{let n=name.replace(/[\\\/?*\[\]:]/g," ").slice(0,31);while(used.has(n))n=n.slice(0,29)+" 2";used.add(n);
+    const ws=XLSX.utils.aoa_to_sheet([head].concat(rows));ws["!cols"]=head.map((h,i)=>({wch:Math.max(String(h).length+2,i?13:16)}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};XLSX.utils.book_append_sheet(wb,ws,n)};
+  const g=x=>[x.n,x.occ,x.empty,x.blk,x.n?Math.round(x.occ/x.n*1000)/10:0,x.hus],gh=["Locations","With stock","Empty","Blocked","Filled %","Handling units"];
+  sheet("Storage types",["Storage type"].concat(gh),m.types.map(t=>[t.k].concat(g(t))));
+  sheet("Aisles",["Aisle"].concat(gh),m.aisles.map(a=>[a.k].concat(g(a))));
+  for(const o of opps(m))if(o.rows.length)sheet(o.title.replace("Rack locations","Locations").replace("Locations with stock but no handling unit","Stock with no handling unit"),o.head,o.rows.map(r=>r.c.map(v=>v==null?"":v)));
+  sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),
+    m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty].concat(CevaCost.on?[o.val==null?"":o.val]:[]):[])));
+  {const cd=comData(m);if(cd){sheet("Commodities",comHead,cd.list.map(comRow));sheet("Part numbers by commodity",comPartHead,comParts(cd,""))}}
+  {const hd=heatData(m);if(hd){const a=heatFast(hd,has),b=heatSlow(hd,has);if(a[1].length)sheet("Fast above easy reach",a[0],a[1].map(r=>r.c.map(v=>v==null?"":v)));if(b[1].length)sheet("Easy reach, no picks",b[0],b[1].map(r=>r.c.map(v=>v==null?"":v)))}}
+  {const sp=skuPlan(m);if(sp&&sp.moves.length){sheet("SKU consolidation moves",skMoveHead,sp.moves.map(skMoveRow));sheet("SKUs in several locations",skSkuHead,sp.multi.map(skSkuRow))}}
+  const t=new Date();XLSX.writeFile(wb,"CEVA Inventory View "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx")});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canLoad=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"invview",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;
+      S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,draw);
+      draw();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>
