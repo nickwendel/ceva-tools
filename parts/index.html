@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Part Number Lookup</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, a large search box, filters, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(560px,calc(100% - 32px));box-shadow:0 12px 48px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(5,12,24,.7)}
+.dlg{padding:1.4rem 1.5rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}
+.dlg h2{margin:0;font:700 1.15em/1.25 var(--f)}
+.dlg .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:.5em}
+.dlg .facts div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.5em .7em}
+.dlg .facts b{display:block;font:700 .7em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.dlg .facts span{display:block;font:700 1.05em/1.3 var(--f);margin-top:.2em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dlg textarea.inp{min-height:5.5rem;resize:vertical;font-family:var(--f)}
+.dlg .row{display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap}
+.dlg .segm{flex-wrap:wrap}
+.dlg .who{font-size:.85em;color:var(--faint)}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:.2em 1.4em;margin-top:.5em}
+.map span{color:var(--muted)}.map b{color:var(--fg);font-weight:600}.map .miss{color:var(--faint)}
+/* part number lookup */
+.tools{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0 .8em}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+select.sel{max-width:17rem;min-height:2.4rem;padding:.3rem .6rem;font-size:13.5px}
+.bigq{margin-top:1em}
+.bigq .inp{min-height:3.4rem;font-size:20px;font-weight:600;padding:.6rem 1rem;letter-spacing:.2px}
+.chk{display:inline-flex;align-items:center;gap:.5em;color:var(--muted);font-weight:600;font-size:13px;cursor:pointer;min-height:2.3rem}
+.chk input{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+.hint{color:var(--muted);margin:0 0 .7em;line-height:1.5;max-width:90ch}
+.dim{color:var(--faint);font-weight:400}
+td.wrap{white-space:normal;min-width:14em;max-width:30em;overflow-wrap:anywhere}
+tr.closed td{opacity:.6}
+.pill.st-closed{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.45)}
+.more{margin-top:.8em}
+textarea.inp{resize:vertical;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:14px;line-height:1.5}
+dialog{width:min(900px,calc(100% - 32px));max-height:calc(100% - 32px)}
+.dlg .facts{grid-template-columns:repeat(auto-fit,minmax(11em,1fr))}
+.dlg .fld>label{margin-top:.2em}
+.hus{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.hus th{position:sticky;top:0;background:var(--card)}
+.tokens{display:flex;flex-wrap:wrap;gap:.35em;max-height:11em;overflow:auto}
+.tokens .pill{font-weight:600;overflow-wrap:anywhere}
+.cp{font-size:.72em;margin-left:.4em;font-weight:600}
+.who{font-size:.85em;color:var(--faint)}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Part number lookup</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>parts/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Part number lookup</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <label class="btn primary" id="loadBtn" hidden>Load part number report<input type="file" id="file" accept=".xlsx,.xls,.csv"></label>
+      <a class="btn" href="../">All tools</a>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <div class="msg" id="msg" style="margin-top:1em" hidden></div>
+  <div id="noData" class="empty" style="margin-top:1.2em" hidden></div>
+
+  <div id="main" hidden>
+    <div class="navrow">
+      <div class="views" role="tablist">
+        <button type="button" class="view" role="tab" data-view="search" aria-selected="true">Search</button>
+        <button type="button" class="view" role="tab" data-view="list" aria-selected="false">Look up a list</button>
+      </div>
+    </div>
+
+    <div id="vSearch">
+      <div class="bigq"><input class="inp" id="q" type="search" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Type or scan any part number, or words from the name" aria-label="Search part numbers"></div>
+      <div class="tools">
+        <div class="chips" id="stChips" role="group" aria-label="State"></div>
+        <select class="inp sel" id="kind" aria-label="Kind of part"></select>
+        <label class="chk"><input type="checkbox" id="onlyC"> Only parts with a customer part number</label>
+        <span style="margin-left:auto"><button type="button" class="btn" id="xlsBtn">Export these to Excel</button></span>
+      </div>
+      <section class="b-panel"><header class="p-head"><h2 id="resTitle">Parts</h2><span class="p-count" id="cList"></span><span class="p-page">Select a row for the full details</span></header>
+        <div class="p-body scroll"><table id="tList"></table><div class="more" id="more"></div></div></section>
+    </div>
+
+    <div id="vList" hidden>
+      <section class="b-panel" style="margin-top:1em"><header class="p-head"><h2>Look up a list of numbers</h2></header>
+        <div class="p-body">
+          <p class="hint">Paste part numbers, one per line or separated by commas or spaces. Any kind works: Lenovo, customer, FRU or manufacturer part numbers. Each one is matched exactly.</p>
+          <textarea class="inp" id="bulk" rows="6" spellcheck="false" placeholder="M1235220-001&#10;SM17C17918&#10;03NX798"></textarea>
+          <div class="tools"><button type="button" class="btn primary" id="bulkGo">Look up</button><button type="button" class="btn ghost" id="bulkClear">Clear</button>
+            <span id="bulkSum" class="hint" style="margin:0"></span><span style="margin-left:auto"><button type="button" class="btn" id="bulkXls" hidden>Export to Excel</button></span></div>
+          <div class="scroll"><table id="tBulk"></table></div>
+        </div></section>
+    </div>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dTitle"><form method="dialog" class="dlg">
+  <h2 id="dTitle"></h2>
+  <div class="facts" id="dFacts"></div>
+  <div id="dMore"></div>
+  <div class="row"><button class="btn ghost" type="button" id="dBack" hidden>Back</button><button class="btn primary" value="cancel" type="submit" formnovalidate>Close</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const PAGE=200,CHUNK=720000,MAXCHUNKS=12;
+const S={meta:undefined,parts:null,loadErr:"",q:"",state:"all",kind:"*",onlyC:false,show:PAGE,view:"search",bulk:null,trail:[],
+  fb:null,authUser:null,role:null,myName:"",canEdit:false,busy:false,pendingReq:null,unsubs:[],byLp:new Map(),byKey:new Map(),byC:new Map(),usedBy:null};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const nf=n=>(+n||0).toLocaleString("en-US");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const stamp=t=>new Date(t).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"});
+const alnum=s=>String(s==null?"":s).toUpperCase().replace(/[^A-Z0-9]/g,"");
+const split=s=>String(s||"").split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(keep!==true)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
+
+/* ---------- the report ----------
+   The part number report is the customer part number export from Lenovo's parts system: one line per Lenovo part number with
+   the customer's part number for it, the FRU and manufacturer part numbers, name, revision, state and where it is used.
+   This repository is public, so the report itself is never committed. Someone with edit access loads it on this page and it
+   is saved to the shared database for everyone:
+   partsmeta/current   what is loaded: file name, when, who, how many parts, and the id (gen) and count of its pieces.
+   partsdata/{gen-i}   the parts as JSON, gzipped and cut into pieces small enough for one document each.
+   Each load writes new pieces, points partsmeta/current at them, then removes the old pieces.
+   Kept from each line: the eleven columns in COLS. People's names and email addresses in the report are not saved. */
+const COLS=[["lp","lpart number"],["fru","fru part"],["cpn","customer pn"],["mpn","mpart number"],["name","part name"],["kind","basic name"],["rev","revision"],["state","state"],["type","part soft type"],["used","where used"],["mod","last modified on"]];
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function dayOf(v){const m=/^([A-Za-z]{3})[a-z]*\s+(\d{1,2})\s+(\d{4})/.exec(String(v||"").trim());return m&&MON[m[1].toLowerCase()]?m[3]+"-"+p2(MON[m[1].toLowerCase()])+"-"+p2(m[2]):""}
+function parseReport(bytes){
+  const wb=XLSX.read(bytes,{type:"array"});let best=null;
+  for(const sn of wb.SheetNames){const ws=wb.Sheets[sn];if(!ws||!ws["!ref"])continue;const rg=XLSX.utils.decode_range(ws["!ref"]);
+    const cell=(r,c)=>{const x=ws[XLSX.utils.encode_cell({r,c})];return x==null||x.v==null?"":String(x.w!=null&&x.t!=="s"?x.w:x.v).trim()};
+    for(let r=rg.s.r;r<=Math.min(rg.e.r,rg.s.r+15);r++){const at={};
+      for(let c=rg.s.c;c<=Math.min(rg.e.c,rg.s.c+200);c++){const h=cell(r,c).toLowerCase().replace(/\s+/g," ");const k=COLS.find(x=>x[1]===h);if(k&&at[k[0]]==null)at[k[0]]=c}
+      if(at.lp!=null&&at.cpn!=null&&at.name!=null){best={ws,rg,cell,at,r};break}}
+    if(best)break}
+  if(!best)throw new Error("That file is not the part number report. This page needs the export with the columns Lpart Number, Customer PN and Part Name.");
+  const {rg,cell,at,r}=best,rows=[],seen=new Set();
+  for(let i=r+1;i<=rg.e.r;i++){const lp=cell(i,at.lp);if(!lp||seen.has(lp))continue;seen.add(lp);
+    rows.push(COLS.map(([k])=>at[k]==null?"":k==="mod"?dayOf(cell(i,at[k])):k==="used"?split(cell(i,at[k])).join(","):cell(i,at[k]).slice(0,k==="mpn"?2000:300)))}
+  if(!rows.length)throw new Error("The report has no parts in it.");
+  return rows}
+async function pipe(u8,T){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T("gzip"))).arrayBuffer())}
+const newGen=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,6);
+async function saveReport(rows,fileName){
+  const {Fs,fs}=S.fb,uid=S.authUser.uid;let u8=new TextEncoder().encode(JSON.stringify(rows)),z=false;
+  if(window.CompressionStream){u8=await pipe(u8,CompressionStream);z=true}
+  const n=Math.ceil(u8.length/CHUNK);if(n>MAXCHUNKS)throw new Error("The report is too big to save ("+nf(rows.length)+" parts). Tell the person who looks after the tools.");
+  const gen=newGen(),old=S.meta;
+  for(let i=0;i<n;i++){toast("Saving the report, part "+(i+1)+" of "+n+"…",true);
+    await Fs.setDoc(Fs.doc(fs,"partsdata",gen+"-"+i),{gen,i,by:uid,d:Fs.Bytes.fromUint8Array(u8.subarray(i*CHUNK,(i+1)*CHUNK))})}
+  await Fs.setDoc(Fs.doc(fs,"partsmeta","current"),{gen,n,z,sz:u8.length,rows:rows.length,file:str(fileName,120),at:Date.now(),by:uid,byName:S.myName||S.authUser.email||""});
+  if(old&&old.gen&&old.gen!==gen)for(let i=0;i<(+old.n||0);i++)Fs.deleteDoc(Fs.doc(fs,"partsdata",old.gen+"-"+i)).catch(()=>{})}
+async function fetchParts(m){
+  const {Fs,fs}=S.fb,n=Math.min(+m.n||0,MAXCHUNKS),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"partsdata",m.gen+"-"+i))));
+  if(docs.some(d=>!d.exists()))throw new Error("missing");
+  const parts=docs.map(d=>d.data().d.toUint8Array());let u8=new Uint8Array(parts.reduce((a,b)=>a+b.length,0)),o=0;for(const p of parts){u8.set(p,o);o+=p.length}
+  if(m.z)u8=await pipe(u8,DecompressionStream);
+  return JSON.parse(new TextDecoder().decode(u8))}
+/* A customer part number that is only a filler in the report (NA, MSF-XXXXXX, a spreadsheet formula) is shown but not counted. */
+const filler=c=>!c||/^(n\/?a|tbd|none|-+)$/i.test(c)||/x{4,}/i.test(c)||/^[a-z]+\(.*\)$/i.test(c);
+const stGroup=s=>/obsolete/i.test(s)?"obsolete":/^production released$/i.test(s)?"released":"work";
+function index(rows){
+  const byLp=new Map(),byKey=new Map(),byC=new Map(),parts=[];
+  const key=(k,r,f)=>{if(k.length<3)return;let a=byKey.get(k);if(!a)byKey.set(k,a=[]);if(!a.some(x=>x[0]===r))a.push([r,f])};
+  for(const a of rows){if(!Array.isArray(a)||!a[0])continue;
+    const r={lp:a[0],fru:a[1]||"",cpn:a[2]||"",mpn:a[3]||"",name:a[4]||"",kind:a[5]||"",rev:a[6]||"",state:a[7]||"",type:a[8]||"",used:a[9]||"",mod:a[10]||""};
+    r.hasC=!filler(r.cpn);r.sg=stGroup(r.state);
+    const nums=[[r.lp,"Lenovo part number"],...(r.cpn&&r.hasC?[[r.cpn,"Customer part number"]]:[]),...split(r.fru).map(x=>[x,"FRU"]),...split(r.mpn).map(x=>[x,"Manufacturer part number"])];
+    r.keys=[];for(const [v,f] of nums){const k=alnum(v);if(!k)continue;r.keys.push(k);key(k,r,f)}
+    r.hay=[r.lp,r.fru,r.cpn,r.mpn,r.name,r.kind].join(" ").toUpperCase();r.hayA=" "+r.keys.join(" ");
+    byLp.set(r.lp,r);if(r.hasC){const c=alnum(r.cpn);let l=byC.get(c);if(!l)byC.set(c,l=[]);l.push(r)}
+    parts.push(r)}
+  parts.sort((x,y)=>x.lp<y.lp?-1:x.lp>y.lp?1:0);
+  S.parts=parts;S.byLp=byLp;S.byKey=byKey;S.byC=byC;S.usedBy=null}
+function startData(){
+  const {Fs,fs}=S.fb;
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"partsmeta","current"),async snap=>{
+    if(!snap.exists()){S.meta=null;S.parts=[];S.loadErr="";render();return}
+    const d=snap.data()||{},m={gen:str(d.gen,40),n:+d.n||0,z:!!d.z,rows:+d.rows||0,file:str(d.file,120),at:+d.at||0,byName:str(d.byName,60)};
+    if(S.meta&&S.meta.gen===m.gen&&S.parts){S.meta=m;render();return}
+    S.meta=m;S.parts=null;S.loadErr="";render();
+    try{const rows=await fetchParts(m);if(!S.meta||S.meta.gen!==m.gen)return;index(rows);render();fromHash()}
+    catch(e){if(!S.meta||S.meta.gen!==m.gen)return;S.parts=[];S.loadErr=e&&e.message==="missing"?"The report is being replaced right now. It will show here in a moment; reload the page if it does not.":"Couldn’t read the saved report. Check the connection and reload the page.";render()}
+  },()=>{S.meta=null;S.parts=[];S.loadErr="Couldn’t read the saved report. Your user group may not have access, or the latest security rules have not been published yet.";render()}));
+}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.meta=undefined;S.parts=null;S.bulk=null;S.byLp=new Map();S.byKey=new Map();S.byC=new Map();S.usedBy=null}
+function load(f){
+  if(!f)return;
+  if(!S.canEdit){toast("Your user group cannot load the report.");return}
+  if(S.busy)return;
+  const rd=new FileReader();rd.onload=async()=>{
+    S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the report…",true);
+    await new Promise(r=>setTimeout(r,30));
+    try{const rows=parseReport(new Uint8Array(rd.result));await saveReport(rows,f.name);toast("Loaded "+nf(rows.length)+" parts from "+f.name+". Everyone signed in sees them now.",12000)}
+    catch(e){$("msg").textContent=e&&e.code==="permission-denied"?"Firebase refused the load. Your user group may be view only, or the latest security rules have not been published yet.":(e&&e.message)||"Couldn’t load that file.";$("msg").hidden=false;$("toast").hidden=true}
+    finally{S.busy=false;$("loadBtn").classList.remove("busy")}
+  };rd.readAsArrayBuffer(f)}
+$("file").addEventListener("change",e=>{load(e.target.files[0]);e.target.value=""});
+const W=$("app");["dragenter","dragover"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();if(S.canEdit)W.classList.add("drop")}));
+["dragleave","drop"].forEach(n=>W.addEventListener(n,e=>{e.preventDefault();W.classList.remove("drop")}));
+W.addEventListener("drop",e=>load(e.dataTransfer.files[0]));
+
+/* ---------- search ----------
+   Every word typed has to be somewhere in the part's numbers, name or kind. Numbers also match with the dashes and spaces
+   left out, so a scan of M1235220001 finds M1235220-001. An exact number comes first, then numbers that start with it. */
+function find(skip){
+  const q=S.q.trim().toUpperCase(),words=q.split(/\s+/).filter(Boolean),wa=words.map(alnum),qa=alnum(q),out=[];
+  for(const r of S.parts){
+    if(skip!=="state"&&S.state!=="all"&&r.sg!==S.state)continue;
+    if(S.kind!=="*"&&r.kind!==S.kind)continue;
+    if(S.onlyC&&!r.hasC)continue;
+    let sc=0;
+    if(words.length){let ok=true;
+      for(let i=0;i<words.length;i++)if(!(r.hay.includes(words[i])||(wa[i].length>=4&&r.hayA.includes(wa[i])))){ok=false;break}
+      if(!ok)continue;
+      sc=qa&&r.keys.includes(qa)?0:qa&&r.keys.some(k=>k.startsWith(qa))?1:qa.length>=4&&r.hayA.includes(qa)?2:3}
+    r._sc=sc;out.push(r)}
+  if(words.length)out.sort((a,b)=>a._sc-b._sc||(a.lp<b.lp?-1:a.lp>b.lp?1:0));
+  return out}
+
+/* ---------- drawing ---------- */
+let LIST=[];
+function statePill(r){return `<span class="pill ${r.sg==="released"?"st-closed":r.sg==="obsolete"?"p1":"p2"}">${esc(r.state||"—")}</span>`}
+const cpnCell=r=>!r.cpn?'<span class="dim">—</span>':r.hasC?esc(r.cpn):`<span class="dim" title="This is a filler in the report, not a real customer part number">${esc(r.cpn)}</span>`;
+const clip=(s,n)=>s.length>n?s.slice(0,n)+"…":s;
+function render(){
+  if(!S.role)return;
+  const m=S.meta,has=!!(S.parts&&S.parts.length);
+  $("loadBtn").hidden=!S.canEdit;
+  const live=m===undefined?"Loading…":m?(S.parts?`Report <b>${esc(m.file)}</b> loaded ${esc(stamp(m.at))}${m.byName?" by "+esc(m.byName):""} · ${nf(m.rows)} parts`:"Reading the saved report…"):"No report loaded yet";
+  $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${esc(S.who||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
+  const waiting=m===undefined||(m&&!S.parts);
+  $("noData").hidden=has||waiting;$("main").hidden=!has;
+  if(!has){
+    const how=S.canEdit?"Use <b>Load part number report</b>, or drag the Excel file onto this page. It is saved for everyone who is signed in.":"Someone with edit access loads the report. Once it is loaded, everyone signed in can search it.";
+    $("noData").innerHTML=waiting?"":S.loadErr?`<strong>The report could not be read</strong><span>${esc(S.loadErr)}</span>`:`<strong>No part number report loaded</strong><span>${how}</span>`;
+    renderNote();return}
+  document.querySelectorAll(".view").forEach(b=>b.setAttribute("aria-selected",b.dataset.view===S.view));
+  $("vSearch").hidden=S.view!=="search";$("vList").hidden=S.view!=="list";
+  if(S.view==="search")renderList();else renderBulk();
+  renderNote()}
+function chip(val,label){return `<button type="button" class="tab" data-st="${val}" aria-pressed="${S.state===val}">${label}</button>`}
+/* Unit cost from the cost file (../assets/cost.js), for the groups that may see cost. The cost file names the part as SAP does, which
+   is the Lenovo part number; the customer part number and the FRU are tried after it. */
+const costOf=r=>{let c=CevaCost.of(r.lp);if(c==null&&r.hasC)c=CevaCost.of(r.cpn);if(c==null)for(const f of split(r.fru)){c=CevaCost.of(f);if(c!=null)break}return c};
+function renderList(){
+  const kinds=new Map();for(const r of S.parts)kinds.set(r.kind,(kinds.get(r.kind)||0)+1);
+  $("kind").innerHTML=`<option value="*">Every kind of part</option>`+[...kinds].sort((a,b)=>a[0]<b[0]?-1:1).map(([k,n])=>`<option value="${esc(k)}"${S.kind===k?" selected":""}>${esc(k||"(no kind)")} · ${nf(n)}</option>`).join("");
+  const cs={released:0,work:0,obsolete:0};let all=0;for(const r of find("state")){cs[r.sg]++;all++}
+  $("stChips").innerHTML=chip("all","All · "+nf(all))+chip("released","Released · "+nf(cs.released))+chip("work","In work or changing · "+nf(cs.work))+chip("obsolete","Obsolete · "+nf(cs.obsolete));
+  const rows=LIST=find();
+  $("resTitle").textContent=S.q.trim()?"Matches":"All parts";$("cList").textContent=nf(rows.length);
+  let h='<thead><tr><th class="t">Lenovo part number</th><th class="t">Customer part number</th><th class="t">FRU</th><th class="t">Manufacturer part number</th><th class="t">Name</th><th class="t">Kind</th><th class="t">Rev</th><th class="t">State</th>'+(CevaCost.on?"<th>Unit cost</th>":"")+'</tr></thead><tbody>';
+  for(const r of rows.slice(0,S.show))
+    h+=`<tr class="click${r.sg==="obsolete"?" closed":""}" data-lp="${esc(r.lp)}" tabindex="0"><td class="t n">${esc(r.lp)}</td><td class="t n">${cpnCell(r)}</td><td class="t">${esc(split(r.fru).join(", "))}</td><td class="t wrap" title="${esc(r.mpn)}">${esc(clip(split(r.mpn).join(", "),60))}</td><td class="t wrap">${esc(r.name)}</td><td class="t">${esc(r.kind)}</td><td class="t">${esc(r.rev)}</td><td class="t">${statePill(r)}</td>${CevaCost.on?`<td>${CevaCost.money(costOf(r))}</td>`:""}</tr>`;
+  if(!rows.length)h+=`<tr><td colspan="9" class="t" style="color:var(--muted)">Nothing in the report matches. Check the number, or clear the filters.</td></tr>`;
+  $("tList").innerHTML=h+"</tbody>";
+  $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="1">Show ${nf(Math.min(PAGE,rows.length-S.show))} more of ${nf(rows.length-S.show)}</button>`:""}
+function renderNote(){
+  $("note").innerHTML=`The list is the customer part number report from Lenovo's parts system, one line per Lenovo part number. Search with any number on a label or a document: the Lenovo part number, the customer's part number, the FRU or the manufacturer part number, with or without the dashes. One customer part number can sit on several Lenovo part numbers, so check the name and revision before acting on a match. Grey customer part numbers such as NA are fillers in the report. Parts marked Obsolete or In Work are in the report but are not released for production. The page shows the report as it was when it was last loaded; load a new export to bring it up to date.`}
+
+/* ---------- one part ---------- */
+function usedByOf(lp){
+  if(!S.usedBy){const m=new Map();for(const r of S.parts)if(r.used)for(const t of r.used.split(",")){let a=m.get(t);if(!a)m.set(t,a=[]);a.push(r)}S.usedBy=m}
+  return S.usedBy.get(lp)||[]}
+const link=r=>`<button type="button" class="linkbtn" data-go="${esc(r.lp)}">${esc(r.lp)}</button>`;
+function miniTable(list){const cap=40;
+  return `<div class="scroll hus"><table><thead><tr><th class="t">Lenovo part number</th><th class="t">Customer part number</th><th class="t">Name</th><th class="t">Rev</th><th class="t">State</th></tr></thead><tbody>`
+    +list.slice(0,cap).map(r=>`<tr><td class="t n">${link(r)}</td><td class="t">${cpnCell(r)}</td><td class="t wrap">${esc(r.name)}</td><td class="t">${esc(r.rev)}</td><td class="t">${statePill(r)}</td></tr>`).join("")
+    +`</tbody></table></div>`+(list.length>cap?`<div class="who">Showing ${cap} of ${nf(list.length)}.</div>`:"")}
+function openDlg(lp,keepTrail){
+  const r=S.byLp.get(lp);if(!r)return;
+  if(!keepTrail){if(S.cur&&$("dlg").open&&S.cur!==lp)S.trail.push(S.cur);else if(!$("dlg").open)S.trail=[]}
+  S.cur=lp;$("dBack").hidden=!S.trail.length;
+  $("dTitle").textContent=r.lp+(r.name?" · "+r.name:"");
+  const copy=v=>v?` <button type="button" class="linkbtn cp" data-copy="${esc(v)}">Copy</button>`:"";
+  const facts=[["Lenovo part number",esc(r.lp)+copy(r.lp)],["Customer part number",cpnCell(r)+(r.hasC?copy(r.cpn):"")],["FRU",esc(split(r.fru).join(", "))||"—"],["Revision",esc(r.rev)||"—"],["State",statePill(r)],["Kind",esc(r.kind)||"—"],["Type",esc(r.type)||"—"],["Last changed",esc(r.mod)||"—"]].concat(CevaCost.on?[["Unit cost",CevaCost.money(costOf(r))||"No cost on file"]]:[]);
+  $("dFacts").innerHTML=facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join("");
+  let h="";
+  const mp=split(r.mpn);if(mp.length)h+=`<div class="fld"><label>Manufacturer part ${mp.length===1?"number":"numbers"} · ${mp.length}</label><div class="tokens">${mp.map(x=>`<span class="pill">${esc(x)}</span>`).join("")}</div></div>`;
+  const same=r.hasC?(S.byC.get(alnum(r.cpn))||[]).filter(x=>x!==r):[];
+  if(same.length)h+=`<div class="fld"><label>Other Lenovo part numbers with customer part number ${esc(r.cpn)} · ${nf(same.length)}</label>${miniTable(same)}</div>`;
+  const used=r.used?r.used.split(","):[];
+  if(used.length){const cap=80;h+=`<div class="fld"><label>Where it is used · ${nf(used.length)}</label><div class="tokens">${used.slice(0,cap).map(t=>S.byLp.has(t)?`<span class="pill">${link(S.byLp.get(t))}</span>`:`<span class="pill">${esc(t)}</span>`).join("")}</div>${used.length>cap?`<div class="who">Showing ${cap} of ${nf(used.length)}.</div>`:""}</div>`}
+  const kids=usedByOf(r.lp);
+  if(kids.length)h+=`<div class="fld"><label>Parts in the report that go into this one · ${nf(kids.length)}</label>${miniTable(kids)}</div>`;
+  $("dMore").innerHTML=h;
+  if(!$("dlg").open)$("dlg").showModal();$("dlg").scrollTop=0}
+$("dlg").addEventListener("click",e=>{
+  const g=e.target.closest("[data-go]");if(g){openDlg(g.dataset.go);return}
+  const c=e.target.closest("[data-copy]");if(c){const v=c.dataset.copy;(navigator.clipboard?navigator.clipboard.writeText(v):Promise.reject()).then(()=>toast("Copied "+v),()=>toast("Couldn’t copy. Select the number and copy it by hand."))}});
+$("dBack").addEventListener("click",()=>{const p=S.trail.pop();if(p)openDlg(p,true)});
+
+/* ---------- look up a list ---------- */
+function runBulk(){
+  const asked=[...new Set($("bulk").value.split(/[\s,;]+/).map(x=>x.trim()).filter(Boolean))].slice(0,5000),out=[];let found=0;
+  for(const a of asked){const hits=S.byKey.get(alnum(a))||[];if(hits.length)found++;
+    if(!hits.length)out.push({a,r:null,f:""});else for(const [r,f] of hits)out.push({a,r,f})}
+  S.bulk={asked:asked.length,found,out};renderBulk()}
+function renderBulk(){
+  const b=S.bulk;$("bulkXls").hidden=!b||!b.out.length;
+  if(!b){$("bulkSum").textContent="";$("tBulk").innerHTML="";return}
+  $("bulkSum").textContent=b.asked?`${nf(b.found)} of ${nf(b.asked)} numbers found${b.asked-b.found?", "+nf(b.asked-b.found)+" not in the report":""}.`:"Paste at least one number.";
+  let h='<thead><tr><th class="t">Asked for</th><th class="t">Matched on</th><th class="t">Lenovo part number</th><th class="t">Customer part number</th><th class="t">FRU</th><th class="t">Name</th><th class="t">Rev</th><th class="t">State</th></tr></thead><tbody>';
+  for(const x of b.out.slice(0,2000)){const r=x.r;
+    h+=r?`<tr class="click" data-lp="${esc(r.lp)}"><td class="t n">${esc(x.a)}</td><td class="t">${esc(x.f)}</td><td class="t n">${esc(r.lp)}</td><td class="t n">${cpnCell(r)}</td><td class="t">${esc(split(r.fru).join(", "))}</td><td class="t wrap">${esc(r.name)}</td><td class="t">${esc(r.rev)}</td><td class="t">${statePill(r)}</td></tr>`
+      :`<tr class="hot"><td class="t n">${esc(x.a)}</td><td class="t" colspan="7">Not in the report</td></tr>`}
+  $("tBulk").innerHTML=b.out.length?h+"</tbody>":""}
+$("bulkGo").addEventListener("click",runBulk);
+$("bulkClear").addEventListener("click",()=>{$("bulk").value="";S.bulk=null;renderBulk();$("bulk").focus()});
+$("tBulk").addEventListener("click",e=>{const tr=e.target.closest("tr[data-lp]");if(tr)openDlg(tr.dataset.lp)});
+
+/* ---------- Excel ---------- */
+const HEAD=["Lenovo part number","Customer part number","FRU","Manufacturer part number","Name","Kind","Revision","State","Type","Last changed","Where used"];
+const line=r=>[r.lp,r.cpn,r.fru,r.mpn,r.name,r.kind,r.rev,r.state,r.type,r.mod,r.used.length>32000?r.used.slice(0,32000):r.used];
+function xls(name,head,rows,w){const ws=XLSX.utils.aoa_to_sheet([head].concat(rows));ws["!cols"]=head.map((h,i)=>({wch:w[i]||16}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};
+  const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Parts");const t=new Date();XLSX.writeFile(wb,name+" "+t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())+".xlsx")}
+$("xlsBtn").addEventListener("click",()=>{if(!LIST.length){toast("There is nothing in the list to export.");return}
+  xls("CEVA Part Number Lookup",HEAD,LIST.map(line),[18,18,12,26,40,14,9,20,16,12,50]);toast("Exported "+nf(LIST.length)+" parts.")});
+$("bulkXls").addEventListener("click",()=>{const b=S.bulk;if(!b||!b.out.length)return;
+  xls("CEVA Part Number List Lookup",["Asked for","Matched on"].concat(HEAD),b.out.map(x=>x.r?[x.a,x.f].concat(line(x.r)):[x.a,"Not in the report"]),[18,24,18,18,12,26,40,14,9,20,16,12,50]);toast("Exported "+nf(b.out.length)+" lines.")});
+
+/* ---------- clicks and keys ---------- */
+document.querySelectorAll(".view").forEach(b=>b.addEventListener("click",()=>{S.view=b.dataset.view;render();(S.view==="search"?$("q"):$("bulk")).focus()}));
+$("stChips").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b)return;S.state=b.dataset.st;S.show=PAGE;render()});
+$("kind").addEventListener("change",e=>{S.kind=e.target.value;S.show=PAGE;render()});
+$("onlyC").addEventListener("change",e=>{S.onlyC=e.target.checked;S.show=PAGE;render()});
+let qT;function setQ(v){S.q=v;S.show=PAGE;try{history.replaceState(null,"",v.trim()?"#q="+encodeURIComponent(v.trim()):location.pathname+location.search)}catch(_){}render()}
+$("q").addEventListener("input",e=>{clearTimeout(qT);const v=e.target.value;qT=setTimeout(()=>setQ(v),140)});
+/* Enter (what a scanner sends after the number) opens the part when exactly one number matches, and selects the box for the next scan. */
+$("q").addEventListener("keydown",e=>{if(e.key!=="Enter")return;e.preventDefault();clearTimeout(qT);setQ($("q").value);
+  const exact=LIST.filter(r=>r._sc===0);if(S.q.trim()&&(exact.length===1||LIST.length===1))openDlg((exact[0]||LIST[0]).lp);$("q").select()});
+$("tList").addEventListener("click",e=>{const tr=e.target.closest("tr[data-lp]");if(tr)openDlg(tr.dataset.lp)});
+$("tList").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const tr=e.target.closest("tr[data-lp]");if(tr)openDlg(tr.dataset.lp)});
+$("more").addEventListener("click",e=>{if(e.target.closest("button[data-more]")){S.show+=PAGE;render()}});
+function fromHash(){const m=/^#q=(.*)$/.exec(location.hash);if(!m)return;let v="";try{v=decodeURIComponent(m[1])}catch(_){return}$("q").value=v;S.q=v;render()}
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canEdit=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"parts",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</script>
+</body>
+</html>

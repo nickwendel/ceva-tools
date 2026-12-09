@@ -262,6 +262,7 @@ svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(
 <div class="toast" id="toast" role="status" hidden></div>
 
 <script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -338,7 +339,7 @@ function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];if(S.d
   S.subStart=null;S.days=new Map();S.daysReady=false;S.open=null;S.openMeta=null;S.openVer=null;S.pickedRange=false;S.view="done";S.tmode="day";S.trend=null;S.range="today";S.day=null;S.type="All";S.user=null}
 function load(f){
   if(!f)return;
-  if(!S.canLoad){toast("Only supervisors and admins can load an export.");return}
+  if(!S.canLoad){toast("Your user group cannot load an export.");return}
   if(S.busy)return;
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
@@ -425,7 +426,7 @@ function render(){
   if(!S.daysReady){$("stats").hidden=true;$("noData").hidden=false;$("noData").innerHTML="<strong>Loading…</strong>";return}
   if(S.view==="trends")return renderTrends(all,TYPES);
   if(!ds.length){$("stats").hidden=true;$("noData").hidden=false;const latest=all.length?all[all.length-1].date:null;
-    $("noData").innerHTML=`<strong>Nothing loaded for ${single?mdy(a):"this range"}</strong><span>${S.canLoad?"Select “Load export” and choose the SAP warehouse task export (.xlsx), or drop the file on this page. A file can hold one day or many; every day in it is saved.":"A supervisor or admin loads the SAP warehouse task export. This page updates on its own when they do."}${latest?` The most recent day with data in view is <button type="button" class="linkbtn" data-day="${latest}">${mdy(latest)}</button>.`:""}</span>`;return}
+    $("noData").innerHTML=`<strong>Nothing loaded for ${single?mdy(a):"this range"}</strong><span>${S.canLoad?"Select “Load export” and choose the SAP warehouse task export (.xlsx), or drop the file on this page. A file can hold one day or many; every day in it is saved.":"Someone with edit access loads the SAP warehouse task export. This page updates on its own when they do."}${latest?` The most recent day with data in view is <button type="button" class="linkbtn" data-day="${latest}">${mdy(latest)}</button>.`:""}</span>`;return}
   $("vDone").hidden=false;
   const diff=ds.every(d=>d.excKind==="diff"),A=total(ds,S.type,S.user),ex=excOf(ds,S.type,S.user),mx=Math.max(1,...A.H.map(h=>h.n)),pk=A.H.findIndex(h=>h.n===mx);
   $("stats").innerHTML=[["Confirmed",nf(A.n),""],["Units",nf(A.u),""],["Associates",A.users.size,""],[diff?"Qty differences":"Exceptions",nf(ex.length),ex.length?"warn":""],["Peak hour",A.n?p2(pk)+":00":"—",""],[single?"Lines per assoc. hour":"Days with data",single?(A.hrs>=.5?(A.n/A.hrs).toFixed(1):"—"):ds.length,""],
@@ -459,8 +460,8 @@ function render(){
   // exceptions: x = [date, kind, sec, user, code, type, pt, product, planned-or-description, actual, src, dst, task]
   ex.sort((p,q)=>p[0]<q[0]?-1:p[0]>q[0]?1:p[2]-q[2]);$("cEx").textContent=ex.length?nf(ex.length):"";$("hEx").textContent=diff?"Quantity differences":"Exceptions";
   const exShow=ex.slice(0,300);
-  $("tEx").innerHTML=ex.length?TH([...(single?[]:[["Date",0]]),["Time",0],["Associate",1],[diff?"Difference":"Code",0],["Type",1],["Process type",0],["Product",1],[diff?"Planned":"Description",diff?0:1],[diff?"Actual":"Units",0],["Source bin",1],["Destination bin",1],["Warehouse task",0]])+"<tbody>"+
-    exShow.map(x=>`<tr>${single?"":`<td>${md(x[0])}</td>`}<td class="n">${hm(x[2])}</td><td class="t">${esc(x[3])}</td><td><span class="pill p2">${esc(x[4])}</span></td><td class="t">${esc(x[5])}</td><td>${esc(x[6])}</td><td class="t">${esc(x[7])}</td>${x[1]==="diff"?`<td>${nf(+x[8]||0)}</td>`:`<td class="t">${esc(x[8])}</td>`}<td>${nf(x[9])}</td><td class="t">${esc(x[10])}</td><td class="t">${esc(x[11])}</td><td>${esc(x[12])}</td></tr>`).join("")+"</tbody>"
+  $("tEx").innerHTML=ex.length?TH([...(single?[]:[["Date",0]]),["Time",0],["Associate",1],[diff?"Difference":"Code",0],["Type",1],["Process type",0],["Product",1],[diff?"Planned":"Description",diff?0:1],[diff?"Actual":"Units",0],["Source bin",1],["Destination bin",1],["HU",1],["Warehouse task",0]])+"<tbody>"+
+    exShow.map(x=>`<tr>${single?"":`<td>${md(x[0])}</td>`}<td class="n">${hm(x[2])}</td><td class="t">${esc(x[3])}</td><td><span class="pill p2">${esc(x[4])}</span></td><td class="t">${esc(x[5])}</td><td>${esc(x[6])}</td><td class="t">${esc(x[7])}</td>${x[1]==="diff"?`<td>${nf(+x[8]||0)}</td>`:`<td class="t">${esc(x[8])}</td>`}<td>${nf(x[9])}</td><td class="t">${esc(x[10])}</td><td class="t">${esc(x[11])}</td><td class="t">${esc(x[13]||"")}</td><td>${esc(x[12])}</td></tr>`).join("")+"</tbody>"
     :`<tbody><tr><td class="t">${diff?"No quantity differences":"No exceptions"} in this selection.</td></tr></tbody>`;
   $("exNote").hidden=ex.length<=exShow.length;$("exNote").textContent="Showing the first "+exShow.length+" of "+nf(ex.length)+". Each day keeps up to "+MAXEXC+".";
 }
@@ -481,8 +482,8 @@ function renderOpen(open,TYPES){
   const gt=(rows,head)=>TH([[head,1],["Open tasks",0],["Units",0],["Oldest",0]])+"<tbody>"+(rows.length?rows.map(([k,o])=>`<tr><td>${esc(k)}</td><td class="n">${nf(o.n)}</td><td>${nf(o.u)}</td><td><span class="pill ${o.old>=REDAGE?"p1":o.old>=AMBER?"p2":""}">${age(o.old)}</span></td></tr>`).join(""):`<tr><td class="t">None</td><td></td><td></td><td></td></tr>`)+"</tbody>";
   $("tOpAct").innerHTML=gt(grp(typ),"Activity");$("tOpBy").innerHTML=gt(grp(r=>r[15]).slice(0,15),"Created by");
   const show=open.slice(0,300);
-  $("openList").innerHTML=open.length?'<div class="scroll"><table>'+TH([["Age",0],["Created",0],["Created by",1],["Type",1],["Wave",0],["Pull header",0],["Process type",0],["Product",1],["Units",0],["Source bin",1],["Destination bin",1],["Warehouse order",0],["Warehouse task",0]])+"<tbody>"+
-    show.map(r=>`<tr class="${r.age>=REDAGE?"hot":""}"><td><span class="pill ${r.age>=REDAGE?"p1":r.age>=AMBER?"p2":""}">${r.age<0?"No date":age(r.age)}</span></td><td>${tsFmt(r[13])}</td><td class="t">${esc(r[15])}</td><td class="t">${typ(r)}</td><td>${esc(r[19])}</td><td>${esc(r[20])}</td><td>${esc(r[3])}</td><td class="t" title="${esc(r[7])}">${esc(r[6])}</td><td>${nf(r[16]||r[4])}</td><td class="t">${esc(r[8])}</td><td class="t">${esc(r[9])}</td><td>${esc(r[10])}</td><td>${esc(r[11])}</td></tr>`).join("")+"</tbody></table></div>"+
+  $("openList").innerHTML=open.length?'<div class="scroll"><table>'+TH([["Age",0],["Created",0],["Created by",1],["Type",1],["Wave",0],["Pull header",0],["Process type",0],["Product",1],["Units",0],["Source bin",1],["Destination bin",1],["HU",1],["Warehouse order",0],["Warehouse task",0]])+"<tbody>"+
+    show.map(r=>`<tr class="${r.age>=REDAGE?"hot":""}"><td><span class="pill ${r.age>=REDAGE?"p1":r.age>=AMBER?"p2":""}">${r.age<0?"No date":age(r.age)}</span></td><td>${tsFmt(r[13])}</td><td class="t">${esc(r[15])}</td><td class="t">${typ(r)}</td><td>${esc(r[19])}</td><td>${esc(r[20])}</td><td>${esc(r[3])}</td><td class="t" title="${esc(r[7])}">${esc(r[6])}</td><td>${nf(r[16]||r[4])}</td><td class="t">${esc(r[8])}</td><td class="t">${esc(r[9])}</td><td class="t">${esc(r[21]||r[22]||"")}</td><td>${esc(r[10])}</td><td>${esc(r[11])}</td></tr>`).join("")+"</tbody></table></div>"+
     (open.length>show.length?`<div class="gate-p" style="margin-top:.6em">Showing the ${show.length} oldest of ${nf(open.length)} open tasks.</div>`:""):`<div class="gate-p">Nothing to list.</div>`;
 }
 const monLab=k=>new Date(k+"-15T12:00:00").toLocaleDateString("en-US",{month:"short",year:"2-digit"});
@@ -647,10 +648,11 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
     if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
     showGate("wait","Checking access…");
     reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
-    roleUnsub=Fs.onSnapshot(Fs.doc(fs,"roles",user.uid),{includeMetadataChanges:true},snap=>{
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"transactions",snap=>{
       const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
-      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=role==="supervisor"||role==="admin";
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
