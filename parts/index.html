@@ -294,6 +294,7 @@ dialog{width:min(900px,calc(100% - 32px));max-height:calc(100% - 32px)}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
@@ -437,6 +438,9 @@ function render(){
   if(S.view==="search")renderList();else renderBulk();
   renderNote()}
 function chip(val,label){return `<button type="button" class="tab" data-st="${val}" aria-pressed="${S.state===val}">${label}</button>`}
+/* Unit cost from the cost file (../assets/cost.js), for the groups that may see cost. The cost file names the part as SAP does, which
+   is the Lenovo part number; the customer part number and the FRU are tried after it. */
+const costOf=r=>{let c=CevaCost.of(r.lp);if(c==null&&r.hasC)c=CevaCost.of(r.cpn);if(c==null)for(const f of split(r.fru)){c=CevaCost.of(f);if(c!=null)break}return c};
 function renderList(){
   const kinds=new Map();for(const r of S.parts)kinds.set(r.kind,(kinds.get(r.kind)||0)+1);
   $("kind").innerHTML=`<option value="*">Every kind of part</option>`+[...kinds].sort((a,b)=>a[0]<b[0]?-1:1).map(([k,n])=>`<option value="${esc(k)}"${S.kind===k?" selected":""}>${esc(k||"(no kind)")} · ${nf(n)}</option>`).join("");
@@ -444,10 +448,10 @@ function renderList(){
   $("stChips").innerHTML=chip("all","All · "+nf(all))+chip("released","Released · "+nf(cs.released))+chip("work","In work or changing · "+nf(cs.work))+chip("obsolete","Obsolete · "+nf(cs.obsolete));
   const rows=LIST=find();
   $("resTitle").textContent=S.q.trim()?"Matches":"All parts";$("cList").textContent=nf(rows.length);
-  let h='<thead><tr><th class="t">Lenovo part number</th><th class="t">Customer part number</th><th class="t">FRU</th><th class="t">Manufacturer part number</th><th class="t">Name</th><th class="t">Kind</th><th class="t">Rev</th><th class="t">State</th></tr></thead><tbody>';
+  let h='<thead><tr><th class="t">Lenovo part number</th><th class="t">Customer part number</th><th class="t">FRU</th><th class="t">Manufacturer part number</th><th class="t">Name</th><th class="t">Kind</th><th class="t">Rev</th><th class="t">State</th>'+(CevaCost.on?"<th>Unit cost</th>":"")+'</tr></thead><tbody>';
   for(const r of rows.slice(0,S.show))
-    h+=`<tr class="click${r.sg==="obsolete"?" closed":""}" data-lp="${esc(r.lp)}" tabindex="0"><td class="t n">${esc(r.lp)}</td><td class="t n">${cpnCell(r)}</td><td class="t">${esc(split(r.fru).join(", "))}</td><td class="t wrap" title="${esc(r.mpn)}">${esc(clip(split(r.mpn).join(", "),60))}</td><td class="t wrap">${esc(r.name)}</td><td class="t">${esc(r.kind)}</td><td class="t">${esc(r.rev)}</td><td class="t">${statePill(r)}</td></tr>`;
-  if(!rows.length)h+=`<tr><td colspan="8" class="t" style="color:var(--muted)">Nothing in the report matches. Check the number, or clear the filters.</td></tr>`;
+    h+=`<tr class="click${r.sg==="obsolete"?" closed":""}" data-lp="${esc(r.lp)}" tabindex="0"><td class="t n">${esc(r.lp)}</td><td class="t n">${cpnCell(r)}</td><td class="t">${esc(split(r.fru).join(", "))}</td><td class="t wrap" title="${esc(r.mpn)}">${esc(clip(split(r.mpn).join(", "),60))}</td><td class="t wrap">${esc(r.name)}</td><td class="t">${esc(r.kind)}</td><td class="t">${esc(r.rev)}</td><td class="t">${statePill(r)}</td>${CevaCost.on?`<td>${CevaCost.money(costOf(r))}</td>`:""}</tr>`;
+  if(!rows.length)h+=`<tr><td colspan="9" class="t" style="color:var(--muted)">Nothing in the report matches. Check the number, or clear the filters.</td></tr>`;
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="1">Show ${nf(Math.min(PAGE,rows.length-S.show))} more of ${nf(rows.length-S.show)}</button>`:""}
 function renderNote(){
@@ -468,7 +472,7 @@ function openDlg(lp,keepTrail){
   S.cur=lp;$("dBack").hidden=!S.trail.length;
   $("dTitle").textContent=r.lp+(r.name?" · "+r.name:"");
   const copy=v=>v?` <button type="button" class="linkbtn cp" data-copy="${esc(v)}">Copy</button>`:"";
-  const facts=[["Lenovo part number",esc(r.lp)+copy(r.lp)],["Customer part number",cpnCell(r)+(r.hasC?copy(r.cpn):"")],["FRU",esc(split(r.fru).join(", "))||"—"],["Revision",esc(r.rev)||"—"],["State",statePill(r)],["Kind",esc(r.kind)||"—"],["Type",esc(r.type)||"—"],["Last changed",esc(r.mod)||"—"]];
+  const facts=[["Lenovo part number",esc(r.lp)+copy(r.lp)],["Customer part number",cpnCell(r)+(r.hasC?copy(r.cpn):"")],["FRU",esc(split(r.fru).join(", "))||"—"],["Revision",esc(r.rev)||"—"],["State",statePill(r)],["Kind",esc(r.kind)||"—"],["Type",esc(r.type)||"—"],["Last changed",esc(r.mod)||"—"]].concat(CevaCost.on?[["Unit cost",CevaCost.money(costOf(r))||"No cost on file"]]:[]);
   $("dFacts").innerHTML=facts.map(f=>`<div><b>${f[0]}</b><span>${f[1]}</span></div>`).join("");
   let h="";
   const mp=split(r.mpn);if(mp.length)h+=`<div class="fld"><label>Manufacturer part ${mp.length===1?"number":"numbers"} · ${mp.length}</label><div class="tokens">${mp.map(x=>`<span class="pill">${esc(x)}</span>`).join("")}</div></div>`;
@@ -590,6 +594,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
       const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

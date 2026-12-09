@@ -204,6 +204,16 @@ Every SAP pull is the same warehouse task export, so it is loaded once for all t
 
 ---
 
+## Inventory cost
+
+Unit cost and value (quantity times unit cost) in every inventory tool, from one cost file.
+
+- **The file.** The customer's ABC classification report: one line per material, plant and storage location, with `Material Number` and `Unit Cost`. Load it on the Data upload page, or drop it on any tool that loads SAP exports; the loader tells it apart by its columns. One cost is kept per part number in `cost/current`. Where a part has more than one cost in the file the highest is kept, and a cost of zero is not a cost. A load adds to what is saved: a part the file names gets the file's cost, a part it does not name keeps the cost it had.
+- **Matching.** Part numbers are matched without dashes, spaces or leading zeros, because the cost file writes `SM17C31-585` where SAP EWM writes `SM17C31585`.
+- **Where it shows.** Inventory view (stock value, value per location, in the location window, the opportunity lists and the export), Inventory differences (value of each short and over pick, by bin, product, associate and day), Cycle count resolution (value of the difference by SKU and by variance), Cycle count requests (value of the difference on a request), Wall to wall (value of each variance, A2 value), HU consolidation (unit cost and the value sitting in partial handling units), the Inventory operations dashboard (stock value, value by stock type, the products holding the most value, cycle count and difference value) and Part number lookup (unit cost). Printed sheets for the floor carry no cost. The customer workbook from Cycle count resolution carries no cost.
+- **Who sees it.** The "Inventory cost" line on the Access page: view shows cost, edit also loads the cost file. A group without it cannot read `cost/current`, and its pages look as they did before. Existing groups start at no access until an admin sets it; Admin always has it. Accounts with no group see cost only with the old supervisor or admin role.
+- **Code.** `assets/cost.js` (`window.CevaCost`) reads the costs for a page; `parseCost` and `saveCost` in `assets/sap-export.js` load the file. The dashboard's stock value needs a stock export loaded after this change, because the loader now also keeps the quantity of every product.
+
 ## Inventory action tracker
 
 **Live page:** `https://nickwendel.github.io/ceva-tools/action-tracker/`

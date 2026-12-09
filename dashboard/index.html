@@ -242,6 +242,7 @@ td.w{white-space:normal;min-width:14em;max-width:26em}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
@@ -312,11 +313,11 @@ function stopData(){S.unsubs.concat(S.dayUnsubs).forEach(u=>{try{u()}catch(_){}}
 const newest=L=>{let n=null;for(const d of L)if(!n||d.at>n.at)n=d;return n};
 function calcDiff(){
   const L=S.D.inv;if(!L)return null;const acts=S.D.invact||new Map(),c=S.D.invcfg||{},cfg={};for(const k in DEF_CFG)cfg[k]=typeof c[k]==="number"&&c[k]>=0?c[k]:DEF_CFG[k];
-  const o={n:0,open:0,p1:0,sn:0,sq:0,on:0,oq:0,days:[],top:[],last:newest(L)},bins=new Map();
+  const o={n:0,open:0,p1:0,sn:0,sq:0,on:0,oq:0,sv:0,ov:0,days:[],top:[],last:newest(L)},bins=new Map();
   for(const d of L){let s=0,v=0;
-    for(const r of d.rows){const df=+r.df||0;if(!df)continue;o.n++;if(df>0){o.sn++;o.sq+=df;s++}else{o.on++;o.oq-=df;v++}
+    for(const r of d.rows){const df=+r.df||0;if(!df)continue;o.n++;const val=CevaCost.ext(r.p,Math.abs(df))||0;if(df>0){o.sn++;o.sq+=df;o.sv+=val;s++}else{o.on++;o.oq-=df;o.ov+=val;v++}
       const a=acts.get([r.t,r.p,r.b].join("|")),closed=a&&a.status==="closed";if(!closed){o.open++;if(Math.abs(df)>=cfg.q1)o.p1++}
-      const k=r.b+"|"+r.p;let b=bins.get(k);if(!b){b={b:r.b,p:r.p,n:0,open:0,sq:0,oq:0,h:new Set()};bins.set(k,b)}if(r.hu)b.h.add(r.hu);b.n++;if(!closed)b.open++;if(df>0)b.sq+=df;else b.oq-=df}
+      const k=r.b+"|"+r.p;let b=bins.get(k);if(!b){b={b:r.b,p:r.p,n:0,open:0,sq:0,oq:0,val:0,h:new Set()};bins.set(k,b)}if(r.hu)b.h.add(r.hu);b.n++;b.val+=val;if(!closed)b.open++;if(df>0)b.sq+=df;else b.oq-=df}
     if(s||v)o.days.push([d.date,s,v])}
   o.top=[...bins.values()].sort((x,y)=>y.n-x.n||y.sq+y.oq-x.sq-x.oq).slice(0,6);o.cfg=cfg;return o}
 /* A pick is a variance when SAP confirmed a different quantity than the task asked for, or when an audit entered one. */
@@ -338,9 +339,10 @@ function calcPut(){
 /* An item is a storage bin, product and stock type; its result is its latest count. */
 function calcCC(){
   const d=S.D.cc;if(!d)return null;let x={};try{x=JSON.parse(d.rows||"{}")}catch(_){}
-  const I=(Array.isArray(x.items)?x.items:[]).filter(Array.isArray),o={n:I.length,ok:0,net:0,abs:0,book:0,over:0,short:0,pend:0,re:0,open:+d.open||0,from:+d.from,to:+d.to,at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40)};
-  for(const r of I){const df=+r[6]||0;o.book+=+r[4]||0;if(!df)o.ok++;else{o.net+=df;o.abs+=Math.abs(df);if(df>0)o.over++;else o.short++}if(r[7]>1)o.re++;if(r[10])o.pend++}
-  o.top=I.filter(r=>r[6]).sort((a,b)=>Math.abs(b[6])-Math.abs(a[6])).slice(0,8);return o}
+  const I=(Array.isArray(x.items)?x.items:[]).filter(Array.isArray),o={nv:0,av:0,n:I.length,ok:0,net:0,abs:0,book:0,over:0,short:0,pend:0,re:0,open:+d.open||0,from:+d.from,to:+d.to,at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40)};
+  for(const r of I){const df=+r[6]||0;o.book+=+r[4]||0;if(!df)o.ok++;else{o.net+=df;o.abs+=Math.abs(df);const v=CevaCost.ext(r[1],df)||0;o.nv+=v;o.av+=Math.abs(v);if(df>0)o.over++;else o.short++}if(r[7]>1)o.re++;if(r[10])o.pend++}
+  const av=r=>Math.abs(CevaCost.ext(r[1],r[6])||0);
+  o.top=I.filter(r=>r[6]).sort((a,b)=>(CevaCost.on?av(b)-av(a):0)||Math.abs(b[6])-Math.abs(a[6])).slice(0,8);return o}
 /* The same plan the HU consolidation page shows with every storage type chosen. */
 function calcHu(){
   const d=S.D.hu;if(!d)return null;let x={};try{x=JSON.parse(d.rows||"{}")}catch(_){}
@@ -355,7 +357,14 @@ function calcHu(){
 function calcSnap(){
   const d=S.D.hu;if(!d||!d.snap)return null;let x=null;try{x=JSON.parse(d.snap)}catch(_){}
   if(!x||!Array.isArray(x.st))return null;const arr=k=>Array.isArray(x[k])?x[k].filter(Array.isArray):[];
-  return {lines:+x.lines||0,units:+x.units||0,bins:+x.bins||0,hus:+x.hus||0,prods:+x.prods||0,noHu:+x.noHu||0,exp:+x.exp||0,exp90:+x.exp90||0,day:+x.day,st:arr("st"),sty:arr("sty"),age:arr("age"),top:arr("top"),at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40)}}
+  return {lines:+x.lines||0,units:+x.units||0,bins:+x.bins||0,hus:+x.hus||0,prods:+x.prods||0,noHu:+x.noHu||0,exp:+x.exp||0,exp90:+x.exp90||0,day:+x.day,st:arr("st"),sty:arr("sty"),age:arr("age"),top:arr("top"),pq:Array.isArray(x.pq)?arr("pq"):null,at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40)}}
+/* The value of the stock on hand: quantity x unit cost from the cost file (../assets/cost.js), for the groups that may see cost.
+   Null when cost is off or the stock export was loaded before the loader kept quantity by product. */
+function calcVal(sn){
+  if(!CevaCost.on||!sn||!sn.pq)return null;
+  const o={v:0,miss:0,missU:0,n:sn.pq.length,st:new Map(),pr:new Map(),desc:new Map(sn.top.map(r=>[r[0],r[1]]))};
+  for(const r of sn.pq){const v=CevaCost.ext(r[0],r[2]);if(v==null){o.miss++;o.missU+=+r[2]||0;continue}o.v+=v;o.st.set(r[1],(o.st.get(r[1])||0)+v);const a=o.pr.get(r[0])||[0,0];a[0]+=+r[2]||0;a[1]+=v;o.pr.set(r[0],a)}
+  o.top=[...o.pr].map(([p,a])=>[p,a[0],a[1]]).sort((x,y)=>y[2]-x[2]).slice(0,10);o.prods=new Set(sn.pq.map(r=>r[0])).size;o.noCost=new Set(sn.pq.filter(r=>CevaCost.of(r[0])==null).map(r=>r[0])).size;return o}
 function calcTrk(){
   const A=S.D.atrk;if(!A)return null;const today=dayNo(todayIso()),closed=a=>a.status==="Complete"||a.status==="Cancelled",left=a=>!isIso(a.due)||closed(a)?null:dayNo(a.due)-today;
   const o={total:A.length,open:0,late:0,soon:0,hold:0,co:0,pct:A.length?A.reduce((t,a)=>t+(+a.pct||0),0)/A.length:0,list:[]};
@@ -401,14 +410,16 @@ function render(){
   $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||(S.authUser&&S.authUser.email)||"")} · ${S.who||ROLE_LABEL[S.role]}</span><span>Numbers by day cover <b>${rangeWords()}</b></span>`;
   $("rangeBtns").innerHTML=RANGES.map(r=>`<button type="button" data-r="${r[0]}" aria-pressed="${S.range===r[0]}">${r[1]}</button>`).join("");
   $("dataBtn").hidden=!S.canLoad;
-  const D=S.D,df=calcDiff(),pk=calcPick(),pw=calcPut(),cc=calcCC(),hu=calcHu(),sn=calcSnap(),tk=calcTrk(),wt=calcWt(),open=D.open;
+  const D=S.D,df=calcDiff(),pk=calcPick(),pw=calcPut(),cc=calcCC(),hu=calcHu(),sn=calcSnap(),tk=calcTrk(),wt=calcWt(),open=D.open,CO=CevaCost.on,sv=calcVal(sn),$m=CevaCost.money,$b=CevaCost.big;
   const off=k=>!S.lv[k]||S.lv[k]==="none";
 
   /* headline numbers */
   const H=[];
   const h=(k,v,s,cls,href)=>H.push(`<a href="${href}" class="${cls||""}"><div class="k">${k}</div><div class="v">${v}</div><div class="s">${s}</div></a>`);
   const na=(k,key,v,href,none)=>h(k,"n/a",key&&off(key)?"No access for your group":v===undefined?"Loading…":v===null?"Could not be read":none,"off",href);
-  if(sn)h("Stock on hand",nf(sn.units),`${nf(sn.prods)} products in ${nf(sn.bins)} bins, ${nf(sn.hus)} HUs`,"info","#stock");else na("Stock on hand","consolidation",D.hu,"#stock","No stock export loaded");
+  if(sn)h("Stock on hand",nf(sn.units),`${nf(sn.prods)} products in ${nf(sn.bins)} bins, ${nf(sn.hus)} HUs`,"info","#stock");
+  else na("Stock on hand","consolidation",D.hu,"#stock","No stock export loaded");
+  if(sv)h("Stock value",$b(sv.v),sv.noCost?`${nf(sv.noCost)} of ${nf(sv.prods)} products have no cost on file`:"Every product has a cost","info","#stock");
   if(cc&&cc.n)h("Cycle count accuracy",pct(cc.ok,cc.n),`${nf(cc.ok)} of ${nf(cc.n)} items with no variance`,"info","#cc");else na("Cycle count accuracy","",D.cc,"#cc","No counts loaded");
   if(pk&&pk.n)h("Pick accuracy",pct(pk.n-pk.er,pk.n),`${nf(pk.er)} ${pk.er===1?"variance":"variances"} in ${nf(pk.n)} picks`,"info","../picking-audit/");else na("Pick accuracy","picking",D.pick,"../picking-audit/","No picks in these dates");
   if(pw&&pw.n)h("Putaway accuracy",pct(pw.n-pw.er,pw.n),`${nf(pw.er)} ${pw.er===1?"error":"errors"} in ${nf(pw.n)} putaways`,"info","../putaway-audit/");else na("Putaway accuracy","putaway",D.put,"../putaway-audit/","No putaways in these dates");
@@ -423,30 +434,33 @@ function render(){
   /* cycle counts */
   P.push(`<section class="b-panel wide" id="cc"><header class="p-head"><h2>Cycle counts</h2>${cc&&cc.n?`<span class="p-count">${mdyDay(cc.from)}${cc.to!==cc.from?" to "+mdyDay(cc.to):""}</span>`:""}<a class="open" href="../data/">Data upload →</a></header><div class="p-body">`
     +(cc&&cc.n?tiles([["Items counted",nf(cc.n)],["No variance",nf(cc.ok),"ok"],["Location accuracy",pct(cc.ok,cc.n),"info"],["Items short",nf(cc.short),cc.short?"p1":""],["Items over",nf(cc.over),cc.over?"p2":""],
-        ["Net variance, units",(cc.net>0?"+":"")+nf(cc.net,2),cc.net?"p1":""],["Absolute variance, units",nf(cc.abs,2)],["Unit accuracy",cc.book?Math.max(0,(1-cc.abs/cc.book)*100).toFixed(1)+"%":"n/a","info"],["Recounted",nf(cc.re)],["Recount still owed",nf(cc.pend),cc.pend?"p2":""],["Open count documents",nf(cc.open),cc.open?"p2":""]])
-      +(cc.top.length?`<div class="sec">Largest variances</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th class="t">Description</th><th class="t">Stock type</th><th>Book</th><th>Counted</th><th>Difference</th><th>Times counted</th><th class="t">Counted</th><th class="t">Counter</th></tr></thead><tbody>`
-        +cc.top.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td class="t">${esc(r[2])}</td><td class="t">${esc(r[3])}</td><td>${nf(r[4],2)}</td><td>${nf(r[5],2)}</td><td class="n ${r[6]>0?"pos":"neg"}">${r[6]>0?"+":""}${nf(r[6],2)}</td><td>${r[7]}${r[10]?' <span class="pill soon">Recount owed</span>':""}</td><td class="t">${mdyDay(r[8])}</td><td class="t">${esc(r[9])}</td></tr>`).join("")+"</tbody></table></div>":'<div class="quiet">Every item counted matched the book quantity.</div>')
+        ["Net variance, units",(cc.net>0?"+":"")+nf(cc.net,2),cc.net?"p1":""],["Absolute variance, units",nf(cc.abs,2)]].concat(CO?[["Net variance, value",$b(cc.nv),cc.nv?"p1":""],["Absolute variance, value",$b(cc.av)]]:[]).concat([["Unit accuracy",cc.book?Math.max(0,(1-cc.abs/cc.book)*100).toFixed(1)+"%":"n/a","info"],["Recounted",nf(cc.re)],["Recount still owed",nf(cc.pend),cc.pend?"p2":""],["Open count documents",nf(cc.open),cc.open?"p2":""]]))
+      +(cc.top.length?`<div class="sec">Largest variances${CO?" by value":""}</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th class="t">Description</th><th class="t">Stock type</th><th>Book</th><th>Counted</th><th>Difference</th>${CO?"<th>Value</th>":""}<th>Times counted</th><th class="t">Counted</th><th class="t">Counter</th></tr></thead><tbody>`
+        +cc.top.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td class="t">${esc(r[2])}</td><td class="t">${esc(r[3])}</td><td>${nf(r[4],2)}</td><td>${nf(r[5],2)}</td><td class="n ${r[6]>0?"pos":"neg"}">${r[6]>0?"+":""}${nf(r[6],2)}</td>${CO?`<td class="${r[6]>0?"pos":"neg"}">${$m(CevaCost.ext(r[1],r[6]))}</td>`:""}<td>${r[7]}${r[10]?' <span class="pill soon">Recount owed</span>':""}</td><td class="t">${mdyDay(r[8])}</td><td class="t">${esc(r[9])}</td></tr>`).join("")+"</tbody></table></div>":'<div class="quiet">Every item counted matched the book quantity.</div>')
       +loaded(cc)
       :gap("",D.cc,D.cc&&!cc.n?"The physical inventory export that was loaded has no counted lines.":"No cycle counts loaded yet. "+loadHint("SAP physical inventory export")))+"</div></section>");
 
   /* stock on hand */
   const share=(v,t)=>`<span class="meter" style="width:${(t?v/t*8:0).toFixed(2)}em"></span>${pct(v,t)}`;
   const tbl=(head,rows)=>`<div class="scroll"><table><thead><tr>${head.map((x,i)=>`<th${i<head.t?' class="t"':""}>${x}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
-  const H1=["Stock type","SAP description","Lines","Units","Share of units"];H1.t=2;const H2=["Storage type","Lines","Bins","Units","Share of lines"];H2.t=1;const H3=["Since goods receipt","Lines","Units","Share of lines"];H3.t=1;const H4=["Product","Description","Lines","Bins","Units"];H4.t=2;
+  const H1=["Stock type","SAP description","Lines","Units","Share of units"].concat(sv?["Value","Share of value"]:[]);H1.t=2;const H2=["Storage type","Lines","Bins","Units","Share of lines"];H2.t=1;const H3=["Since goods receipt","Lines","Units","Share of lines"];H3.t=1;const H4=["Product","Description","Lines","Bins","Units"];H4.t=2;
   const aged=sn?sn.age.slice(3).reduce((t,a)=>t+a[1],0):0;
   P.push(`<section class="b-panel wide" id="stock"><header class="p-head"><h2>Stock on hand</h2>${sn?`<span class="p-count">as of ${mdyDay(sn.day)}</span>`:""}<a class="open" href="../data/">Data upload →</a></header><div class="p-body">`
-    +(sn?tiles([["Units on hand",nf(sn.units),"info"],["Products",nf(sn.prods)],["Bins with stock",nf(sn.bins)],["Handling units",nf(sn.hus)],["Stock lines",nf(sn.lines)],["Lines with no HU",nf(sn.noHu),sn.noHu?"p2":""],["Lines over 180 days old",nf(aged),aged?"p2":""],["Past shelf life",nf(sn.exp),sn.exp?"p1":""],["Shelf life ends in 90 days",nf(sn.exp90),sn.exp90?"p2":""]])
-      +`<div class="two" style="margin-top:.3em"><div><div class="sec">By stock type</div>${tbl(H1,sn.st.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td>${nf(r[2])}</td><td>${nf(r[3],2)}</td><td class="t">${share(r[3],sn.units)}</td></tr>`))}
+    +(sn?tiles((sv?[["Stock value",$b(sv.v),"info"]]:[]).concat([["Units on hand",nf(sn.units),"info"],["Products",nf(sn.prods)],["Bins with stock",nf(sn.bins)],["Handling units",nf(sn.hus)],["Stock lines",nf(sn.lines)],["Lines with no HU",nf(sn.noHu),sn.noHu?"p2":""],["Lines over 180 days old",nf(aged),aged?"p2":""],["Past shelf life",nf(sn.exp),sn.exp?"p1":""],["Shelf life ends in 90 days",nf(sn.exp90),sn.exp90?"p2":""]]))
+      +`<div class="two" style="margin-top:.3em"><div><div class="sec">By stock type</div>${tbl(H1,sn.st.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td>${nf(r[2])}</td><td>${nf(r[3],2)}</td><td class="t">${share(r[3],sn.units)}</td>${sv?`<td>${$m(sv.st.get(r[0]==="(blank)"?"":r[0])||0)}</td><td class="t">${share(sv.st.get(r[0]==="(blank)"?"":r[0])||0,sv.v)}</td>`:""}</tr>`))}
         <div class="sec">Age of stock</div>${tbl(H3,sn.age.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td>${nf(r[1])}</td><td>${nf(r[2],2)}</td><td class="t">${share(r[1],sn.lines)}</td></tr>`))}</div>
         <div><div class="sec">By storage type</div>${tbl(H2,sn.sty.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td>${nf(r[1])}</td><td>${nf(r[2])}</td><td>${nf(r[3],2)}</td><td class="t">${share(r[1],sn.lines)}</td></tr>`))}</div></div>`
-      +`<div class="sec">Products on the most stock lines</div>${tbl(H4,sn.top.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td>${nf(r[2])}</td><td>${nf(r[3])}</td><td>${nf(r[4],2)}</td></tr>`))}`+loaded(sn)
+      +`<div class="sec">Products on the most stock lines</div>${tbl(H4,sn.top.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td class="t">${esc(r[1])}</td><td>${nf(r[2])}</td><td>${nf(r[3])}</td><td>${nf(r[4],2)}</td></tr>`))}`
+      +(sv?`<div class="sec">Products holding the most value</div>${tbl(Object.assign(["Product","Units","Unit cost","Value","Share of value"],{t:1}),sv.top.map(r=>`<tr><td class="t n">${esc(r[0])}</td><td>${nf(r[1],2)}</td><td>${$m(CevaCost.of(r[0]))}</td><td>${$m(r[2])}</td><td class="t">${share(r[2],sv.v)}</td></tr>`))}`
+          +`<div class="p-sub">Value is quantity times the unit cost in the cost file${CevaCost.meta?", loaded "+esc(stamp(CevaCost.meta.at)):""}.${sv.noCost?" "+nf(sv.noCost)+" of "+nf(sv.prods)+" products ("+nf(sv.missU,0)+" units) have no cost on file and are left out.":""}</div>`
+        :CO?`<div class="p-sub">Load the SAP stock export again to see the value of the stock: the one saved was loaded before cost was added.</div>`:"")+loaded(sn)
       :gap("consolidation",D.hu,D.hu?"The stock export was loaded before this page existed. Load it again to fill this in. "+loadHint("SAP stock export"):"No stock export loaded yet. "+loadHint("SAP stock export")))+"</div></section>");
 
   /* inventory differences */
-  P.push(panel("Inventory differences","../inventory-differences/",df&&df.n?tiles([["Differences",nf(df.n)],["Not closed",nf(df.open),df.open?"p2":"ok"],["Priority 1 open",nf(df.p1),df.p1?"p1":""],["Short picks",nf(df.sn)],["Units short",nf(df.sq,2)],["Over picks",nf(df.on)],["Units over",nf(df.oq,2)]])
+  P.push(panel("Inventory differences","../inventory-differences/",df&&df.n?tiles([["Differences",nf(df.n)],["Not closed",nf(df.open),df.open?"p2":"ok"],["Priority 1 open",nf(df.p1),df.p1?"p1":""],["Short picks",nf(df.sn)],["Units short",nf(df.sq,2)],["Over picks",nf(df.on)],["Units over",nf(df.oq,2)]].concat(CO?[["Value short",$b(df.sv),df.sv?"p1":""],["Value over",$b(df.ov)]]:[]))
       +`<div class="sec">Short and over picks by day</div>`+bars(df.days.map(d=>d[0]),[{name:"Short picks",c:"--accent",v:df.days.map(d=>d[1])},{name:"Over picks",c:"--info",v:df.days.map(d=>d[2])}],"Short and over picks by day")
-      +`<div class="sec">Bins with the most differences</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th class="t" title="Handling units the differences were on">HU</th><th>Differences</th><th>Not closed</th><th>Units short</th><th>Units over</th></tr></thead><tbody>`
-      +df.top.map(b=>`<tr><td class="t n">${esc(b.b||"(blank)")}</td><td class="t">${esc(b.p||"(blank)")}</td><td class="t" title="${esc([...b.h].join(", "))}">${esc([...b.h].slice(0,2).join(", "))}${b.h.size>2?" +"+(b.h.size-2):""}</td><td class="n">${b.n}</td><td>${b.open||""}</td><td class="neg">${b.sq?nf(b.sq,2):""}</td><td class="pos">${b.oq?nf(b.oq,2):""}</td></tr>`).join("")+"</tbody></table></div>"+loaded(df.last)
+      +`<div class="sec">Bins with the most differences</div><div class="scroll"><table><thead><tr><th class="t">Bin</th><th class="t">Product</th><th class="t" title="Handling units the differences were on">HU</th><th>Differences</th><th>Not closed</th><th>Units short</th><th>Units over</th>${CO?"<th>Value</th>":""}</tr></thead><tbody>`
+      +df.top.map(b=>`<tr><td class="t n">${esc(b.b||"(blank)")}</td><td class="t">${esc(b.p||"(blank)")}</td><td class="t" title="${esc([...b.h].join(", "))}">${esc([...b.h].slice(0,2).join(", "))}${b.h.size>2?" +"+(b.h.size-2):""}</td><td class="n">${b.n}</td><td>${b.open||""}</td><td class="neg">${b.sq?nf(b.sq,2):""}</td><td class="pos">${b.oq?nf(b.oq,2):""}</td>${CO?`<td>${b.val?$m(b.val):""}</td>`:""}</tr>`).join("")+"</tbody></table></div>"+loaded(df.last)
     :gap("differences",D.inv,"No short or over picks in "+rangeWords()+".")));
 
   /* audits */
@@ -547,6 +561,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       const same=S.role&&Object.keys(PARTS).every(k=>lv[k]===S.lv[k]);
       S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.lv=lv;
       if(!same){stopData();startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,draw);
       draw();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

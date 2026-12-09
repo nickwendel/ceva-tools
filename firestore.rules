@@ -21,7 +21,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, overtime, w2w, labels (no data of its own, the level only opens the page), data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -43,6 +43,7 @@ service cloud.firestore {
     // the training documents.
     function roleLevel(tool) {
       return (tool == 'training' && me().get('company', 'ceva') == 'partner') ? 'none'
+        : (tool == 'cost' && !(me().get('role', '') in ['admin', 'supervisor'])) ? 'none'
         : me().get('role', '') == 'admin' ? 'full'
         : me().get('role', '') == 'supervisor' ? 'edit'
         : me().get('role', '') == 'user' ? (tool == 'inbound' ? 'edit' : 'view')
@@ -278,6 +279,23 @@ service cloud.firestore {
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 10;
       allow delete: if canFull('consolidation');
+    }
+
+    // ───────── Inventory cost ─────────
+
+    // cost/current holds one unit cost per part number, as JSON text, read from the cost file
+    // (the customer's ABC classification report). Every inventory tool reads it to show unit cost
+    // and value. Groups with view on 'cost' read it; a group without it sees no cost anywhere.
+    // Loading it takes edit on 'cost' and on Data upload; full access on 'cost' removes it.
+    match /cost/{docId} {
+      allow read: if canView('cost');
+      allow create, update: if canEdit('cost') && canEdit('data')
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 8;
+      allow delete: if canFull('cost');
     }
 
     // ───────── Inventory view ─────────

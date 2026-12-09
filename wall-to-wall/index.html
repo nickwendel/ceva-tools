@@ -460,6 +460,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script type="module">
 /* Wall to wall inventory. Stands alone: it has its own file load and its own data, and reads nothing from the other tools.
@@ -677,11 +678,13 @@ function drawVar(e,L){const ids=L.filter(x=>x.v||x.d).map(x=>x.id),sig=S.evId+"|
     getSheets(ids).then(A=>{if(S.vSig!==sig)return;const R=[];A.forEach((sh,i)=>rowsOf(sh).forEach(x=>{if(x.st==="recount"||x.st==="var"){x.no=sh.no;x.sid=ids[i];R.push(x)}}));S.vRows=R;if(S.view==="var")render()},
       er=>{if(S.vSig!==sig)return;S.vSig="";S.vRows=[];toast("The variances could not be read. "+refused(er))})}
   const q=norm(S.vQ),R=(S.vRows||[]).filter(x=>(S.vSeg==="all"||(S.vSeg==="open")===(x.st==="recount"))&&(!q||norm(x.b+" "+x.p+" "+x.d).includes(q)));
-  $("cVar").textContent=S.vRows?fmt(R.length):"";$("varHint").textContent=!S.vRows?"Reading the sheets with a variance…":R.length>MAX_SHOW?"Showing the first "+MAX_SHOW+" by size. The Excel export has them all.":"Largest difference first. Select a line to open its sheet.";
-  R.sort((a,b)=>Math.abs(b.diff)-Math.abs(a.diff)||a.no-b.no);
-  $("tVar").innerHTML="<thead><tr><th>Sheet</th><th class='t'>Location</th><th class='t'>Part number</th><th class='t'>Description</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th><th class='t'>Status</th><th class='t'>Note</th></tr></thead><tbody>"
-    +(R.length?R.slice(0,MAX_SHOW).map(x=>`<tr class="click" data-id="${x.sid}"><td class="n">${p3(x.no)}</td><td class="t n">${esc(x.b)}</td><td class="t">${esc(x.p)||'<span style="color:var(--faint)">none</span>'}</td><td class="t note">${esc(x.d||(x.f||x.e?"Not in SAP at this location":""))}</td><td>${fmt(x.sys)}</td><td>${fmt(x.c1)}</td><td>${x.c2==null?"":fmt(x.c2)}</td><td class="${x.diff<0?"neg":"pos"} n">${sgn(x.diff)}</td><td class="t"><span class="pill ${x.st==="var"?"sv":"s2"}">${x.st==="var"?"Confirmed":"Recount needed"}</span></td><td class="t note">${esc(x.n)}</td></tr>`).join("")
-      :`<tr><td colspan="10" class="t" style="color:var(--muted)">${S.vRows?"Nothing here. Lines show once a count differs from the system quantity.":"Reading…"}</td></tr>`)+"</tbody>"}
+  $("cVar").textContent=S.vRows?fmt(R.length):"";/* value of each variance, for the groups that may see cost (../assets/cost.js): difference x unit cost; with cost on, the largest value comes first */
+  const CO=CevaCost.on,VV=CO?R.reduce((t,x)=>{x._v=CevaCost.ext(x.p,x.diff);if(x._v!=null){t.n+=x._v;t.a+=Math.abs(x._v)}return t},{n:0,a:0}):null;
+  $("varHint").textContent=!S.vRows?"Reading the sheets with a variance…":(R.length>MAX_SHOW?"Showing the first "+MAX_SHOW+" by size. The Excel export has them all.":CO?"Largest value first. Select a line to open its sheet.":"Largest difference first. Select a line to open its sheet.")+(CO&&R.length?" These lines are worth "+CevaCost.money(VV.n)+" net, "+CevaCost.money(VV.a)+" in absolute value.":"");
+  R.sort((a,b)=>(CO?Math.abs(b._v||0)-Math.abs(a._v||0):0)||Math.abs(b.diff)-Math.abs(a.diff)||a.no-b.no);
+  $("tVar").innerHTML="<thead><tr><th>Sheet</th><th class='t'>Location</th><th class='t'>Part number</th><th class='t'>Description</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th>"+(CO?"<th>Unit cost</th><th>Value</th>":"")+"<th class='t'>Status</th><th class='t'>Note</th></tr></thead><tbody>"
+    +(R.length?R.slice(0,MAX_SHOW).map(x=>`<tr class="click" data-id="${x.sid}"><td class="n">${p3(x.no)}</td><td class="t n">${esc(x.b)}</td><td class="t">${esc(x.p)||'<span style="color:var(--faint)">none</span>'}</td><td class="t note">${esc(x.d||(x.f||x.e?"Not in SAP at this location":""))}</td><td>${fmt(x.sys)}</td><td>${fmt(x.c1)}</td><td>${x.c2==null?"":fmt(x.c2)}</td><td class="${x.diff<0?"neg":"pos"} n">${sgn(x.diff)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(x.p))}</td><td class="${x.diff<0?"neg":"pos"}">${CevaCost.money(x._v)}</td>`:""}<td class="t"><span class="pill ${x.st==="var"?"sv":"s2"}">${x.st==="var"?"Confirmed":"Recount needed"}</span></td><td class="t note">${esc(x.n)}</td></tr>`).join("")
+      :`<tr><td colspan="${CO?12:10}" class="t" style="color:var(--muted)">${S.vRows?"Nothing here. Lines show once a count differs from the system quantity.":"Reading…"}</td></tr>`)+"</tbody>"}
 function drawClose(e,L,T){const open=isOpen(e),left=T.n0+T.n1+T.n2;
   $("clHint").textContent=e.st==="closed"?"Closed":left?cnt(left,"sheet")+" still open":"Ready to close";
   $("clChecks").innerHTML=[[T.n0,"sheet has","sheets have"," not been counted","Every sheet has counts entered"],[T.n1,"sheet is","sheets are"," partly entered","No sheet is partly entered"],[T.v,"line needs","lines need"," a recount","Every difference has been recounted"]]
@@ -808,16 +811,17 @@ function drawA2(e,L){const a=S.a2&&S.a2.id===S.evId?S.a2:null;if(!a){getA2();}
     getSheets(idl).then(A=>{if(S.aSig!==sig)return;S.aRows=a2Rows(d.rows,binC,idl,A);if(S.view==="a2")render()},
       er=>{if(S.aSig!==sig)return;S.aRows=[];toast("The count sheets could not be read. "+refused(er))})}
   const R=S.aRows||[],by={};A2ORD.forEach(k=>by[k]={n:0,u:0,c:0});R.forEach(o=>{by[o.cls].n++;by[o.cls].u+=o.a;by[o.cls].c+=o.cov});
-  const tu=d.rows.reduce((s,r)=>s+r[4],0),tile=(k,cl,sub)=>[A2LAB[k][1],fmt(by[k].n),sub||fmt(r3(by[k].u))+" units",by[k].n?cl:""];
-  $("a2Tiles").innerHTML=[["A2 lines",fmt(d.rows.length),fmt(r3(tu))+" units blocked",""],tile("ready","ok"),tile("found","ok",fmt(r3(by.found.c))+" of "+fmt(r3(by.found.u))+" units covered"),tile("diff","p2"),tile("gone","p1"),tile("wait",""),tile("none","")]
+  const CO=CevaCost.on,cv=(p,q)=>CevaCost.ext(p,q)||0;if(CO)R.forEach(o=>{by[o.cls].v=(by[o.cls].v||0)+cv(o.p,o.a);by[o.cls].cvv=(by[o.cls].cvv||0)+cv(o.p,o.cov)});
+  const tu=d.rows.reduce((s,r)=>s+r[4],0),tile=(k,cl,sub)=>[A2LAB[k][1],fmt(by[k].n),(sub||fmt(r3(by[k].u))+" units")+(CO?" · "+CevaCost.big(k==="found"?by[k].cvv||0:by[k].v||0):""),by[k].n?cl:""];
+  $("a2Tiles").innerHTML=[["A2 lines",fmt(d.rows.length),fmt(r3(tu))+" units blocked"+(CO&&S.aRows?" · "+CevaCost.big(R.reduce((s,o)=>s+cv(o.p,o.a),0)):""),""],tile("ready","ok"),tile("found","ok",fmt(r3(by.found.c))+" of "+fmt(r3(by.found.u))+" units covered"),tile("diff","p2"),tile("gone","p1"),tile("wait",""),tile("none","")]
     .map(k=>`<div class="${k[3]}"><div class="k">${k[0]}</div><div class="v">${S.aRows||k[0]==="A2 lines"?k[1]:"…"}</div><div class="k" style="margin-top:.5em;text-transform:none;letter-spacing:0;font-weight:600">${S.aRows||k[0]==="A2 lines"?esc(k[2]):"&nbsp;"}</div></div>`).join("");
   $("a2Seg").innerHTML=A2SEG.map(v=>`<button type="button" data-s="${v[0]}" aria-pressed="${S.aSeg===v[0]}">${v[1]}</button>`).join("");
   const F=a2Pick();
-  $("tA2").innerHTML="<thead><tr><th class='t'>Location</th><th class='t'>Type</th><th class='t'>Part number</th><th class='t'>Description</th><th>A2 quantity</th><th>Other stock here</th><th>Counted</th><th>Can be released</th><th class='t'>Result</th><th class='t'>What the count shows</th><th class='t'>Received</th><th>Days</th><th>Sheet</th></tr></thead><tbody>"
+  $("tA2").innerHTML="<thead><tr><th class='t'>Location</th><th class='t'>Type</th><th class='t'>Part number</th><th class='t'>Description</th><th>A2 quantity</th>"+(CO?"<th>Unit cost</th><th>A2 value</th>":"")+"<th>Other stock here</th><th>Counted</th><th>Can be released</th><th class='t'>Result</th><th class='t'>What the count shows</th><th class='t'>Received</th><th>Days</th><th>Sheet</th></tr></thead><tbody>"
     +(F.length?F.slice(0,MAX_SHOW).map(o=>{const lb=A2LAB[o.cls],w0=o.where[0],sid=w0?w0.sid:o.sid,no=w0?w0.no:o.no,ag=ageOf(o.g);
-      return `<tr class="${sid?"click":""}" data-id="${sid}"><td class="t n">${esc(o.b)}</td><td class="t">${esc(o.t)}</td><td class="t n">${esc(o.p)}</td><td class="t note">${esc(o.d)}</td><td class="n">${fmt(o.a)}</td><td>${o.oq?fmt(o.oq):""}</td><td>${o.fin==null?"":fmt(o.fin)}</td><td class="${o.cov?"pos n":""}">${o.cov?fmt(o.cov):""}</td><td class="t"><span class="pill ${lb[0]}" title="${esc(lb[2])}">${lb[1]}</span></td><td class="t" style="white-space:normal;min-width:18em;color:var(--muted)">${esc(o.why)}</td><td class="t">${dayTxt(o.g)}</td><td>${ag==null?"":fmt(ag)}</td><td>${no?p3(no):""}</td></tr>`}).join("")
-      +(F.length>MAX_SHOW?`<tr><td colspan="13" class="t" style="color:var(--muted)">Showing the first ${MAX_SHOW}. The Excel export has all ${fmt(F.length)}.</td></tr>`:"")
-      :`<tr><td colspan="13" class="t" style="color:var(--muted)">${!S.aRows?"Reading the count sheets…":!d.rows.length?"The stock export has no A2 stock.":S.aSeg==="opp"?"No opportunity yet. They show as counts are finished and recounts confirmed.":"Nothing here."}</td></tr>`)+"</tbody>"}
+      return `<tr class="${sid?"click":""}" data-id="${sid}"><td class="t n">${esc(o.b)}</td><td class="t">${esc(o.t)}</td><td class="t n">${esc(o.p)}</td><td class="t note">${esc(o.d)}</td><td class="n">${fmt(o.a)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(o.p))}</td><td>${CevaCost.money(CevaCost.ext(o.p,o.a))}</td>`:""}<td>${o.oq?fmt(o.oq):""}</td><td>${o.fin==null?"":fmt(o.fin)}</td><td class="${o.cov?"pos n":""}">${o.cov?fmt(o.cov):""}</td><td class="t"><span class="pill ${lb[0]}" title="${esc(lb[2])}">${lb[1]}</span></td><td class="t" style="white-space:normal;min-width:18em;color:var(--muted)">${esc(o.why)}</td><td class="t">${dayTxt(o.g)}</td><td>${ag==null?"":fmt(ag)}</td><td>${no?p3(no):""}</td></tr>`}).join("")
+      +(F.length>MAX_SHOW?`<tr><td colspan="${CO?15:13}" class="t" style="color:var(--muted)">Showing the first ${MAX_SHOW}. The Excel export has all ${fmt(F.length)}.</td></tr>`:"")
+      :`<tr><td colspan="${CO?15:13}" class="t" style="color:var(--muted)">${!S.aRows?"Reading the count sheets…":!d.rows.length?"The stock export has no A2 stock.":S.aSeg==="opp"?"No opportunity yet. They show as counts are finished and recounts confirmed.":"Nothing here."}</td></tr>`)+"</tbody>"}
 $("a2Seg").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b)return;S.aSeg=b.dataset.s;render()});
 $("a2Q").addEventListener("input",e=>{S.aQ=e.target.value;const e2=ev();if(e2)drawA2(e2,sheetList(e2))});
 $("tA2").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if(r&&r.dataset.id)openSheet(r.dataset.id)});
@@ -827,9 +831,9 @@ $("tA2").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if
   dz.addEventListener("drop",e=>{const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];if(f)takeA2(f)})}
 $("a2Xls").addEventListener("click",()=>{const e=ev(),d=S.a2&&S.a2.d,R=S.aRows;if(!e||!d||!R)return;
   const wb=XLSX.utils.book_new(),add=(name,aoa,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(c=>({wch:c}));XLSX.utils.book_append_sheet(wb,ws,name)};
-  const head=["Result","Storage bin","Storage type","Part number","Description","A2 quantity","Other stock in the location","SAP quantity now","Counted","Can be released","What the count shows","Counted over at","Suggested step","Handling units","Goods receipt date","Days since receipt","Count sheet"];
-  const row=o=>[A2LAB[o.cls][1],o.b,o.t,o.p,o.d,o.a,o.oq,o.cur,o.fin==null?"":o.fin,o.cov||"",o.why,o.where.map(w=>w.b+" (+"+w.q+")").join(", "),A2LAB[o.cls][2],o.h||"",o.g,ageOf(o.g)==null?"":ageOf(o.g),(o.where[0]?o.where[0].no:o.no)||""];
-  const w=[20,14,8,16,40,11,12,11,9,12,60,36,50,9,13,9,8];
+  const head=["Result","Storage bin","Storage type","Part number","Description","A2 quantity","Other stock in the location","SAP quantity now","Counted","Can be released","What the count shows","Counted over at","Suggested step","Handling units","Goods receipt date","Days since receipt","Count sheet"].concat(CevaCost.on?["Unit cost","A2 value","Value that can be released"]:[]);
+  const row=o=>[A2LAB[o.cls][1],o.b,o.t,o.p,o.d,o.a,o.oq,o.cur,o.fin==null?"":o.fin,o.cov||"",o.why,o.where.map(w=>w.b+" (+"+w.q+")").join(", "),A2LAB[o.cls][2],o.h||"",o.g,ageOf(o.g)==null?"":ageOf(o.g),(o.where[0]?o.where[0].no:o.no)||""].concat(CevaCost.on?[CevaCost.of(o.p)??"",CevaCost.ext(o.p,o.a)??"",o.cov?CevaCost.ext(o.p,o.cov)??"":""]:[]);
+  const w=[20,14,8,16,40,11,12,11,9,12,60,36,50,9,13,9,8,12,14,22];
   add("Summary",[["CEVA Logistics · A2 stock to make available"],[e.name],[],["Stock export",d.file],["Loaded",stamp(d.at),d.byName||""],[],["Result","Lines","A2 units","Units that can be released"]]
     .concat(A2ORD.map(k=>{const L=R.filter(o=>o.cls===k);return [A2LAB[k][1],L.length,r3(L.reduce((s,o)=>s+o.a,0)),r3(L.reduce((s,o)=>s+o.cov,0))]}))
     .concat([["Total",R.length,r3(R.reduce((s,o)=>s+o.a,0)),r3(R.reduce((s,o)=>s+o.cov,0))]]),[30,16,14,26]);
@@ -963,8 +967,8 @@ $("xlsBtn").addEventListener("click",async()=>{const e=ev();if(!e)return;const L
     .concat(e.zones.map((n,i)=>{const t=totals(L.filter(x=>x.z===i));return [n,t.n,t.n3,t.bn,t.bd,t.r,t.c,t.m,t.v,t.d,t.su,t.nv,t.av]})),[30,9,15,11,17,9,14,19,16,14,14,18,22]);
   add("Count sheets",[["Sheet","Zone","From","To","Locations","Lines","Status","Lines counted","Recounts needed","Variance lines","Assigned to","Counted by","Recounted by","Printed","Last saved","Saved by"]]
     .concat(L.map((x,i)=>[x.no,e.zones[x.z],x.f,x.t,x.bn,x.r,statusOf(x)[1],x.c,x.v,x.d,x.who||"",A[i].who1,A[i].who2,x.pr?stamp(x.pr):"",x.u?stamp(x.u):"",A[i].byName])),[7,30,14,14,10,7,24,13,15,13,20,20,20,16,16,20]);
-  const head=["Sheet","Zone","Storage bin","Storage type","Part number","Description","Handling units in SAP","System quantity","Count","Recount","Final quantity","Difference","Result","Note"],all=[],vr=[];
-  L.forEach((x,i)=>rowsOf(A[i]).forEach(r=>{const row=[x.no,e.zones[x.z],r.b,r.t,r.p,r.d||(r.f||(r.e&&r.p)?"Found, not in SAP at this location":r.e?"Empty in SAP":""),r.hus||"",r.sys,r.c1==null?"":r.c1,r.c2==null?"":r.c2,r.fin==null?"":r.fin,r.diff==null?"":r.diff,label[r.st],r.n];
+  const head=["Sheet","Zone","Storage bin","Storage type","Part number","Description","Handling units in SAP","System quantity","Count","Recount","Final quantity","Difference","Result","Note"].concat(CevaCost.on?["Unit cost","System value","Value of the difference"]:[]),all=[],vr=[];
+  L.forEach((x,i)=>rowsOf(A[i]).forEach(r=>{const row=[x.no,e.zones[x.z],r.b,r.t,r.p,r.d||(r.f||(r.e&&r.p)?"Found, not in SAP at this location":r.e?"Empty in SAP":""),r.hus||"",r.sys,r.c1==null?"":r.c1,r.c2==null?"":r.c2,r.fin==null?"":r.fin,r.diff==null?"":r.diff,label[r.st],r.n].concat(CevaCost.on?[CevaCost.of(r.p)??"",CevaCost.ext(r.p,r.sys)??"",r.diff==null?"":CevaCost.ext(r.p,r.diff)??""]:[]);
     all.push(row);if(r.st==="recount"||r.st==="var")vr.push(row)}));
   vr.sort((a,b)=>Math.abs(b[11])-Math.abs(a[11]));const w=[7,26,14,8,16,40,10,10,9,9,9,11,20,36];
   add("Variances",[head].concat(vr),w);add("All lines",[head].concat(all),w);
@@ -1057,6 +1061,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
       const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canEdit=role==="supervisor"||role==="admin";S.isFull=role==="admin";S.grp=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

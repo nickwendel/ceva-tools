@@ -295,6 +295,7 @@ function startData(){
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{S.ivb=snap.exists()?snap.data():null;render()},()=>{S.ivb=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","picks"),snap=>{S.ivp=snap.exists()?snap.data():null;render()},()=>{S.ivp=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{S.ivs=snap.exists()?snap.data():null;render()},()=>{S.ivs=null;render()}));
+  if(S.canCost)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cost","current"),snap=>{S.cost=snap.exists()?snap.data():null;render()},()=>{S.cost=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"wt","open"),snap=>{S.open=snap.exists()?snap.data():null;render()},()=>{S.open=null;render()}));
 }
 function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.wt=S.open=S.inv=S.put=S.pick=S.hu=S.cc=S.ivb=S.ivs=undefined;S.last=null}
@@ -305,7 +306,7 @@ function load(f){
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
     try{S.last=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true));
-      const bad=SapExport.describe(S.last).filter(x=>!x.ok||x.skipped).length;toast(bad?"Loaded, but "+bad+" tool"+(bad===1?" was":"s were")+" not updated. See the list on this page.":S.last.stock?"Loaded. HU consolidation, the dashboard's stock on hand and the inventory view are updated.":S.last.bins?"Loaded. The inventory view's locations are updated.":S.last.counts?"Loaded. The dashboard's cycle counts are updated.":"Loaded. Every tool that uses the warehouse task export is updated.");render()}
+      const bad=SapExport.describe(S.last).filter(x=>!x.ok||x.skipped).length;toast(bad?"Loaded, but "+bad+" tool"+(bad===1?" was":"s were")+" not updated. See the list on this page.":S.last.cost?"Loaded. Every inventory tool now shows unit cost and value.":S.last.stock?"Loaded. HU consolidation, the dashboard's stock on hand and the inventory view are updated.":S.last.bins?"Loaded. The inventory view's locations are updated.":S.last.counts?"Loaded. The dashboard's cycle counts are updated.":"Loaded. Every tool that uses the warehouse task export is updated.");render()}
     catch(e){$("msg").textContent=e.message;$("msg").hidden=false;$("toast").hidden=true}
     finally{S.busy=false;$("loadBtn").classList.remove("busy")}
   };rd.readAsArrayBuffer(f)}
@@ -319,7 +320,7 @@ function render(){
   if(!S.role)return;
   $("status").innerHTML=`<span>Signed in as <b>${esc(S.myName||S.authUser.email||"")}</b></span><span>${(S.who||ROLE_LABEL[S.role])}</span>`;
   $("loadBtn").hidden=!S.canLoad;
-  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences, Putaway audit and Picking audit together. The SAP stock export (for HU consolidation and the dashboard's stock on hand), the SAP physical inventory export (for the dashboard's cycle counts) and the SAP storage bin export (for the inventory view) go here too: the page tells the files apart by their columns."
+  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences, Putaway audit and Picking audit together. The SAP stock export (for HU consolidation and the dashboard's stock on hand), the SAP physical inventory export (for the dashboard's cycle counts) and the SAP storage bin export (for the inventory view) go here too, and so does the cost file (Material Number and Unit Cost, which puts unit cost and value in every inventory tool): the page tells the files apart by their columns."
     :"Someone with edit access loads the SAP warehouse task export here. Every tool updates on its own when they do.";
   $("pRes").hidden=!S.last;
   if(S.last){$("resFile").textContent=S.last.file;
@@ -338,7 +339,8 @@ function render(){
     +`<tr><td><a href="../cycle-counts/">Cycle count resolution</a>, from the physical inventory export</td>${cells(S.cch,S.cch?nf(S.cch.lines)+" count lines, "+nf(S.cch.counted)+" counted":"")}</tr>`
     +`<tr><td><a href="../inventory-view/">Inventory view</a>, locations from the storage bin export</td>${cells(S.ivb,S.ivb?nf(S.ivb.n)+" locations, "+nf(S.ivb.n-S.ivb.empty)+" with stock, "+nf(S.ivb.hus)+" HUs":"")}</tr>`
     +`<tr><td><a href="../inventory-view/">Inventory view</a>, what is in each location from the stock export</td>${cells(S.ivs,S.ivs?nf(S.ivs.n)+" stock lines in "+nf(S.ivs.bins)+" bins":"")}</tr>`
-    +`<tr><td><a href="../inventory-view/">Inventory view</a>, picks by location from the task export</td>${cells(S.ivp,S.ivp?"Picks from "+nf(S.ivp.n)+" locations, "+SapExport.mdyDay(S.ivp.from)+" to "+SapExport.mdyDay(S.ivp.to):"")}</tr></tbody>`;
+    +`<tr><td><a href="../inventory-view/">Inventory view</a>, picks by location from the task export</td>${cells(S.ivp,S.ivp?"Picks from "+nf(S.ivp.n)+" locations, "+SapExport.mdyDay(S.ivp.from)+" to "+SapExport.mdyDay(S.ivp.to):"")}</tr>`
+    +(S.canCost?`<tr><td>Inventory cost, unit cost per part number from the cost file, shown in every inventory tool</td>${cells(S.cost,S.cost?nf(S.cost.n)+" part numbers with a unit cost":"")}</tr>`:"")+`</tbody>`;
 }
 
 /* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
@@ -401,7 +403,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       const d=snap.exists()?(snap.data()||{}):{},role=d.role;
       if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
-      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.canCost=!!d.canCost;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
       render();
     },()=>{S.role=null;stopData();showGate("denied")});

@@ -306,6 +306,7 @@ select.sel{max-width:15rem;min-height:2.4rem;padding:.3rem .6rem;font-size:13.5p
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -351,7 +352,7 @@ function load(f){
   if(S.busy)return;
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
-    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.stock;
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.stock||r.cost;
       if(!x){$("msg").textContent=(r.bins?"That file is the SAP storage bin export, so the inventory view was updated from it: ":r.counts?"That file is the SAP physical inventory export, so the dashboard's cycle counts were updated from it: ":"That file is the SAP warehouse task export, so the other tools were updated from it: ")+SapExport.summary(r)+" This page needs the SAP stock export, the one with a Handling Unit and a Storage Bin column.";$("msg").hidden=false;$("toast").hidden=true;return}
       if(x.error){$("msg").textContent=x.error;$("msg").hidden=false;$("toast").hidden=true;return}
       S.q="";$("q").value="";S.stype="";S.stat="open";S.show=PAGE;
@@ -381,7 +382,7 @@ function listRows(R,skip){
     if(skip!=="stat"&&S.stat!=="all"&&r._s!==S.stat)return false;
     if(q){const hay=r.hay+" "+norm(r._a&&r._a.note);if(!q.split(" ").every(w=>hay.includes(w)))return false}
     return true})}
-const SORTS={p:r=>[r.p,r.sk],sk:r=>[r.sk,r.p],n:r=>[r._pl.n,r.p],full:r=>[r._pl.full,r.p],part:r=>[r._pl.part,r.p],pq:r=>[r._pl.partQty,r.p],after:r=>[r._pl.after,r.p],freed:r=>[r._pl.freed,r._pl.part,r.p],res:r=>[r._s==="open"?0:r._s==="done"?1:2,r.p]};
+const SORTS={p:r=>[r.p,r.sk],sk:r=>[r.sk,r.p],n:r=>[r._pl.n,r.p],full:r=>[r._pl.full,r.p],part:r=>[r._pl.part,r.p],pq:r=>[r._pl.partQty,r.p],uc:r=>[CevaCost.of(r.p)||0,r.p],pv:r=>[CevaCost.ext(r.p,r._pl.partQty)||0,r.p],after:r=>[r._pl.after,r.p],freed:r=>[r._pl.freed,r._pl.part,r.p],res:r=>[r._s==="open"?0:r._s==="done"?1:2,r.p]};
 function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i])return 1}return 0}
 function sorted(R){const rows=listRows(R),f=SORTS[S.sort]||SORTS.freed;return rows.sort((a,b)=>S.dir*cmp(f(a),f(b))||cmp([a.p,a.sk],[b.p,b.sk]))}
 
@@ -399,8 +400,8 @@ function render(){
       :sn?`<strong>No SKU sits on more than one handling unit</strong><span>The stock export loaded ${esc(stamp(sn.at))} has nothing to consolidate.</span>`
       :`<strong>No stock export loaded</strong><span>${how} The page works out how to get each SKU onto as few handling units as possible.</span>`;
     $("vList").hidden=true;$("stats").innerHTML="";renderNote();return}
-  let open=0,done=0,leave=0,freed=0,part=0,moves=0;for(const r of R){if(r._s==="done")done++;else if(r._s==="leave")leave++;else if(r._pl.freed){open++;freed+=r._pl.freed;part+=r._pl.part}}
-  $("stats").innerHTML=[["SKUs to consolidate",nf(open,0),open?"warn":""],["HUs that can be freed",nf(freed,0),""],["Partial HUs in those SKUs",nf(part,0),""],["Consolidated",nf(done,0),""],["Left as is",nf(leave,0),""],["Handling units in stock",nf(sn.hus,0),""],["Share that can be freed",sn.hus&&!S.stype?pct(freed,sn.hus):"—",""]]
+  let open=0,done=0,leave=0,freed=0,part=0,moves=0,pval=0;for(const r of R){if(r._s==="done")done++;else if(r._s==="leave")leave++;else if(r._pl.freed){open++;freed+=r._pl.freed;part+=r._pl.part;pval+=CevaCost.ext(r.p,r._pl.partQty)||0}}
+  $("stats").innerHTML=[["SKUs to consolidate",nf(open,0),open?"warn":""],["HUs that can be freed",nf(freed,0),""],["Partial HUs in those SKUs",nf(part,0),""],["Consolidated",nf(done,0),""],["Left as is",nf(leave,0),""],["Handling units in stock",nf(sn.hus,0),""],["Share that can be freed",sn.hus&&!S.stype?pct(freed,sn.hus):"—",""]].concat(CevaCost.on?[["Value in those partial HUs",CevaCost.big(pval),""]]:[])
     .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
   $("vList").hidden=false;renderList(R);renderNote()}
 function chip(grp,val,label,cur){return `<button type="button" class="tab" data-${grp}="${val}" aria-pressed="${cur===val}">${label}</button>`}
@@ -412,13 +413,13 @@ function renderList(R){
   $("statChips").innerHTML=chip("x","open","Open · "+nf(cs.open,0),S.stat)+chip("x","done","Consolidated · "+nf(cs.done,0),S.stat)+chip("x","leave","Leave as is · "+nf(cs.leave,0),S.stat)+chip("x","all","All",S.stat);
   const rows=LIST=sorted(R);
   $("cList").textContent=nf(rows.length,0);$("listHint").textContent=S.canEdit?"Select a row to see the moves and set its status":"Select a row to see the moves";
-  const th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
-  let h="<thead><tr>"+th("p","SKU",1)+'<th class="t">Description</th>'+th("sk","Stock type",1)+th("n","HUs now")+th("full","Full HU qty")+th("part","Partial HUs")+th("pq","Qty in partials")+th("after","HUs after")+th("freed","HUs freed")+th("res","Status",1)+'<th class="t">Notes</th></tr></thead><tbody>';
+  const CO=CevaCost.on,th=(k,l,t)=>`<th class="s${t?" t":""}" data-s="${k}">${l}${S.sort===k?(S.dir>0?" ▲":" ▼"):""}</th>`;
+  let h="<thead><tr>"+th("p","SKU",1)+'<th class="t">Description</th>'+th("sk","Stock type",1)+th("n","HUs now")+th("full","Full HU qty")+th("part","Partial HUs")+th("pq","Qty in partials")+(CO?th("uc","Unit cost")+th("pv","Value in partials"):"")+th("after","HUs after")+th("freed","HUs freed")+th("res","Status",1)+'<th class="t">Notes</th></tr></thead><tbody>';
   for(const r of rows.slice(0,S.show)){const a=r._a||{},pl=r._pl;
     h+=`<tr class="click${r._s!=="open"?" closed":""}" data-k="${esc(r.k)}"><td class="t n">${esc(r.p)}</td><td class="t note">${esc(r.d)}</td><td class="t">${esc(r.sk)}</td><td>${nf(pl.n,0)}</td>`
-      +`<td>${nf(pl.full)}${r._set?' <span class="pill off" title="Set by hand">set</span>':""}</td><td>${nf(pl.part,0)}</td><td>${nf(pl.partQty)}</td><td>${nf(pl.after,0)}</td><td class="n">${pl.freed?nf(pl.freed,0):"0"}</td>`
+      +`<td>${nf(pl.full)}${r._set?' <span class="pill off" title="Set by hand">set</span>':""}</td><td>${nf(pl.part,0)}</td><td>${nf(pl.partQty)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(r.p))}</td><td>${CevaCost.money(CevaCost.ext(r.p,pl.partQty))}</td>`:""}<td>${nf(pl.after,0)}</td><td class="n">${pl.freed?nf(pl.freed,0):"0"}</td>`
       +`<td class="t">${stPill(r)}</td><td class="t note" title="${esc(a.note||"")}">${esc(a.note||"")}</td></tr>`}
-  if(!rows.length)h+=`<tr><td colspan="11" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
+  if(!rows.length)h+=`<tr><td colspan="${CO?13:11}" class="t" style="color:var(--muted)">Nothing matches these filters.</td></tr>`;
   $("tList").innerHTML=h+"</tbody>";
   $("more").innerHTML=rows.length>S.show?`<button type="button" class="btn" data-more="list">Show ${nf(Math.min(PAGE,rows.length-S.show),0)} more of ${nf(rows.length-S.show,0)}</button>`:""}
 function renderNote(){
@@ -478,11 +479,11 @@ window.addEventListener("beforeprint",()=>{if(S.role&&S.rows.length)buildSheet()
 $("xlsBtn").addEventListener("click",()=>{
   const rows=sorted(S.rows);if(!rows.length)return;
   const cols=(ws,head,w)=>{ws["!cols"]=head.map((h,i)=>({wch:w[i]||14}));ws["!autofilter"]={ref:"A1:"+XLSX.utils.encode_col(head.length-1)+"1"};return ws};
-  const h1=["SKU","Description","Stock type","HUs now","Full HU qty","Full qty set by hand","Partial HUs","Qty in partials","HUs after","HUs freed","Status","Notes","Set by","Set on"];
+  const h1=["SKU","Description","Stock type","HUs now","Full HU qty","Full qty set by hand","Partial HUs","Qty in partials","HUs after","HUs freed","Status","Notes","Set by","Set on"].concat(CevaCost.on?["Unit cost","Value in partials","Value of the SKU on these HUs"]:[]);
   const h2=["SKU","Description","Stock type","Move this HU","From location","From storage type","Qty","Goods receipt","Into this HU","At location","At storage type","Qty after all moves","Status"];
   const h3=["SKU","Description","Stock type","Handling unit","Location","Storage type","Qty","Goods receipt","Full HU qty","What it is","Merge into"];
   const wb=XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb,cols(XLSX.utils.aoa_to_sheet([h1].concat(rows.map(r=>{const a=r._a||{},pl=r._pl;return [r.p,r.d,r.sk,pl.n,pl.full,r._set?"Yes":"",pl.part,pl.partQty,pl.after,pl.freed,SL[r._s],a.note||"",a.byName||"",a.at?stamp(a.at):""]}))),h1,[16,30,9,9,11,10,10,12,9,9,13,40,16,16]),"SKUs");
+  XLSX.utils.book_append_sheet(wb,cols(XLSX.utils.aoa_to_sheet([h1].concat(rows.map(r=>{const a=r._a||{},pl=r._pl;return [r.p,r.d,r.sk,pl.n,pl.full,r._set?"Yes":"",pl.part,pl.partQty,pl.after,pl.freed,SL[r._s],a.note||"",a.byName||"",a.at?stamp(a.at):""].concat(CevaCost.on?[CevaCost.of(r.p)??"",CevaCost.ext(r.p,pl.partQty)??"",CevaCost.ext(r.p,husOf(r).reduce((t,x)=>t+x[3],0))??""]:[])}))),h1,[16,30,9,9,11,10,10,12,9,9,13,40,16,16,12,16,22]),"SKUs");
   XLSX.utils.book_append_sheet(wb,cols(XLSX.utils.aoa_to_sheet([h2].concat(movesOf(rows).map(m=>[m.r.p,m.r.d,m.r.sk,m.x[0],m.x[1],m.x[2],m.x[3],mdyDay(m.x[4]),m.k.x[0],m.k.x[1],m.k.x[2],m.k.q,SL[m.r._s]]))),h2,[16,30,9,14,12,10,9,12,14,12,10,12,13]),"Moves");
   const all=[h3];for(const r of rows){const pl=r._pl,into=new Map(),keep=new Set();for(const k of pl.keep){if(k.in.length)keep.add(k.x[0]);for(const x of k.in)into.set(x[0],k.x[0])}
     for(const x of husOf(r).slice().sort((a,b)=>b[3]-a[3]))all.push([r.p,r.d,r.sk,x[0],x[1],x[2],x[3],mdyDay(x[4]),pl.full,x[3]>=pl.full?"Full":into.has(x[0])?"Partial, merge":keep.has(x[0])?"Partial, keep":"Partial, stays",into.get(x[0])||""])}
@@ -559,6 +560,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
       const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

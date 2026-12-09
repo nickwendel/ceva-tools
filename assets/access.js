@@ -17,6 +17,9 @@
    A tool with `only` (the overtime tracker) is closed to every group that is not listed there, whatever level is set, because
    it holds pay data. Admin always has it. Accounts with no group need the old admin role.
 
+   "cost" (Inventory cost) is not a page. It sets who sees unit cost and value inside the inventory tools (see assets/cost.js).
+   Accounts with no group see cost only with the old supervisor or admin role.
+
    Keep in step with firestore.rules, which enforces the same levels.
 
    A page calls CevaAccess.watch(Fs, fs, uid, toolKey, onSnap, onErr) where it used to listen to
@@ -44,6 +47,7 @@ const TOOLS=[
   {key:"training",name:"Training documents",href:"training-docs/",view:"Open and download documents",edit:"Add documents and upload new versions",full:"Add, update, archive, delete, set categories"},
   {key:"rewards",name:"Rewards board",href:"rewards/",view:"View the board",edit:"Log who took part in an activity",full:"Log and remove entries, set the activities, points and names"},
   {key:"overtime",name:"Overtime tracker",href:"overtime/",only:["ceva-white"],view:"View overtime hours by week and by employee",edit:"View, and load the weekly Kronos export",full:"View, load, remove weeks, set the billing rates"},
+  {key:"cost",name:"Inventory cost",href:"data/",view:"See unit cost and value in the inventory tools",edit:"See cost, and load the cost file",full:"See cost, load and remove the cost file"},
   {key:"data",name:"Data upload",href:"data/",view:"See what is loaded",edit:"Load SAP exports for every tool",full:"Load SAP exports for every tool"}
 ];
 const LEVELS=["none","view","edit","full"];
@@ -67,6 +71,7 @@ function legacyLevel(d,key){
   const r=d.role;
   if(onlyOf(key))return r==="admin"?"full":"none";
   if(key==="training"&&d.company==="partner")return "none";
+  if(key==="cost")return r==="admin"?"full":r==="supervisor"?"edit":"none";
   return r==="admin"?"full":r==="supervisor"?"edit":r==="user"?(key==="inbound"?"edit":"view"):r==="viewer"?"view":"none";
 }
 /* d: the roles document (or null). group: that person's groups document (or null). */
@@ -96,7 +101,7 @@ function watch(Fs,fs,uid,key,onSnap,onErr){
     const raw=rSnap.exists()?(rSnap.data()||{}):null;
     if(raw&&raw.group&&raw.group!==ADMIN&&!gReady)return; // wait for the group document
     const lvl=levelOf(raw,gData,key),dl=levelOf(raw,gData,"data");
-    const d=raw?Object.assign({},raw,{role:roleFor(lvl),level:lvl,canLoad:canDo(dl,"edit"),noAccess:hasAccount(raw)&&lvl==="none",
+    const d=raw?Object.assign({},raw,{role:roleFor(lvl),level:lvl,canLoad:canDo(dl,"edit"),canCost:canDo(levelOf(raw,gData,"cost"),"view"),noAccess:hasAccount(raw)&&lvl==="none",
       raw:raw,isAdmin:isAdmin(raw),groupName:groupLabel(raw,gData),group:raw.group||"",groupTools:gData&&gData.tools||null}):null;
     onSnap({exists:()=>!!raw,data:()=>d,metadata:rSnap.metadata||{fromCache:false}});
   };
