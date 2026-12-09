@@ -21,7 +21,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -320,9 +320,10 @@ service cloud.firestore {
 
     // partsmeta/current says which part number report is loaded: file name, when, who, how many
     // parts, and the id (gen) and number of the pieces that hold it. Groups with view on the tool
-    // read; groups with edit load a new report.
+    // read; groups with edit load a new report. The Pick task labels tool prints the customer part
+    // number from this report, so view on 'picklabels' reads it too.
     match /partsmeta/{docId} {
-      allow read: if canView('parts');
+      allow read: if canView('parts') || canView('picklabels');
       allow create, update: if canEdit('parts')
         && docId == 'current'
         && request.resource.data.by == request.auth.uid
@@ -337,7 +338,7 @@ service cloud.firestore {
     // partsdata/{gen-i} is one piece of the loaded report (gzipped JSON, up to 720 KB a piece).
     // Pieces are written once and never edited; a load writes new pieces and removes the old ones.
     match /partsdata/{pieceId} {
-      allow read: if canView('parts');
+      allow read: if canView('parts') || canView('picklabels');
       allow create: if canEdit('parts')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.gen is string && request.resource.data.gen.size() <= 40

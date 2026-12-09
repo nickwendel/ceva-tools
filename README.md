@@ -16,6 +16,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Cycle count requests | [`count-requests/`](count-requests/) | Ask for a cycle count of a product, a storage bin, or both, with a reason, priority and needed by date. Inventory control schedules, the result fills in from the saved cycle counts, and the request is closed with how it was resolved. |
 | Wall to wall inventory | [`wall-to-wall/`](wall-to-wall/) | Runs a full physical inventory. Loads its own SAP storage bin and stock snapshots, splits every location into count sheets by aisle, assigns and prints them (the cycle count sheet layout), takes counts and recounts, shows progress in a control center and closes out with the variances and an Excel export. Stands alone: it shares no data with the other tools. |
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
+| Pick task labels | [`pick-labels/`](pick-labels/) | Prints a 4 x 6 inch label for each pick task of the day's pulls on the Zebra ZD421: warehouse order and pull as barcodes, warehouse task, handling unit, location, Lenovo part number with barcode, Microsoft part number, description and total units. The Microsoft part number comes from the report saved by Part number lookup. |
 | Training documents | [`training-docs/`](training-docs/) | The site's training library: work instructions, procedures and guides by category, uploaded as files (up to 20 MB) or links, with every version kept. Supervisors and admins add and update; everyone at CEVA with a login can open and download. |
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
 | Overtime tracker | [`overtime/`](overtime/) | Overtime hours per employee per week from the weekly Kronos export, for billing. Every week is kept, a week loaded again replaces itself, and totals show by employer, by employee and by week. Open to the CEVA White Collar group and admins only. |
@@ -385,6 +386,28 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 **Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.
 
 **Source.** The page is built from the template kept with the test version (`build.js hosted`), so the test page and this one stay the same.
+
+## Pick task labels
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/pick-labels/`
+
+`pick-labels/` prints one 4 x 6 inch label for each pick task of the day's pulls, sized for the 4 inch wide Zebra ZD421, in the same look as the pallet and box labels. There is no separate handling unit label.
+
+**What to load.** Use **Load files** and pick the files together or one at a time:
+
+- **Pulls export** (one line per pull: `Pull ID`, `Document`, `Document Type Description`, `Created On`). It says which pulls are the day's work. It has no part numbers, locations or quantities, so it cannot make a label on its own.
+- **SAP warehouse task export** (the same file the other tools use). It has the pick lines: `Warehouse Order`, `Warehouse Task`, `Product`, `Source Storage Bin`, `Source Handling Unit`, `Src Trgt Qty AUoM`, `Document`, `Pull header ID` and the product description. A pick line is a stock removal task (process category 2) out of a storage bin; a task the export lists twice is kept once. Lines are matched to the pulls by `Document`.
+- **Customer part number report** (`CUSTOMER_PN_REPORT`), only when there is a newer one. See below.
+
+With both files loaded the list shows the pick lines of the pulls in the Pulls export, and names the pulls that have no pick lines in the task export yet. With only the task export loaded, every pick in it is listed, opening on the latest day.
+
+**Microsoft part number.** It is not in the SAP exports. The page reads it from the customer part number report that [Part number lookup](#part-number-lookup) keeps in the database (`partsmeta/current` and `partsdata`), by Lenovo part number, so it is there every day without loading anything. A newer report can be loaded here or in Part number lookup; either way it replaces the saved one for both tools (saving needs Edit on `parts`). If the account cannot save it, the report is still used on that computer until the page is closed. Filler values in the report (`NA`, `MSF-XXXXXX`) are not printed; the label shows a dash.
+
+**The label.** What the picker needs first is biggest and on top: the Lenovo part number with a full width barcode and the description in bold 13 point type (made smaller only when it would not fit the width), then the handling unit with its barcode, then the location with the total units beside it. Under those: Microsoft part number, warehouse order and pull ID with small barcodes (the document number when a line has no pull ID) and the warehouse task. At the bottom are two boxes to write in, **CEVA QC initials** and **Lenovo QC initials**, for sign off. The header has the CEVA logo, the created date and time and page n of N for the warehouse order. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
+
+**Printing.** Every line not printed yet is ticked. **Print** opens the browser's print window with one page per label at real size: pick the ZD421, paper size 4 x 6 in, margins none, scale 100. **Save a PDF instead** gives the same labels as a PDF. Printed pick tasks are remembered in the browser and left out next time (Show: Not printed yet; **Clear the printed list** starts over). Filters: pull, created date, open or confirmed tasks, and a search.
+
+**Access.** Tool key `picklabels`. Any level (view, edit or full) opens the tool. The pull and task files are read in the browser and nothing from them is saved. The rules let view on `picklabels` read `partsmeta` and `partsdata`; publish `firestore.rules` after merging.
 
 ## Overtime tracker
 
