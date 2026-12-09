@@ -309,6 +309,7 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <script src="../assets/sap-export.js"></script>
@@ -397,14 +398,17 @@ function drawSum(m,s){
   $("view").innerHTML=`<div class="dgrid">${P.join("")}</div>`}
 
 const VHEAD=["Location","Product","Description","Stock type","First counted","First counter","Book","First count","First difference","Times counted","Last counted","Last counter","Last count","Last difference","Outcome","Counted again later"];
-const vrow=c=>[c.bin,c.p||"(empty bin)",c.d,c.sk,dt(c.f.ts),c.f.by,c.f.book,c.f.cnt,c.f.diff,c.n,dt(c.l.ts),c.l.by,c.l.cnt,c.l.diff,c.out,c.later?(c.later.l.diff===0?"Yes, matched book ":"Yes, off by "+nf(c.later.l.diff,2)+" ")+dt(c.later.l.ts):""];
+/* With a cost file loaded and a group that may see cost (../assets/cost.js), each list also carries unit cost and the value of the difference. */
+const vHead=()=>CevaCost.on?VHEAD.concat(["Unit cost ($)","Last difference value ($)"]):VHEAD;
+const vrow=c=>vrow0(c).concat(CevaCost.on?[c.p?CevaCost.of(c.p):null,c.p?CevaCost.ext(c.p,c.l.diff):null]:[]);
+const vrow0=c=>[c.bin,c.p||"(empty bin)",c.d,c.sk,dt(c.f.ts),c.f.by,c.f.book,c.f.cnt,c.f.diff,c.n,dt(c.l.ts),c.l.by,c.l.cnt,c.l.diff,c.out,c.later?(c.later.l.diff===0?"Yes, matched book ":"Yes, off by "+nf(c.later.l.diff,2)+" ")+dt(c.later.l.ts):""];
 function varRows(s){const q=S.q.trim().toLowerCase();return s.V.filter(c=>(!S.out||c.out===S.out)&&(!q||c.find.includes(q))).sort((x,y)=>Math.abs(y.l.diff)-Math.abs(x.l.diff)||Math.abs(y.f.diff)-Math.abs(x.f.diff))}
 function drawVar(m,s){
   const L=varRows(s);
   $("view").innerHTML=`<div class="bar" style="margin-top:0"><input class="inp s" id="q" type="search" placeholder="Search location, product or counter" value="${esc(S.q)}" aria-label="Search">
     <select class="inp" id="out" aria-label="Outcome"><option value="">All outcomes</option>${OUT.map(k=>`<option value="${k}"${k===S.out?" selected":""}>${k==="Matches book"?"Cleared by recount":k} (${nf(s.v[k])})</option>`).join("")}</select>
-    <span class="quiet">${nf(L.length)} first pass variances, largest remaining difference first. Select a line for every count behind it.</span></div>`
-    +`<section class="b-panel">${L.length?table(VHEAD,L.slice(0,S.show).map(c=>({i:c.i,c:vrow(c)}))):'<div class="quiet">Nothing matches.</div>'}${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>`}
+    <span class="quiet">${nf(L.length)} first pass variances, largest remaining difference first. Select a line for every count behind it.${CevaCost.on?(v=>" The differences still open in this list are worth "+CevaCost.big(v.a)+" in absolute value, "+CevaCost.big(v.n)+" net.")(L.reduce((t,c)=>{const x=c.p?CevaCost.ext(c.p,c.l.diff):null;if(x!=null){t.a+=Math.abs(x);t.n+=x}return t},{a:0,n:0})):""}</span></div>`
+    +`<section class="b-panel">${L.length?table(vHead(),L.slice(0,S.show).map(c=>({i:c.i,c:vrow(c)}))):'<div class="quiet">Nothing matches.</div>'}${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>`}
 
 /* By SKU: every count cycle of the product in the dates chosen. Quantities come from the last count of each location, product and stock type,
    taking only its newest cycle, so an item counted in two cycles is not added twice. */
@@ -415,15 +419,17 @@ function skus(s){const g=new Map(),newest=new Map();
     a.n++;a.bins.add(c.bin);a.cy.push(c);if(c.ok)a.ok++;else{a.v++;if(c.l.diff===0)a.clr++;else a.open++}
     if(newest.get(c.item)===c){a.book+=c.l.book;a.cnt+=c.l.cnt;a.net+=c.l.diff;a.abs+=Math.abs(c.l.diff)}}
   const r=x=>Math.round(x*1000)/1000;
-  return [...g.values()].map(a=>{a.acc=a.ok/a.n;a.qa=a.book>0?Math.max(0,1-a.abs/a.book):a.abs?0:1;a.row=[a.p,a.d,a.bins.size,a.n,a.ok,pct(a.ok,a.n,1),a.v,a.clr,a.open,r(a.book),r(a.cnt),r(a.net),r(a.abs),(Math.round(a.qa*1000)/10)+"%"];return a})}
-const SKV=[a=>a.p,a=>a.d,a=>a.bins.size,a=>a.n,a=>a.ok,a=>a.acc,a=>a.v,a=>a.clr,a=>a.open,a=>a.book,a=>a.cnt,a=>a.net,a=>a.abs,a=>a.qa];
+  return [...g.values()].map(a=>{a.acc=a.ok/a.n;a.qa=a.book>0?Math.max(0,1-a.abs/a.book):a.abs?0:1;a.row=[a.p,a.d,a.bins.size,a.n,a.ok,pct(a.ok,a.n,1),a.v,a.clr,a.open,r(a.book),r(a.cnt),r(a.net),r(a.abs),(Math.round(a.qa*1000)/10)+"%"];
+    a.uc=CevaCost.of(a.p);a.nv=CevaCost.ext(a.p,a.net);a.av=CevaCost.ext(a.p,a.abs);if(CevaCost.on)a.row.push(a.uc,a.nv,a.av);return a})}
+const skuH=()=>CevaCost.on?SKUH.concat(["Unit cost ($)","Net difference value ($)","Absolute difference value ($)"]):SKUH;
+const SKV=[a=>a.p,a=>a.d,a=>a.bins.size,a=>a.n,a=>a.ok,a=>a.acc,a=>a.v,a=>a.clr,a=>a.open,a=>a.book,a=>a.cnt,a=>a.net,a=>a.abs,a=>a.qa,a=>a.uc||0,a=>a.nv||0,a=>a.av||0];
 function skuRows(s){const q=S.sq.trim().toLowerCase(),f=SKV[S.ss[0]],d=S.ss[1];return skus(s).filter(a=>!q||(a.p+" "+a.d).toLowerCase().includes(q)).sort((x,y)=>{const a=f(x),b=f(y);return (a<b?-1:a>b?1:x.p<y.p?-1:1)*d})}
-function drawSku(m,s){const L=skuRows(s),T=L.reduce((t,a)=>{t.n+=a.n;t.ok+=a.ok;t.v+=a.v;t.clr+=a.clr;t.open+=a.open;t.book+=a.book;t.cnt+=a.cnt;t.net+=a.net;t.abs+=a.abs;return t},{n:0,ok:0,v:0,clr:0,open:0,book:0,cnt:0,net:0,abs:0});
-  S._sku=L;const num=i=>i>1,cell=(v,i)=>typeof v==="number"?nf(v,2):esc(v);
+function drawSku(m,s){const L=skuRows(s),T=L.reduce((t,a)=>{t.n+=a.n;t.ok+=a.ok;t.v+=a.v;t.clr+=a.clr;t.open+=a.open;t.book+=a.book;t.cnt+=a.cnt;t.net+=a.net;t.abs+=a.abs;t.nv+=a.nv||0;t.av+=a.av||0;return t},{n:0,ok:0,v:0,clr:0,open:0,book:0,cnt:0,net:0,abs:0,nv:0,av:0});
+  S._sku=L;const num=i=>i>1,cell=(v,i)=>v==null?"":typeof v==="number"?nf(v,2):esc(v);
   $("view").innerHTML=`<div class="bar" style="margin-top:0"><input class="inp s" id="sq" type="search" placeholder="Search product or description" value="${esc(S.sq)}" aria-label="Search">
     <span class="quiet">${nf(L.length)} products counted, ${esc(rangeText(m))}. Select a column to sort, a line for its counts.</span></div>
-    <div class="ag">${[["Products counted",nf(L.length),""],["First pass accuracy",pct(T.ok,T.n,1),""],["Book quantity",nf(T.book),""],["Counted quantity",nf(T.cnt),""],["Net difference",(T.net>0?"+":"")+nf(T.net),T.net?"p2":"ok"],["Quantity accuracy",T.book?pct(Math.max(0,T.book-T.abs),T.book,1):"n/a",""]].map(t=>`<div class="${t[2]}"><div class="k">${t[0]}</div><div class="v">${t[1]}</div></div>`).join("")}</div>
-    <section class="b-panel"><div class="scroll"><table><thead><tr>${SKUH.map((h,i)=>`<th class="s${num(i)?"":" t"}" data-ss="${i}">${h}${S.ss[0]===i?(S.ss[1]>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${L.length?L.slice(0,S.show).map((a,k)=>`<tr class="click" data-sku="${k}">${a.row.map((v,i)=>`<td class="${num(i)?"":"t"}${i?"":" n"}${i===1?" w":""}">${cell(v,i)}</td>`).join("")}</tr>`).join(""):`<tr><td class="t" colspan="${SKUH.length}" style="color:var(--muted)">No product matches.</td></tr>`}</tbody></table></div>
+    <div class="ag">${[["Products counted",nf(L.length),""],["First pass accuracy",pct(T.ok,T.n,1),""],["Book quantity",nf(T.book),""],["Counted quantity",nf(T.cnt),""],["Net difference",(T.net>0?"+":"")+nf(T.net),T.net?"p2":"ok"],["Quantity accuracy",T.book?pct(Math.max(0,T.book-T.abs),T.book,1):"n/a",""]].concat(CevaCost.on?[["Net difference value",CevaCost.big(T.nv),T.nv?"p2":"ok"],["Absolute difference value",CevaCost.big(T.av),""]]:[]).map(t=>`<div class="${t[2]}"><div class="k">${t[0]}</div><div class="v">${t[1]}</div></div>`).join("")}</div>
+    <section class="b-panel"><div class="scroll"><table><thead><tr>${skuH().map((h,i)=>`<th class="s${num(i)?"":" t"}" data-ss="${i}">${h}${S.ss[0]===i?(S.ss[1]>0?" ▲":" ▼"):""}</th>`).join("")}</tr></thead><tbody>${L.length?L.slice(0,S.show).map((a,k)=>`<tr class="click" data-sku="${k}">${a.row.map((v,i)=>`<td class="${num(i)?"":"t"}${i?"":" n"}${i===1?" w":""}">${cell(v,i)}</td>`).join("")}</tr>`).join(""):`<tr><td class="t" colspan="${skuH().length}" style="color:var(--muted)">No product matches.</td></tr>`}</tbody></table></div>
     ${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>
     <div class="p-sub" style="margin-top:1em">Quantities use the last count of each location, product and stock type in the dates chosen. Quantity accuracy is one minus the absolute difference over the book quantity. Empty bin counts have no product, so they are not in this view.</div>`}
 function openSku(k){const a=(S._sku||[])[k];if(!a)return;$("dlgT").textContent=a.p;
@@ -470,7 +476,7 @@ function draw(){
 /* ---------- one cycle ---------- */
 function openCycle(i){const m=model(),c=m&&m.C[i];if(!c)return;
   $("dlgT").textContent=c.bin+" · "+(c.p||"empty bin");
-  $("dlgB").innerHTML=`<dl class="kv">${[["Description",c.d||""],["Stock type",c.sk],["Outcome",c.out],["Times counted",nf(c.n)]].map(x=>`<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl><div class="sec">Every count in this cycle</div>`
+  $("dlgB").innerHTML=`<dl class="kv">${[["Description",c.d||""],["Stock type",c.sk],["Outcome",c.out],["Times counted",nf(c.n)]].concat(CevaCost.on&&c.p?[["Unit cost",CevaCost.money(CevaCost.of(c.p))||"No cost on file"],["Last difference value",CevaCost.money(CevaCost.ext(c.p,c.l.diff))]]:[]).map(x=>`<div><dt>${x[0]}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl><div class="sec">Every count in this cycle</div>`
     +table(["Counted","Counter","Document","Book","Counted qty","Difference","SAP status"],c.ev.map(e=>({c:[dtm(e.ts),e.by,String(e.doc),e.book,e.cnt,e.diff,e.st]})));
   $("dlg").showModal()}
 $("dlgX").addEventListener("click",()=>$("dlg").close());
@@ -504,6 +510,7 @@ function load(f){
     S.busy=true;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
     const fail=t=>{const e=$("msg");e.textContent=t;e.hidden=false;$("toast").hidden=true};
     try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.history;
+      if(r.cost){if(r.cost.error)fail(r.cost.error);else toast(SapExport.summary(r),15000);return}
       if(!x){fail("That file is not the SAP physical inventory export, so this tool did not change. The other tools were updated from it: "+SapExport.summary(r));return}
       if(x.error){fail(x.error);return}
       toast(SapExport.summary(r),30000)}
@@ -521,11 +528,11 @@ $("xlsBtn").addEventListener("click",()=>{
   const sheet=(name,head,rows)=>{const ws=XLSX.utils.aoa_to_sheet([head].concat(rows));ws["!cols"]=head.map((h,i)=>({wch:Math.max(String(h).length+2,i?13:18)}));XLSX.utils.book_append_sheet(wb,ws,name)};
   sheet("Summary",["Measure","Count","Share","Of"],[["Period",rangeText(m),"",""],["Count cycles",s.C.length,"",""],["Matched book on the first count",s.ok,pct(s.ok,s.C.length,1),"count cycles"],["First pass variances",nV,pct(nV,s.C.length,1),"count cycles"],["Variances recounted",s.R.length,pct(s.R.length,nV,1),"first pass variances"]]
     .concat(OUT.map(k=>[(k==="Matches book"?"Cleared by recount":k),s.v[k],pct(s.v[k],nV,1),"first pass variances"])).concat(OUT.map(k=>["Recounted: "+(k==="Matches book"?"cleared":k.toLowerCase()),s.r[k],pct(s.r[k],s.R.length,1),"recounted variances"])).concat(OUT.map(k=>["All cycles: "+k.toLowerCase(),s.all[k],pct(s.all[k],s.C.length,1),"count cycles"])));
-  sheet("By SKU",SKUH,skus(s).sort((x,y)=>y.abs-x.abs||(x.p<y.p?-1:1)).map(a=>a.row));
-  sheet("First pass variances",VHEAD,varRows(Object.assign({},s)).map(vrow));
+  sheet("By SKU",skuH(),skus(s).sort((x,y)=>y.abs-x.abs||(x.p<y.p?-1:1)).map(a=>a.row.map(v=>v==null?"":v)));
+  sheet("First pass variances",vHead(),varRows(Object.assign({},s)).map(r=>vrow(r).map(v=>v==null?"":v)));
   sheet("By counter",GH("Counter"),group(s,c=>c.f.by).sort((x,y)=>y.n-x.n).map(grow));
   sheet("By aisle",GH("Aisle"),group(s,c=>c.aisle).sort((x,y)=>x.k<y.k?-1:1).map(grow));
-  sheet("All count cycles",VHEAD,s.C.map(vrow));
+  sheet("All count cycles",vHead(),s.C.map(r=>vrow(r).map(v=>v==null?"":v)));
   const name="CEVA Cycle Count Resolution "+(S.from||S.to?(S.from||iso(m.min))+" to "+(S.to||iso(m.max)):"all counts to "+iso(m.max))+".xlsx";
   XLSX.writeFile(wb,name)});
 
@@ -669,6 +676,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       const first=!S.role;
       S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,draw);
       draw();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

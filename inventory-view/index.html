@@ -295,6 +295,7 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -350,7 +351,7 @@ function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D={}
 let M=null,MK="";
 function model(){
   const b=S.D.bins,s=S.D.stock;if(!b)return null;
-  const key=(+b.at||0)+"|"+(s?+s.at||0:0);if(M&&MK===key)return M;
+  const key=(+b.at||0)+"|"+(s?+s.at||0:0)+"|"+CevaCost.version;if(M&&MK===key)return M;
   let jb=null,js=null;try{jb=JSON.parse(b.rows)}catch(_){}if(!jb||!Array.isArray(jb.bins))return null;
   if(s){try{js=JSON.parse(s.rows)}catch(_){}if(!js||!Array.isArray(js.lines)||!Array.isArray(js.prods))js=null}
   const day=+jb.day||dayNow(),by=new Map();
@@ -359,15 +360,17 @@ function model(){
     const o={i,b:String(r[0]),st:String(r[1]||"(blank)"),hu:r[2]|0,e:!!(f&1),pb:!!(f&2),rb:!!(f&4),lm:+r[4],fp:+r[5],w:+r[6]||0,rack:!!m,aisle:m?m[1]:"",bay:m?m[2]:"",lv:m?m[3]:"",pos:m?m[4]:"",L};
     o.blk=o.pb||o.rb;o.idle=o.lm>=0?Math.max(0,day-o.lm):null;o.age=o.fp>=0?Math.max(0,day-o.fp):null;
     const ps=[...new Set(L.map(x=>x.p))];o.np=ps.length;o.prod=ps.slice(0,3).join(", ")+(ps.length>3?" +"+(ps.length-3):"");o.qty=L.length?L.reduce((t,x)=>t+x.q,0):null;
+    /* value of what is in the location: quantity x unit cost, over the lines whose part number has a cost (see ../assets/cost.js) */
+    o.val=null;for(const x of L){x.c=CevaCost.of(x.p);x.v=CevaCost.ext(x.p,x.q);if(x.v!=null)o.val=(o.val||0)+x.v}
     o.find=(o.b+" "+L.map(x=>x.p+" "+x.hu+" "+x.d).join(" ")).toLowerCase();
     o.fill=o.blk?3:o.e?0:o.hu>1?2:o.hu===1?1:4;return o});
   const grp=(key,name)=>{const m=new Map();for(const o of bins){const k=key(o);if(k==null)continue;let g=m.get(k);if(!g){g={k,name:name?name(k):k,n:0,occ:0,empty:0,blk:0,hus:0,bins:[]};m.set(k,g)}
     g.n++;g.bins.push(o);if(o.blk)g.blk++;else if(o.e)g.empty++;if(!o.e)g.occ++;g.hus+=o.hu}return [...m.values()]};
   const aKey=a=>/^\d+$/.test(a)?[0,+a,a]:[1,0,a],cmpA=(x,y)=>{const p=aKey(x.k),q=aKey(y.k);return p[0]-q[0]||p[1]-q[1]||(p[2]<q[2]?-1:p[2]>q[2]?1:0)};
   const aisles=grp(o=>o.rack?o.aisle:null).sort(cmpA),types=grp(o=>o.st).sort((x,y)=>y.n-x.n),levels=grp(o=>o.rack?o.lv:null).sort((x,y)=>x.k<y.k?1:-1);
-  const occ=bins.filter(o=>!o.e),prods=new Set();let units=0;if(js)for(const l of js.lines){prods.add(l[1]);units+=+l[4]||0}
+  const occ=bins.filter(o=>!o.e),prods=new Set();let units=0,value=0,noCost=0;if(js)for(const l of js.lines){prods.add(l[1]);units+=+l[4]||0;const v=CevaCost.ext((js.prods[l[1]]||[""])[0],+l[4]||0);if(v==null)noCost++;else value+=v}
   M={day,bins,aisles,types,levels,occ,n:bins.length,empty:bins.filter(o=>o.e&&!o.blk).length,blk:bins.filter(o=>o.blk).length,hus:bins.reduce((t,o)=>t+o.hu,0),
-    stock:js?{lines:js.lines.length,prods:prods.size,units,day:+js.day||0,st:js.st||{}}:null};
+    stock:js?{value,noCost,lines:js.lines.length,prods:prods.size,units,day:+js.day||0,st:js.st||{}}:null};
   MK=key;return M}
 const rackName=a=>(/^\d+$/.test(a)?"Aisle ":"")+a;
 const bucket=d=>d==null?-1:IDLE.findIndex(x=>d<=x[0]);
@@ -391,21 +394,21 @@ function opps(m){
   const multi=rk.filter(o=>!o.e&&o.hu>1).sort((x,y)=>y.hu-x.hu||(x.b<y.b?-1:1));let same=0;
   if(has)for(const o of multi){const c=new Map();for(const x of o.L)if(x.hu)c.set(x.p+"|"+x.sk,(c.get(x.p+"|"+x.sk)||new Set()).add(x.hu));if([...c.values()].some(v=>v.size>1)){o._same=1;same++}else o._same=0}
   add("multi","warn","Rack locations holding more than one handling unit",multi.length,"locations",`These hold ${nf(multi.reduce((t,o)=>t+o.hu,0))} handling units between them.`+(has?` In ${nf(same)} of them the same product and stock type sits on more than one handling unit, so it can be merged without leaving the location.`:" Load the SAP stock export to see which hold the same product on more than one handling unit.")+" HU consolidation plans the merges SKU by SKU.",
-    ["Location","Storage type","Handling units"].concat(has?["Same product on 2+ HUs","Products","Quantity"]:[]).concat(["Last movement"]),multi.map(o=>({i:o.i,c:[o.b,o.st,o.hu].concat(has?[o._same?"Yes":"",o.prod,o.qty]:[]).concat([dt(o.lm)])})),{link:["../consolidation/","Open HU consolidation"]});
+    ["Location","Storage type","Handling units"].concat(has?["Same product on 2+ HUs","Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]).concat(["Last movement"]),multi.map(o=>({i:o.i,c:[o.b,o.st,o.hu].concat(has?[o._same?"Yes":"",o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[]).concat([dt(o.lm)])})),{link:["../consolidation/","Open HU consolidation"]});
   const out2=m.bins.filter(o=>!o.rack&&o.hu>0).sort((x,y)=>y.hu-x.hu),oh=out2.reduce((t,o)=>t+o.hu,0);
   add("outside","warn","Handling units outside the racks",oh,"handling units",out2.length?`${pl(out2.length,"floor, staging or work location")} hold stock, led by ${out2.slice(0,3).map(o=>o.b+" ("+nf(o.hu)+")").join(", ")}. Stock left in goods issue zones, rework and reconciliation locations is the stock most likely to go missing or be forgotten, so the oldest of it is worth a look.`:"No stock is sitting in a floor, staging or work location.",
-    ["Location","Storage type","Handling units","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"]:[]),out2.map(o=>({i:o.i,c:[o.b,o.st,o.hu,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty]:[])})));
+    ["Location","Storage type","Handling units","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),out2.map(o=>({i:o.i,c:[o.b,o.st,o.hu,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})));
   /* slow stock */
   const slow=m.occ.filter(o=>o.idle!=null&&o.idle>S.idle).sort((x,y)=>y.idle-x.idle);
-  add("idle","warn",`Stock not moved in more than ${S.idle} days`,slow.length,"locations",`${pct(slow.length,m.occ.length)} of the locations with stock have had no movement in or out for more than ${S.idle} days`+(slow.length?`; the longest is ${slow[0].b} at ${nf(slow[0].idle)} days`:"")+`. Slow stock in good pick locations can move up or back, and stock nobody has touched is worth checking with the customer.`,
-    ["Location","Storage type","Handling units","Last movement","Days since","First putaway"].concat(has?["Products","Quantity"]:[]),slow.map(o=>({i:o.i,c:[o.b,o.st,o.hu,dt(o.lm),o.idle,dt(o.fp)].concat(has?[o.prod,o.qty]:[])})),{pick:1});
+  add("idle","warn",`Stock not moved in more than ${S.idle} days`,slow.length,"locations",`${pct(slow.length,m.occ.length)} of the locations with stock have had no movement in or out for more than ${S.idle} days`+(slow.length?`; the longest is ${slow[0].b} at ${nf(slow[0].idle)} days`:"")+(has&&CevaCost.on&&slow.length?`. The stock in them is worth ${CevaCost.big(slow.reduce((t,o)=>t+(o.val||0),0))}`:"")+`. Slow stock in good pick locations can move up or back, and stock nobody has touched is worth checking with the customer.`,
+    ["Location","Storage type","Handling units","Last movement","Days since","First putaway"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),slow.map(o=>({i:o.i,c:[o.b,o.st,o.hu,dt(o.lm),o.idle,dt(o.fp)].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})),{pick:1});
   /* locked or odd locations */
   const blk=m.bins.filter(o=>o.blk),bs=blk.filter(o=>!o.e).length;
   add("blocked","hot","Blocked locations",blk.length,"locations",blk.length?(bs?`${nf(bs)} of them hold stock that cannot be picked or added to. `:"None of them holds stock, so this is space that cannot be used until the block is lifted. ")+"Check each block is still needed and lift the ones that are not.":"No location is blocked.",
     ["Location","Storage type","Putaway block","Stock removal block","Handling units","Status"],blk.map(o=>({i:o.i,c:[o.b,o.st,o.pb?"Yes":"",o.rb?"Yes":"",o.hu,o.e?"Empty":"With stock"]})));
   const nohu=m.occ.filter(o=>o.hu===0);
   add("nohu","info","Locations with stock but no handling unit",nohu.length,"locations","SAP does not mark these empty, yet counts no handling unit in them. It is usually loose stock, or a leftover quantity after a pick. A quick check of each one either clears the location or puts the stock on a handling unit.",
-    ["Location","Storage type","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"]:[]),nohu.map(o=>({i:o.i,c:[o.b,o.st,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty]:[])})));
+    ["Location","Storage type","Weight used (kg)","Last movement","Days since"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),nohu.map(o=>({i:o.i,c:[o.b,o.st,o.w,dt(o.lm),o.idle].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])})));
   if(has){const mix=rk.filter(o=>o.np>1).sort((x,y)=>y.np-x.np);
     add("mixed","info","Rack locations holding more than one product",mix.length,"locations","Mixed locations are where picks and counts go wrong most often. Where space allows, give each product its own location.",
       ["Location","Storage type","Products","Product numbers","Handling units","Quantity"],mix.map(o=>({i:o.i,c:[o.b,o.st,o.np,o.prod,o.hu,o.qty]})))}
@@ -467,11 +470,11 @@ function locRows(m){
   const f=S.f,q=f.q.trim().toLowerCase();
   const L=m.bins.filter(o=>(!q||o.find.includes(q))&&(!f.st||o.st===f.st)&&(!f.aisle||o.aisle===f.aisle)
     &&(!f.stat||(f.stat==="stock"?!o.e:f.stat==="empty"?o.e&&!o.blk:f.stat==="blocked"?o.blk:f.stat==="multi"?o.hu>1:f.stat==="other"?!o.rack:true)));
-  const [k,dir]=S.sort,val=o=>k==="status"?statusOf(o):k==="idle"?(o.idle==null?-1:o.idle):o[k];
+  const [k,dir]=S.sort,val=o=>k==="status"?statusOf(o):k==="idle"?(o.idle==null?-1:o.idle):k==="val"?(o.val==null?-1:o.val):o[k];
   return L.sort((x,y)=>{const a=val(x),b=val(y);return (a<b?-1:a>b?1:x.b<y.b?-1:1)*dir})}
 function drawLoc(m){
-  const f=S.f,L=locRows(m),has=!!m.stock,cols=LOC_COLS.concat(has?[["prod","Products"],["qty","Quantity"]]:[]),num={hu:1,idle:1,w:1,qty:1};
-  const cell=(o,k)=>k==="status"?esc(statusOf(o)):k==="lm"||k==="fp"?mdyDay(o[k]):k==="idle"?(o.idle==null?"":nf(o.idle)):k==="qty"&&o.qty==null?"":k==="w"||k==="qty"?nf(o[k],2):k==="hu"?nf(o.hu):esc(o[k]);
+  const f=S.f,L=locRows(m),has=!!m.stock,cols=LOC_COLS.concat(has?[["prod","Products"],["qty","Quantity"]]:[]).concat(has&&CevaCost.on?[["val","Value"]]:[]),num={hu:1,idle:1,w:1,qty:1,val:1};
+  const cell=(o,k)=>k==="status"?esc(statusOf(o)):k==="lm"||k==="fp"?mdyDay(o[k]):k==="idle"?(o.idle==null?"":nf(o.idle)):k==="val"?CevaCost.money(o.val):k==="qty"&&o.qty==null?"":k==="w"||k==="qty"?nf(o[k],2):k==="hu"?nf(o.hu):esc(o[k]);
   const opt=(v,t,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(t)}</option>`;
   $("view").innerHTML=`<div class="bar" style="margin-top:0"><input class="inp s" id="locQ" type="search" placeholder="${has?"Search location, product or handling unit":"Search location"}" value="${esc(f.q)}" aria-label="Search">
       <select class="inp" id="locStat" aria-label="Status">${[["","All locations"],["stock","With stock"],["empty","Empty"],["blocked","Blocked"],["multi","Two or more handling units"],["other","Not a rack location"]].map(x=>opt(x[0],x[1],f.stat)).join("")}</select>
@@ -516,8 +519,8 @@ function heatData(m){
     levels:grp(o=>o.lv).sort((x,y)=>x.k<y.k?1:-1),aisles:grp(o=>o.aisle).sort((x,y)=>y.p-x.p)}}
 const heatFast=(h,has)=>[["Location","Storage type","Level","Picks","Last pick"].concat(has?["Products now"]:[]).concat(["Nearest easy reach location with no picks","That location"]),
   h.fastHigh.map(x=>({i:x.o.i,c:[x.o.b,x.o.st,x.o.lv,x.n,mdyDay(h.last(x.o))].concat(has?[x.o.prod]:[]).concat([x.t?x.t.b:"None in this aisle",x.t?(x.t.e?"Empty, move in":"Has stock, swap"):""])}))];
-const heatSlow=(h,has)=>[["Location","Storage type","Level","Handling units","Last movement","Days since","Last pick in the file"].concat(has?["Products","Quantity"]:[]),
-  h.slowEasy.map(o=>({i:o.i,c:[o.b,o.st,o.lv,o.hu,mdyDay(o.lm),o.idle,mdyDay(h.last(o))].concat(has?[o.prod,o.qty]:[])}))];
+const heatSlow=(h,has)=>[["Location","Storage type","Level","Handling units","Last movement","Days since","Last pick in the file"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),
+  h.slowEasy.map(o=>({i:o.i,c:[o.b,o.st,o.lv,o.hu,mdyDay(o.lm),o.idle,mdyDay(h.last(o))].concat(has?[o.prod,o.qty].concat(CevaCost.on?[o.val]:[]):[])}))];
 function drawHeat(m){
   const h=heatData(m),has=!!m.stock;
   if(!h){$("view").innerHTML='<div class="empty"><strong>No picks loaded yet</strong><span>This view needs the SAP warehouse task export, the same file the transactions tool uses. Load it with Load export above or on the Data upload page. Picks are kept for the last 120 days, and each load adds to them.</span></div>';return}
@@ -693,7 +696,7 @@ function drawLab(m){
     +'<div class="ag">'+tiles.map(t=>'<div class="'+t[2]+'"><div class="k">'+t[0]+'</div><div class="v">'+t[1]+"</div></div>").join("")+"</div>"
     +'<div class="dgrid">'+panel("Where the stock goes","Moves by the aisle they land in.",dest.length?hb(dest.map(x=>({l:rackName(x[0]),go:x[0],seg:[[x[1]/mx*100,"--c-one"]],r:"<b>"+nf(x[1])+"</b> · "+pct(x[1],p.moves.length)}))):'<div class="quiet">No move could be planned.</div>')
     +panel("Locations with no home",p.stuck.length?"These stay in the aisle under this rule.":"",p.stuck.length?table(["Location","Storage type","Handling units","Why"],p.stuck.map(x=>({i:x[0].i,c:[x[0].b,x[0].st,x[0].hu,x[1]]})),PAGE):'<div class="quiet">Every location found a home.</div>')
-    +panel("Move list","From the aisle being cleared to its new location. Select a line for what is in the location.",table(["From","To","Storage type","Level","Handling units"].concat(has?["Products","Quantity"]:[]),p.moves.map(x=>({i:x[0].i,c:[x[0].b,x[1].b,x[0].st,x[0].lv===x[1].lv?"Same":x[0].lv+" to "+x[1].lv,x[0].hu].concat(has?[x[0].prod,x[0].qty]:[])})),PAGE),true)+"</div>"}
+    +panel("Move list","From the aisle being cleared to its new location. Select a line for what is in the location.",table(["From","To","Storage type","Level","Handling units"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),p.moves.map(x=>({i:x[0].i,c:[x[0].b,x[1].b,x[0].st,x[0].lv===x[1].lv?"Same":x[0].lv+" to "+x[1].lv,x[0].hu].concat(has?[x[0].prod,x[0].qty].concat(CevaCost.on?[x[0].val]:[]):[])})),PAGE),true)+"</div>"}
 
 function draw(){
   if(!S.role)return;
@@ -716,11 +719,13 @@ function draw(){
     ["warn","Not moved in "+S.idle+" days",nf(slow),pct(slow,m.occ.length)+" of locations with stock","opp","idle"],
     ["hot","Blocked",nf(m.blk),"locations that cannot be used","opp","blocked"]];
   if(m.stock)T.push(["","Products in stock",nf(m.stock.prods),nf(m.stock.units)+" units on "+nf(m.stock.lines)+" stock lines","loc",""]);
+  if(m.stock&&CevaCost.on)T.push(["","Stock value",CevaCost.big(m.stock.value),m.stock.noCost?nf(m.stock.noCost)+" of "+nf(m.stock.lines)+" stock lines have no cost on file":"Every stock line has a cost","loc",""]);
   $("hero").innerHTML=T.map(t=>`<button type="button" class="${t[0]}" data-tab="${t[4]}" data-open="${t[5]}"><div class="k">${t[1]}</div><div class="v">${t[2]}</div><div class="s">${esc(t[3])}</div></button>`).join("");
   ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab,heat:drawHeat,com:drawCom})[S.tab](m);
   $("note").hidden=false;
   $("note").innerHTML=`This view shows stock on hand only, not transactions. It is built from the SAP storage bin export: a location has stock when SAP does not mark it empty, and days are counted to ${mdyDay(m.day)}, the day that file was loaded. `
     +(m.stock?"What is in each location comes from the SAP stock export, the same file HU consolidation uses. ":"Load the SAP stock export as well (the file HU consolidation uses) to see the products and quantities in each location. ")
+    +(m.stock&&CevaCost.on?"Value is quantity times the unit cost in the cost file, loaded "+esc(stamp(CevaCost.meta.at))+"; a part number the file does not name has no value. ":"")
     +"The storage bin export carries no bin capacity (maximum weight, volume and handling units are blank in SAP), so the view shows whether a location is used, not how full it is. Storage types are shown by their SAP number."}
 
 /* ---------- one location ---------- */
@@ -729,9 +734,10 @@ function openBin(i){
   $("dlgT").textContent=o.b;
   const kv=[["Status",statusOf(o)],["Storage type",o.st],["Handling units",nf(o.hu)],["Last movement",o.lm>=0?mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"None on record"],["First putaway",o.fp>=0?mdyDay(o.fp)+" ("+pl(o.age,"day")+" ago)":"None on record"],["Weight used",nf(o.w,2)+" kg"]];
   if(o.rack)kv.push(["Aisle, bay, level",o.aisle+", "+o.bay+", "+o.lv+o.pos]);
+  if(CevaCost.on&&o.val!=null)kv.push(["Value",CevaCost.money(o.val)]);
   if(o.blk)kv.push(["Blocked for",[o.pb?"putaway":"",o.rb?"stock removal":""].filter(Boolean).join(" and ")]);
   $("dlgB").innerHTML=`<dl class="kv">${kv.map(x=>`<div><dt>${esc(x[0])}</dt><dd>${esc(x[1])}</dd></div>`).join("")}</dl>`
-    +(m.stock?`<div class="sec">What is in it</div>`+(o.L.length?table(["Product","Description","Stock type","Handling unit","Quantity","Goods receipt"],o.L.map(x=>({c:[x.p,x.d,x.sk,x.hu,x.q,mdyDay(x.gr)]})))
+    +(m.stock?`<div class="sec">What is in it</div>`+(o.L.length?table(["Product","Description","Stock type","Handling unit","Quantity","Goods receipt"].concat(CevaCost.on?["Unit cost ($)","Value ($)"]:[]),o.L.map(x=>({c:[x.p,x.d,x.sk,x.hu,x.q,mdyDay(x.gr)].concat(CevaCost.on?[x.c,x.v]:[])})))
       :`<div class="quiet">${o.e?"Nothing: the location is empty.":"The stock export has no line for this location. The two files may be from different times."}</div>`):`<div class="quiet" style="margin-top:1em">Load the SAP stock export to see the products in this location.</div>`);
   $("dlg").showModal()}
 $("dlgX").addEventListener("click",()=>$("dlg").close());
@@ -755,7 +761,7 @@ document.addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
   else if(id==="locStat"||id==="locSt"||id==="locA"){S.f[id==="locStat"?"stat":id==="locSt"?"st":"aisle"]=v;S.show=PAGE;draw()}});
 const tip=$("tip");
 $("view").addEventListener("mouseover",e=>{const c=e.target.closest("i.c[data-i]"),m=M;if(!c||!m){tip.hidden=true;return}const o=m.bins[+c.dataset.i];
-  tip.innerHTML=`<b>${esc(o.b)}</b><span>${esc(statusOf(o))} · storage type ${esc(o.st)}${o.e?"":"<br>"+pl(o.hu,"handling unit")+(o.idle!=null?" · last moved "+mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"")}${o.L.length?"<br>"+esc(o.prod)+" · "+nf(o.qty,2)+" units":""}${(()=>{const k=picks(),r=k&&k.by.get(o.b);return r?"<br>"+nf(r[3])+" picks in the last 120 days, last "+mdyDay(r[5]):""})()}</span>`;
+  tip.innerHTML=`<b>${esc(o.b)}</b><span>${esc(statusOf(o))} · storage type ${esc(o.st)}${o.e?"":"<br>"+pl(o.hu,"handling unit")+(o.idle!=null?" · last moved "+mdyDay(o.lm)+" ("+pl(o.idle,"day")+" ago)":"")}${o.L.length?"<br>"+esc(o.prod)+" · "+nf(o.qty,2)+" units"+(CevaCost.on&&o.val!=null?" · "+CevaCost.money(o.val):""):""}${(()=>{const k=picks(),r=k&&k.by.get(o.b);return r?"<br>"+nf(r[3])+" picks in the last 120 days, last "+mdyDay(r[5]):""})()}</span>`;
   tip.hidden=false;const r=c.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;
   tip.style.left=Math.max(8,Math.min(window.innerWidth-w-8,r.left+r.width/2-w/2))+"px";tip.style.top=(r.top-h-8<8?r.bottom+8:r.top-h-8)+"px"});
 $("view").addEventListener("mouseleave",()=>tip.hidden=true);
@@ -768,7 +774,7 @@ function load(f){
   const rd=new FileReader();rd.onload=async()=>{
     S.busy=true;S.keepMsg=false;$("loadBtn").classList.add("busy");$("msg").hidden=true;toast("Reading the export…",true);
     const fail=t=>{const e=$("msg");e.style.borderColor="";e.style.color="";e.textContent=t;e.hidden=false;S.keepMsg=true;$("toast").hidden=true};
-    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.bins||r.view||r.pickview;
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.authUser.uid,byName:S.myName||S.authUser.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.bins||r.view||r.pickview||r.cost;
       if(!x){fail("That file has nothing for this view: it needs the SAP storage bin export, the SAP stock export or the SAP warehouse task export. The other tools were updated from it: "+SapExport.summary(r));return}
       if(x.error){fail(x.error);return}
       toast(SapExport.summary(r),15000)}
@@ -789,8 +795,8 @@ $("xlsBtn").addEventListener("click",()=>{
   sheet("Storage types",["Storage type"].concat(gh),m.types.map(t=>[t.k].concat(g(t))));
   sheet("Aisles",["Aisle"].concat(gh),m.aisles.map(a=>[a.k].concat(g(a))));
   for(const o of opps(m))if(o.rows.length)sheet(o.title.replace("Rack locations","Locations").replace("Locations with stock but no handling unit","Stock with no handling unit"),o.head,o.rows.map(r=>r.c.map(v=>v==null?"":v)));
-  sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"]:[]),
-    m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty]:[])));
+  sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),
+    m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty].concat(CevaCost.on?[o.val==null?"":o.val]:[]):[])));
   {const cd=comData(m);if(cd){sheet("Commodities",comHead,cd.list.map(comRow));sheet("Part numbers by commodity",comPartHead,comParts(cd,""))}}
   {const hd=heatData(m);if(hd){const a=heatFast(hd,has),b=heatSlow(hd,has);if(a[1].length)sheet("Fast above easy reach",a[0],a[1].map(r=>r.c.map(v=>v==null?"":v)));if(b[1].length)sheet("Easy reach, no picks",b[0],b[1].map(r=>r.c.map(v=>v==null?"":v)))}}
   {const sp=skuPlan(m);if(sp&&sp.moves.length){sheet("SKU consolidation moves",skMoveHead,sp.moves.map(skMoveRow));sheet("SKUs in several locations",skSkuHead,sp.multi.map(skSkuRow))}}
@@ -859,6 +865,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       const first=!S.role;
       S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,draw);
       draw();
     },()=>{S.role=null;stopData();showGate("denied")});
   });

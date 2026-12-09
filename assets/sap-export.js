@@ -16,6 +16,8 @@
    To feed a new tool from the export, add its parse and save step here and one entry to loadAll's result.
    When the task export has a handling unit column (Source Handling Unit, Dest. Handling Unit), the handling unit is kept on every
    difference, putaway, pick, open task and quantity difference as "hu". Exports without the column load as before.
+   The cost file (the customer's ABC classification report: Material Number, Unit Cost) is a fifth:
+     Every inventory tool     cost/current (one unit cost per part number; a load adds to what is saved and updates the parts it names)
    Needs SheetJS (window.XLSX) loaded first. */
 (function(){
 const CAT={"stock removal":"Pick","putaway":"Putaway","internal warehouse movement":"Internal move","posting change":"Posting change","goods issue posting":"Goods issue","goods receipt posting":"Goods receipt"};
@@ -263,7 +265,7 @@ function parseStock(sheets,name){
   const vw={v:1,prods:[],st:{},lines:[]},pIdx=new Map();
   /* the whole-warehouse picture for the inventory dashboard, added up from every line (with or without a handling unit) */
   const today=Math.floor(wallNow()/86400),AGE=[[30,"0 to 30 days"],[90,"31 to 90 days"],[180,"91 to 180 days"],[365,"181 to 365 days"],[Infinity,"Over 365 days"]];
-  const sn={units:0,noHu:0,exp:0,exp90:0,st:new Map(),sty:new Map(),age:AGE.map(x=>[x[1],0,0]),noDate:0,pr:new Map()},r3=x=>Math.round(x*1000)/1000;
+  const sn={units:0,noHu:0,exp:0,exp90:0,st:new Map(),sty:new Map(),age:AGE.map(x=>[x[1],0,0]),noDate:0,pr:new Map(),pq:new Map()},r3=x=>Math.round(x*1000)/1000;
   for(let i=1;i<a.length;i++){const r=a[i],b=g(r,"Storage Bin"),p=g(r,"Product");if(!b||!p)continue;lines++;bins.add(b);
     const hu=g(r,"Handling Unit"),gr=toDayNum(v(r,"Goods Receipt Date")),q=+v(r,"Quantity")||0,skc=g(r,"Stock Type"),sty=g(r,"Storage Type")||"(blank)",ex=toDayNum(v(r,"Shelf Life Expiration Date"));
     sn.units+=q;if(!hu)sn.noHu++;if(ex>=0){if(ex<today)sn.exp++;else if(ex<=today+90)sn.exp90++}
@@ -271,6 +273,7 @@ function parseStock(sheets,name){
     let o2=sn.sty.get(sty);if(!o2){o2={l:0,q:0,b:new Set()};sn.sty.set(sty,o2)}o2.l++;o2.q+=q;o2.b.add(b);
     if(gr<0)sn.noDate++;else{const ag=sn.age[AGE.findIndex(x=>today-gr<=x[0])];ag[1]++;ag[2]+=q}
     let o3=sn.pr.get(p);if(!o3){o3={q:0,l:0,b:new Set()};sn.pr.set(p,o3)}o3.q+=q;o3.l++;o3.b.add(b);
+    {const k=p+"|"+skc;sn.pq.set(k,(sn.pq.get(k)||0)+q)}
     if(!desc[p])desc[p]=g(r,"Product Short Description").slice(0,60);
     let pi=pIdx.get(p);if(pi==null){pi=vw.prods.length;pIdx.set(p,pi);vw.prods.push([p.slice(0,40),desc[p]])}
     if(skc&&!vw.st[skc])vw.st[skc]=o1[1];
@@ -289,7 +292,9 @@ function parseStock(sheets,name){
     st:[...sn.st.values()].map(x=>[x[0],x[1],x[2],r3(x[3])]).sort((x,y)=>y[2]-x[2]).slice(0,12),
     sty:[...sn.sty].map(([k,o])=>[k.slice(0,20),o.l,o.b.size,r3(o.q)]).sort((x,y)=>y[1]-x[1]).slice(0,20),
     age:sn.age.map(x=>[x[0],x[1],r3(x[2])]),
-    top:[...sn.pr].map(([k,o])=>[k.slice(0,40),desc[k]||"",o.l,o.b.size,r3(o.q)]).sort((x,y)=>y[2]-x[2]).slice(0,8)};
+    top:[...sn.pr].map(([k,o])=>[k.slice(0,40),desc[k]||"",o.l,o.b.size,r3(o.q)]).sort((x,y)=>y[2]-x[2]).slice(0,8),
+    /* the quantity of every product and stock type, so the dashboard can put a value on the stock from the cost file */
+    pq:[...sn.pq].map(([k,q])=>{const i=k.lastIndexOf("|");return [k.slice(0,i).slice(0,40),k.slice(i+1).slice(0,6),r3(q)]}).slice(0,6000)};
   vw.day=today;
   return {file:fileName(name),lines,bins:bins.size,hus:hus.size,mixed,skuAll:m.size,skus,snap,view:vw}}
 /* The quantity a full handling unit of a SKU holds is not in the export, so it is worked out from the stock: the quantity that most
@@ -338,6 +343,34 @@ async function saveBins(ctx,d){
   const {Fs,fs}=ctx,rows=JSON.stringify({v:1,day:d.day,bins:d.bins});if(rows.length>900000)throw new Error("too-big");
   await Fs.setDoc(Fs.doc(fs,"invview","bins"),{n:d.n,empty:d.empty,hus:d.hus,blocked:d.blocked,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
   return {n:d.n,empty:d.empty,hus:d.hus,blocked:d.blocked}}
+
+/* ---------- Unit cost ----------
+   Reads the cost file: one line per material, plant and storage location, with a Unit Cost. One cost is kept per part number. Where
+   a part has more than one cost in the file (it is valued differently in different storage locations) the highest is kept, so value
+   is not understated; a cost of zero is not a cost. Part numbers are kept without dashes, spaces or leading zeros, because the file
+   writes SM17C31-585 where SAP EWM writes SM17C31585 (keep in step with norm in assets/cost.js). */
+const COST_PN=["Material Number","Material","Product","Part Number"],COST_COL=["Unit Cost","Unit Price","Standard Price","Cost"];
+const costNorm=p=>String(p==null?"":p).toUpperCase().replace(/[^A-Z0-9]/g,"").replace(/^0+(?=.)/,"");
+const costSheet=sheets=>sheets.find(x=>{const h=heads(x);return COST_PN.some(n=>h.includes(n))&&COST_COL.some(n=>h.includes(n))&&!h.includes("Storage Bin")&&!h.includes("Warehouse Task")});
+function parseCost(sheets,name){
+  const a=costSheet(sheets);if(!a)throw new Error("This file has no part number and unit cost columns. Load the cost file (Material Number, Unit Cost).");
+  const h=heads(a),pc=h.indexOf(COST_PN.find(n=>h.includes(n))),cc=h.indexOf(COST_COL.find(n=>h.includes(n))),m=new Map(),all=new Set(),seen=new Map();let lines=0,multi=0;
+  for(let i=1;i<a.length;i++){const k=costNorm(a[i][pc]);if(!k)continue;lines++;all.add(k);
+    const v=typeof a[i][cc]==="number"?a[i][cc]:parseFloat(String(a[i][cc]).replace(/[$,\s]/g,""));if(!(v>0)||!isFinite(v))continue;
+    const c=Math.round(v*10000)/10000,s=seen.get(k);if(!s)seen.set(k,new Set([c]));else s.add(c);
+    if(!(m.get(k)>=c))m.set(k,c)}
+  if(!lines)throw new Error("No part numbers were found in this file.");
+  for(const s of seen.values())if(s.size>1)multi++;
+  return {file:fileName(name),lines,parts:all.size,priced:m.size,zero:all.size-m.size,multi,c:m}}
+/* A load adds to the saved costs: a part the file names gets the file's cost, a part it does not name keeps the cost it had. */
+async function saveCost(ctx,d){
+  const {Fs,fs}=ctx,ref=Fs.doc(fs,"cost","current"),c={};let added=0,changed=0;
+  const old=await Fs.getDoc(ref);
+  if(old.exists()){try{const j=JSON.parse(old.data().rows);if(j&&j.c)for(const k in j.c)if(typeof j.c[k]==="number"&&j.c[k]>0)c[k]=j.c[k]}catch(_){}}
+  for(const [k,v] of d.c){if(!(k in c))added++;else if(c[k]!==v)changed++;c[k]=v}
+  const rows=JSON.stringify({v:1,c}),n=Object.keys(c).length;if(rows.length>900000)throw new Error("too-big");
+  await Fs.setDoc(ref,{n,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+  return {lines:d.lines,parts:d.parts,priced:d.priced,zero:d.zero,multi:d.multi,added,changed,total:n}}
 
 /* ---------- Cycle counts ----------
    Reads the SAP physical inventory export: one line per count of a product in a storage bin. Status COUN is a count, RECO a count that
@@ -466,12 +499,18 @@ function failText(e,what){
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
     :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
     :what==="counts"?"This export has too many counts to save in one piece for the dashboard. Load a shorter date range."
+    :what==="cost"?"This cost file has too many part numbers to save in one piece. Tell the tool owner."
     :what==="history"?"The saved cycle counts are full, so this file could not be added to them. Tell the tool owner."
     :"One day in this file has too many differences to save. Tell the tool owner.";
   if(e&&e.message==="old-unreadable")return "The counts already saved could not be read, so this file was not added to them and nothing was changed. Check the connection and load it again.";
+  if(what==="cost"&&e&&e.code==="permission-denied")return "The cost file could not be saved because Firebase refused it. Either your user group does not have edit on Inventory cost (an admin sets it on the Access page), or the latest security rules have not been published yet.";
   return "The file could not be saved"+(e&&e.code==="permission-denied"?" because Firebase refused it. Either your account is not a supervisor or admin, or the latest security rules have not been published yet.":". Check the connection and load it again.")}
 async function loadAll(ctx,buf,name,say){
   say=say||(()=>{});const sheets=readSheets(buf);
+  if(costSheet(sheets)){const s=parseCost(sheets,name),why="This file is the cost file, so it was read for unit cost only. Load the SAP warehouse task export to update this tool.";
+    const o={file:s.file,cost:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
+    say("Saving the cost of "+nf(s.priced)+" part numbers…");try{o.cost=await saveCost(ctx,s)}catch(e){o.cost={error:failText(e,"cost")}}
+    return o}
   if(stockSheet(sheets)){const s=parseStock(sheets,name),why="This file is the SAP stock export, so it was read for HU consolidation only. Load the SAP warehouse task export to update this tool.";
     const o={file:s.file,stock:null,tasks:{skipped:why,dates:[],dup:{same:0,legs:0}},diffs:{skipped:why},putaways:{skipped:why},picks:{skipped:why}};
     say("Saving "+nf(s.skus.length)+" SKUs…");try{o.stock=await saveStock(ctx,s)}catch(e){o.stock={error:failText(e,"stock")}}
@@ -513,6 +552,11 @@ const historyText=h=>{const ln=n=>nf(n)+(n===1?" line":" lines"),was=n=>n===1?" 
 /* What happened, in words, one entry per tool: [{tool, ok, text}]. */
 function describe(r){
   const out=[],t=r.tasks,x=r.diffs,w=r.putaways,k=r.picks,s=r.stock;
+  const co=r.cost;
+  if(co)return [co.error?{tool:"Inventory cost",ok:false,text:co.error}
+    :{tool:"Inventory cost",ok:true,text:"Read "+nf(co.lines)+" lines for "+nf(co.parts)+" part numbers, "+nf(co.priced)+" with a unit cost"+(co.zero?" and "+nf(co.zero)+" with a cost of zero, which "+(co.zero===1?"is":"are")+" left without a cost":"")+"."
+      +(co.multi?" "+nf(co.multi)+(co.multi===1?" part number has":" part numbers have")+" more than one cost in the file; the highest is kept.":"")
+      +" "+nf(co.added)+" new, "+nf(co.changed)+" changed. Every inventory tool now has a cost for "+nf(co.total)+" part numbers."}];
   if(s){const vw=r.view;return [s.error?{tool:"HU consolidation",ok:false,text:s.error}
     :{tool:"HU consolidation",ok:true,text:"Read "+nf(s.bins)+" locations with stock and "+nf(s.hus)+" handling units. "+(s.found?nf(s.found)+(s.found===1?" SKU":" SKUs")+" can go onto fewer handling units, which would free "+nf(s.free)+(s.free===1?" handling unit.":" handling units."):"No SKU can go onto fewer handling units.")}]
     .concat(vw?[vw.error?{tool:"Inventory view",ok:false,text:vw.error}:{tool:"Inventory view",ok:true,text:"Saved "+nf(vw.lines)+" stock lines, so the view shows what is in each location."}]:[])}
@@ -545,5 +589,5 @@ function describe(r){
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView};
+window.SapExport={parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView};
 })();

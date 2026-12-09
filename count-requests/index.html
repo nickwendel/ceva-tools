@@ -387,6 +387,7 @@ td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="../assets/cost.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="../assets/sap-export.js"></script>
 <script type="module">
@@ -671,6 +672,9 @@ function openReq(id){
   const F=[["Requested by",r.forWho?r.forWho+" (entered by "+r.byName+")":r.byName+(r.grpName?" · "+r.grpName:"")],["Requested on",mdy(msIso(r.at))],["Reason",r.reason],["Priority",r.pri],["Needed by",mdy(r.need)||"No date"]];
   if(!ed)F.push(["Planned count date",mdy(r.plan)||"Not planned yet"],["Result",resultOf(r).text||"–"]);
   if(!ed&&r.res)F.push(["How it was resolved",r.res]);
+  /* value of the differences found, for the groups that may see cost (../assets/cost.js) */
+  if(CevaCost.on){let net=0,abs=0,n=0;for(const l of L)for(const x of rowsOf(l)){const v=x.cnt!=null&&x.diff?CevaCost.ext(x.p||l.p,x.diff):null;if(v!=null){net+=v;abs+=Math.abs(v);n++}}
+    if(n)F.push(["Value of the difference",CevaCost.money(net)+" net"+(n>1?", "+CevaCost.money(abs)+" in absolute value":"")])}
   if(r.status==="Cancelled"&&r.cancelWhy)F.push(["Why it was cancelled",r.cancelWhy,1]);
   if(r.note)F.push(["Note",r.note,1]);if(!ed&&r.reply)F.push(["Reply from CEVA",r.reply,1]);
   $("dFacts").innerHTML=F.map(f=>`<div${f[2]?' class="wide"':""}><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join("");
@@ -678,12 +682,12 @@ function openReq(id){
   $("dLines").innerHTML=`<thead><tr><th class="t">Location</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th></tr></thead><tbody>`+L.map((l,i)=>{
     const box=(k,can,name)=>{const v=(r[k]||{})[i];return `<label class="okl"><input type="checkbox" data-ok="${k}" data-i="${i}"${can?' data-can="1"':""}${v?" checked":""} disabled title="${v?esc((v.w||"")+" "+new Date(v.t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})):""}">${name}</label>`};
     const R=rowsOf(l),h=hasRes(l),nr=needReIn(l),tag=l.nostock&&!R.length?"Not in the stock export":!R.length?"No locations listed":l.nleft>0?cnt(l.nleft,"location")+" to count":"";
-    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b)+(isWide(l)?" and every other bin":""):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
+    return `<tr class="lh"><td colspan="5"><div><span><b>Line ${i+1} · ${esc(l.p||l.b)}</b> ${l.p&&l.b?"in "+esc(l.b)+(isWide(l)?" and every other bin":""):l.p?"every bin":"everything in the bin"}${tag?` <span class="tag w">${tag}</span>`:""}${CevaCost.on&&l.p&&CevaCost.of(l.p)!=null?` <span class="tag">Unit cost ${CevaCost.money(CevaCost.of(l.p))}</span>`:""}</span><span class="oks">${box("okC",canC,"CEVA complete")}${box("okL",canL,"Lenovo complete")}</span></div></td></tr>`
       +R.map((x,j)=>{const id=i+"_"+j,nm=(x.b||"")+" line "+(i+1),c=x.cnt!=null,note=nr(x)?'<small class="w">Recount needed</small>':x.c2!=null?"<small>Recounted</small>":x.flag==="reco"?'<small class="w">Recount open in SAP</small>':x.flag==="dele"?"<small>Count deleted in SAP</small>":"";
         return `<tr data-row="${id}" data-sys="${x.sys==null?"":x.sys}"><td class="t"><b>${esc(x.b)||"&nbsp;"}</b>${!l.p&&x.p?`<small>${esc(x.p)}</small>`:""}${note}</td>`
           +(ed?`<td>${x.sys==null?inp("sy_"+id,null,"System quantity, "+nm):nf(x.sys)}</td><td>${inp("c1_"+id,x.c1,"Count, "+nm)}</td><td>${inp("c2_"+id,x.c2,"Recount, "+nm,!(c&&(nr(x)||x.c2!=null)))}</td>`
             :`<td>${x.sys==null?"":nf(x.sys)}</td><td>${c?nf(x.c1==null?x.cnt:x.c1):""}</td><td>${x.c2==null?"":nf(x.c2)}</td>`)
-          +`<td id="df_${id}" class="${c?(x.diff?"bad":"good"):"wait"}">${c?(x.diff?sgn(x.diff):"0"):"To count"}</td></tr>`}).join("")
+          +`<td id="df_${id}" class="${c?(x.diff?"bad":"good"):"wait"}">${c?(x.diff?sgn(x.diff):"0"):"To count"}${c&&x.diff&&CevaCost.on&&CevaCost.ext(x.p||l.p,x.diff)!=null?`<small style="display:block;font-weight:400">${CevaCost.money(CevaCost.ext(x.p||l.p,x.diff))}</small>`:""}</td></tr>`}).join("")
       +(ed&&!(l.p&&l.b)?`<tr class="xr"><td class="t">${l.p?`<input class="inp xb" id="xb_${i}" maxlength="24" placeholder="Other bin" aria-label="Another storage bin, line ${i+1}" autocomplete="off">`:`<input class="inp xb" id="xp_${i}" maxlength="40" placeholder="Other part number" aria-label="Another part number, line ${i+1}" autocomplete="off">`}</td><td>${inp("xs_"+i,null,"System quantity, other location, line "+(i+1))}</td><td>${inp("xc_"+i,null,"Count, other location, line "+(i+1))}</td><td></td><td></td></tr>`:"")
       +(R.length>1&&h?`<tr class="tot"><td class="t">Total counted</td><td>${nf(l.book)}</td><td colspan="2">${nf(l.cnt)}</td><td class="${l.diff?"bad":"good"}">${l.diff?sgn(l.diff):"0"}</td></tr>`:"")}).join("")+"</tbody>";
   $("dRecount").hidden=!(ed&&reSheet(r));
@@ -837,11 +841,11 @@ $("rSave").addEventListener("click",async()=>{if(!S.isAdmin)return;const l=[...n
 
 /* ---------- Excel export: one row per location of the requests on screen ---------- */
 $("xlsBtn").addEventListener("click",()=>{const R=filtered();if(!R.length){toast("There are no requests to export.");return}
-  const H=["Request","Status","Requested on","Requested by","User group","Reason","Priority","Needed by","Line","Part number","Storage bin","System","Count","Recount","Physical","Difference","Counted on","Count from","CEVA complete","Lenovo complete","Planned count date","Assigned to","How it was resolved","Closed on","Note","Reply"];
+  const H=["Request","Status","Requested on","Requested by","User group","Reason","Priority","Needed by","Line","Part number","Storage bin","System","Count","Recount","Physical","Difference","Counted on","Count from","CEVA complete","Lenovo complete","Planned count date","Assigned to","How it was resolved","Closed on","Note","Reply"].concat(CevaCost.on?["Unit cost","Value of the difference"]:[]);
   const rows=[H];for(const r of R)for(const [i,l] of lines(r).entries())for(const x of (rowsOf(l).length?rowsOf(l):[{p:l.p,b:l.b}])){const h=x.cnt!=null,B=v=>v==null?"":v;
     rows.push([num(r),r.status,mdy(msIso(r.at)),whoAsked(r),r.grpName||"",r.reason||"",r.pri||"",mdy(r.need),i+1,x.p||l.p||"",x.b||"",B(x.sys),h?B(x.c1==null?x.cnt:x.c1):"",B(x.c2),h?x.cnt:"",h?x.diff:"",h?mdy(ctIso(x.ct)):"",
-      !h?"":x.src==="manual"?"Entered by hand":"Saved counts",(r.okC||{})[i]?"Yes":"",(r.okL||{})[i]?"Yes":"",mdy(r.plan),r.who||"",r.res||"",mdy(msIso(r.closedAt)),r.note||"",r.reply||""])}
-  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=H.map((h,i)=>({wch:i>=24?40:Math.max(12,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:H.length-1}})};
+      !h?"":x.src==="manual"?"Entered by hand":"Saved counts",(r.okC||{})[i]?"Yes":"",(r.okL||{})[i]?"Yes":"",mdy(r.plan),r.who||"",r.res||"",mdy(msIso(r.closedAt)),r.note||"",r.reply||""].concat(CevaCost.on?[CevaCost.of(x.p||l.p)??"",h?CevaCost.ext(x.p||l.p,x.diff)??"":""]:[]))}
+  const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=H.map((h,i)=>({wch:i===24||i===25?40:Math.max(12,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:H.length-1}})};
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,"Requests");XLSX.writeFile(wb,"CEVA Cycle Count Requests "+todayIso()+".xlsx");toast("Excel workbook downloaded")});
 
 /* ---------- controls ---------- */
@@ -919,6 +923,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       S.role=role;S.level=d.level;S.myName=str(d.name,40);S.canEdit=canEdit;S.group=group;S.groupName=str(d.groupName,40);S.canCounts=canCounts;S.canStock=canStock;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
       if(moved)stopData();
       if(first||moved){startData();showGate("ready")}
+      CevaCost.start(Fs,fs,d,render);
       render();
     },()=>{S.role=null;stopData();showGate("denied")});
   });
