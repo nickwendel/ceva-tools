@@ -303,8 +303,8 @@ function pickLabel(g,w){
   o.push({t:"r",x:M,y:.68,w:W-2*M,h:.035});
   cap(M,.85,"LENOVO PART NUMBER");
   o.push({t:"s",x:M,y:1.26,s:g.p||"-",pt:30,b:true,mw:W-2*M});
-  if(g.p)o.push({t:"b",x:.25,y:1.34,w:W-.5,h:.66,v:g.p});
-  o.push({t:"s",x:M,y:2.14,s:wrap(g.d,8.5,W-2*M,1,w)[0]||"",pt:8.5,mw:W-2*M});
+  if(g.p)o.push({t:"b",x:.25,y:1.34,w:W-.5,h:.56,v:g.p});
+  o.push({t:"s",x:M,y:2.1,s:String(g.d||"").slice(0,60),pt:13,b:true,mw:W-2*M});
   rule(2.2);
   cap(M,2.33,"HANDLING UNIT");
   o.push({t:"s",x:M,y:2.63,s:g.hu||"-",pt:20,b:true,mw:W-2*M});
