@@ -265,10 +265,13 @@ function parse(buf){
 
 /* The labels to show: each pick line with the pull it belongs to, the Microsoft part number, and its page of the pages for
    the same warehouse order (in location order). */
+/* A pick line belongs to a pull in the Pulls export when the document number matches, or the pull ID does. */
+let BYID=new Map();
+function pullOf(l){return PULLS.get(l.doc)||(l.pull?BYID.get(l.pull.toUpperCase()):null)||null}
 function labels(){
   const usePulls=PULLS.size&&$("scope").value==="pulls",out=[];
   for(const l of LINES){
-    const P=PULLS.get(l.doc);if(usePulls&&!P)continue;
+    const P=pullOf(l);if(usePulls&&!P)continue;
     let e=E.get(l.k);const fresh=!e;if(!e){e={sel:false};E.set(l.k,e)}
     const g=Object.assign({},l,{e:e,pull:l.pull||(P?P.pull:""),type:P?P.type:"",cpn:CPN.get(l.p.toUpperCase())||""});
     g.grp=g.pull||g.doc||"";
@@ -383,8 +386,9 @@ function fillPulls(){
   $("pull").innerHTML='<option value="">All ('+ks.length+")</option>"+ks.map(k=>'<option value="'+esc(k)+'">'+esc(k||"No pull or document")+" ("+c.get(k)+")</option>").join("");
   if(c.has(cur))$("pull").value=cur;
 }
+function span(){let a="",b="";for(const l of LINES){if(l.cd&&(!a||l.cd<a))a=l.cd;if(l.cd>b)b=l.cd}return a?(a===b?mdy(a):mdy(a)+" to "+mdy(b)):"no dates"}
 /* With no Pulls export loaded, the list opens on the latest day in the task export. */
-function setFrom(){let mx="";if(!PULLS.size)for(const l of LINES)if(l.cd>mx)mx=l.cd;$("from").value=mx}
+function setFrom(){let mx="";if(!PULLS.size||$("scope").value==="all")for(const l of LINES)if(l.cd>mx)mx=l.cd;$("from").value=mx}
 function pnText(){
   const n=fmt(CPN.size);
   if(PNLOCAL)return "<b>Microsoft part numbers:</b> "+n+" from "+esc(PNLOCAL)+", used on this computer until the page is closed. "+(PNSTATE==="denied"?"They could not be saved for everyone because your user group cannot load the part number report, or the latest security rules have not been published.":"");
@@ -410,8 +414,11 @@ function draw(){
   const pdf=usePdf();
   $("print").textContent=(pdf?"Save":"Print")+" pick task labels ("+fmt(sel.length)+")";$("print").disabled=!sel.length;
   /* Pulls in the Pulls export that the task export has no pick lines for. */
-  let miss=[];if(PULLS.size&&LINES.length){const have=new Set(LINES.map(l=>l.doc));for(const [doc,P] of PULLS)if(!have.has(doc))miss.push(P.pull||doc)}
+  let miss=[];if(PULLS.size&&LINES.length){const have=new Set();for(const l of LINES){const P=pullOf(l);if(P)have.add(P)}for(const [doc,P] of PULLS)if(!have.has(P))miss.push(P.pull||doc)}
   const notes=[];
+  if(PULLS.size&&!LINES.length)notes.push("<b>The Pulls export is loaded, but it has no part numbers, locations or units, so it cannot make a label on its own.</b> Use Load files again and pick the SAP warehouse task export for the same day (the file with Warehouse Order, Product and Source Storage Bin). The labels show as soon as it is loaded.");
+  if(PULLS.size&&LINES.length&&miss.length===PULLS.size)notes.push("<b>None of the "+fmt(PULLS.size)+" pulls in the Pulls export are in this task export</b>, so "+($("scope").value==="all"?"every pick in the task export is listed instead":"there is nothing to list")+". The task export covers "+esc(span())+". Pull it again from SAP for the same day as the pulls, with the pick tasks included.");
+  else
   if(miss.length)notes.push("<b>"+plural(miss.length,"pull in the Pulls export has","pulls in the Pulls export have")+" no pick lines in the task export</b>, so there is nothing to print for "+(miss.length===1?"it":"them")+": "+esc(miss.slice(0,12).join(", "))+(miss.length>12?" and "+fmt(miss.length-12)+" more":"")+". Pull the task export again after the pick tasks are created.");
   if(noC&&CPN.size)notes.push("<b>"+plural(noC,"label has","labels have")+" no Microsoft part number</b> because the Lenovo part number is not in the saved report, or the report has none for it. The label prints with a dash there.");
   $("need").hidden=!notes.length;$("need").innerHTML=notes.join("<br>");
@@ -462,12 +469,13 @@ $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.
     if(!r){bad=f.name+" is not a Pulls export, a warehouse task export or the customer part number report.";continue}
     ok++;
     if(r.kind==="pn")pn={rows:r.rows,name:f.name};
-    else if(r.kind==="pulls"){PULLS=r.pulls;NOTE.pulls=f.name+": "+plural(PULLS.size,"pull","pulls")+"."}
+    else if(r.kind==="pulls"){PULLS=r.pulls;BYID=new Map();for(const P of PULLS.values())if(P.pull)BYID.set(P.pull.toUpperCase(),P);NOTE.pulls=f.name+": "+plural(PULLS.size,"pull","pulls")+"."}
+    else if(!r.lines.length){ok--;bad=f.name+" is a warehouse task export, but it has no pick tasks in it (stock removal lines with a product and a source bin). Pull it from SAP with the pick tasks included.";continue}
     else{LINES=r.lines;NOTE.lines=f.name+": "+plural(LINES.length,"pick line","pick lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so the handling unit prints as a dash.")}
   }
   $("toast").hidden=true;if(bad)toast(bad);if(!ok)return;
   E.clear();ACTIVE=null;JUST.clear();
-  if(PULLS.size)$("scope").value="pulls";
+  if(PULLS.size)$("scope").value=LINES.length&&!LINES.some(pullOf)?"all":"pulls";
   if(NOTE.pulls||NOTE.lines)$("src").textContent="Showing "+[NOTE.pulls,NOTE.lines].filter(Boolean).join(" ")+(PULLS.size&&!LINES.length?" Load the warehouse task export too: it has the pick lines.":"");
   setFrom();fillPulls();draw();
   if(pn)await takeReport(pn.rows,pn.name);
