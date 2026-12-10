@@ -20,7 +20,7 @@ rules_version = '2';
 //   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
-// Tool keys: dock, inbound, transactions, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
+// Tool keys: dock, inbound, transactions, release, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
 // training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
@@ -133,6 +133,25 @@ service cloud.firestore {
         && request.resource.data.cube.size() < 1000000
         && request.resource.data.size() <= 14;
       allow delete: if canFull('transactions');
+    }
+
+    // ───────── Task release times ─────────
+
+    // reldays/{YYYY-MM-DD} is one document per confirmation date: how many tasks were released and
+    // confirmed in each hour by functional area, how many were open, how long they waited and how
+    // many associates were confirming, kept as JSON text. Counts only, no names. A load of the SAP
+    // warehouse task export replaces the dates it brings. Groups with view on the tool read; groups
+    // with edit on Data upload load; full access on the tool removes a day.
+    match /reldays/{day} {
+      allow read: if canView('release') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.n is int
+        && request.resource.data.size() <= 8;
+      allow delete: if canFull('release');
     }
 
     // wt/open is the summary of the open task list from the most recent export (who, when, how
@@ -375,9 +394,9 @@ service cloud.firestore {
     // the pieces that hold it. cchist/{gen-i} is one piece: every line of the export as gzipped
     // JSON, up to 700 KB a piece. Pieces are written once and never edited; a load writes new
     // pieces, points cchist/current at them, then removes the old ones. Groups with view on the
-    // tool read; groups with edit on Data upload load; full access on the tool removes the data.
+    // tool read (and groups with view on Task release times, which shows when counts are keyed); groups with edit on Data upload load; full access on the tool removes the data.
     match /cchist/{docId} {
-      allow read: if canView('cyclecount') || canEdit('data');
+      allow read: if canView('cyclecount') || canView('release') || canEdit('data');
       allow create, update: if canEdit('data')
         && docId == 'current'
         && request.resource.data.by == request.auth.uid

@@ -8,6 +8,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | NCI/Grief inbound exceptions | [`nci-inbound/`](nci-inbound/) | Shared log of error shipments (shortages, overages, damage, missing ASN…) worked by CEVA and NCI/Grief together. Either company raises an issue, posts updates, hands it to the other side and resolves it. A board shows what is open and who it is waiting on. |
 | Inventory action tracker | [`action-tracker/`](action-tracker/) | The Inventory Action Tracker workbook as a shared page: actions and sub-actions with category, owner, frequency, a priority that is worked out from importance, dates and status, percent complete, plus the update log. Exports to the original Excel workbook layout and imports that workbook back. |
 | Inventory differences | [`inventory-differences/`](inventory-differences/) | Pulls the lines with a quantity difference (short and over picks) out of the SAP warehouse task export, keeps them as a running list by bin, product and associate, and tracks status, owner and notes on each one. Exports an action list for the Inventory Action Tracker. |
+| Task release times | [`release-times/`](release-times/) | Shows when work is released and when it is confirmed, by functional area, hour of day, weekday and shift, with open work, release to confirm time and pick waves, so staffing can be checked against when the work drops. Fills in from every load of the SAP warehouse task export. |
 | Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
 | Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
@@ -189,6 +190,20 @@ To remove a day that was loaded by mistake, an admin deletes its document under 
 Loading a file is one write per day in it. A screen reads one document per day in the range it shows (Today reads one, All reads every day), which stays far inside the free Spark plan for a handful of screens. The page loads the SheetJS spreadsheet reader from `cdnjs.cloudflare.com`, so screens need to reach that host as well as the Firebase ones.
 
 ---
+
+## Task release times
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/release-times/`
+
+`release-times/` shows when warehouse tasks are released (created in SAP) and when they are confirmed, so staffing can be lined up with when the work drops. It has six views: an overview with the main findings worked out from the data, the average day hour by hour for any functional area, weekday by hour heat maps (released, confirmed, open work, associates), work by shift and weekday, the time from release to confirm by release hour, and the pick waves.
+
+It keeps no file of its own. Every load of the SAP warehouse task export (on Data upload or inside any tool) also saves `reldays/{date}`, one small document per confirmation date holding counts only: no task lines and no names. The page reads the chosen number of weeks (4, 8, 13, 26 or all) ending on the newest loaded day, and reads again by itself when a new load lands. Load the year's export once to build the history. Cycle counts come from the count lines the cycle count resolution tool already keeps.
+
+Functional areas come from the warehouse process type and the side of the task the line holds (`relArea` in `assets/sap-export.js`): receiving 3040 in the GR zone, putaway 1010 (rack side), wave picking 2105, order picking 2101, PS/PN picking 2201 (source bin side), manual stock removal 2010, internal moves 3030, quality moves 3035, adjustments 9999 and similar. Type 1012 and the GI zone side of a pick are left out because they would count the same work twice.
+
+Averages are per day worked (a date with at least 50 task events). Shifts are grouped as 6:00 to 14:59, 15:00 to 23:59 and overnight. Associates are the people who confirmed a task in the hour, counted without names; it is not the roster. A day far above an area's normal day (ten times the median and at least 500 tasks) is left out of that area's averages and named in the note at the foot of the page.
+
+Access follows the `release` level of the person's user group; view is enough to see everything. Loading follows the Data upload level.
 
 ## Data upload
 
