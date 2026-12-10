@@ -340,9 +340,10 @@ service cloud.firestore {
     // partsmeta/current says which part number report is loaded: file name, when, who, how many
     // parts, and the id (gen) and number of the pieces that hold it. Groups with view on the tool
     // read; groups with edit load a new report. The Pick task labels tool prints the customer part
-    // number from this report, so view on 'picklabels' reads it too.
+    // number from this report, so view on 'picklabels' reads it too, and so does view on 'labels'
+    // (Pallet and box labels).
     match /partsmeta/{docId} {
-      allow read: if canView('parts') || canView('picklabels');
+      allow read: if canView('parts') || canView('picklabels') || canView('labels');
       allow create, update: if canEdit('parts')
         && docId == 'current'
         && request.resource.data.by == request.auth.uid
@@ -357,7 +358,7 @@ service cloud.firestore {
     // partsdata/{gen-i} is one piece of the loaded report (gzipped JSON, up to 720 KB a piece).
     // Pieces are written once and never edited; a load writes new pieces and removes the old ones.
     match /partsdata/{pieceId} {
-      allow read: if canView('parts') || canView('picklabels');
+      allow read: if canView('parts') || canView('picklabels') || canView('labels');
       allow create: if canEdit('parts')
         && request.resource.data.by == request.auth.uid
         && request.resource.data.gen is string && request.resource.data.gen.size() <= 40

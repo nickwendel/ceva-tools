@@ -115,7 +115,7 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
     <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
   </header>
 
-  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts into 9010-GR-ZONE and the pallets that go through IQC01. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere.</p>
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the SAP warehouse task export that has the Source Handling Unit column to label the receipts into 9010-GR-ZONE and the pallets that go through IQC01. Load the stock export to fill in part numbers and descriptions, or to label the entire warehouse.</span> The files are read in this browser only. Nothing is saved or sent anywhere. The Microsoft part number comes from the saved part number report.</p>
     <label class="btn primary" for="file">Load SAP exports<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
   <section class="panel ctl" aria-label="Filters">
@@ -142,6 +142,7 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
         <label class="chk" id="asPdfL"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
       </div>
       <p class="note" id="need" style="margin:-.2rem 0 .8rem" hidden></p>
+      <p class="note" id="pn" style="margin:-.2rem 0 .8rem"></p>
       <div class="tw"><table>
         <thead><tr><th></th><th>Part number</th><th id="thBin">Bin</th><th>Pallet HU</th><th class="n">Qty</th><th id="thDate">Received</th><th class="n">Boxes</th><th class="n">Units per box</th></tr></thead>
         <tbody id="rows"></tbody></table></div>
@@ -194,6 +195,13 @@ const CFG=LS.get("cfg",{}),PER=LS.get("perbox",{}),DONE=LS.get("printed",{}),JUS
 const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
 const dkey=g=>g.e.keep||g.k;
 const isDone=g=>{const x=DONE[dkey(g)];return !!x&&!!x.pal&&(!!x.box||g.e.boxes<1)};
+/* Lenovo part number to Microsoft (customer) part number, from the report the Part number lookup tool keeps, or from a
+   CUSTOMER_PN_REPORT loaded here for this visit. */
+let CPN=new Map(),PNSTATE=CANPRINT?"wait":"none",PNMETA=null,PNLOCAL="";
+const filler=c=>!c||/^(n\/?a|tbd|none|-+)$/i.test(c)||/x{4,}/i.test(c)||/^[a-z]+\(.*\)$/i.test(c);
+function setCpn(rows){CPN=new Map();for(const a of rows||[]){if(!Array.isArray(a)||!a[0])continue;const c=String(a[2]||"").trim();if(!filler(c))CPN.set(String(a[0]).trim().toUpperCase(),c)}}
+const cpn=g=>g.p?CPN.get(String(g.p).toUpperCase())||"":"";
+window.__labelParts=function(state,rows,meta){PNSTATE=state;PNMETA=meta||null;if(state==="ok"){setCpn(rows);PNLOCAL=""}else if(!PNLOCAL)setCpn([]);draw()};
 const ZONE=/^9010-GR-ZONE$/i,IQC=/^IQC01$/i;            // IQC01: received stock sent to incoming quality, labelled like any other receipt                   // the bins where received stock waits for its labels
 const isGR=l=>ZONE.test(l.bin);
 const zoneOf=b=>{const m=/^([A-Z0-9]+)-\d+-[A-Z]\d+$/i.exec(b||"");return m?"Aisle "+m[1]:(b||"No bin")};
@@ -207,6 +215,8 @@ function tHMS(v){if(typeof v==="number"){const x=Math.round((v-Math.floor(v))*86
 function parse(buf){
   const wb=XLSX.read(buf,{type:"array",dense:true});
   for(const n of wb.SheetNames){
+    const D=wb.Sheets[n]["!data"]||wb.Sheets[n]||[],cv0=x=>x&&x.v!=null?String(x.v).trim():"",h0=(D[0]||[]).map(cv0),iL=h0.indexOf("Lpart Number"),iC=h0.indexOf("Customer PN");
+    if(iL>=0&&iC>=0){const rows=[];for(let i=1;i<D.length;i++){const r=D[i];if(r&&cv0(r[iL]))rows.push([cv0(r[iL]),"",cv0(r[iC])])}return {kind:"pn",lines:rows}}   // CUSTOMER_PN_REPORT
     const a=XLSX.utils.sheet_to_json(wb.Sheets[n],{header:1,raw:true,defval:""});if(!a.length)continue;
     const h=a[0].map(v=>String(v).trim()),c=k=>h.indexOf(k),g=(r,k)=>{const i=c(k);return i<0?"":String(r[i]==null?"":r[i]).trim()},out=[];
     if(c("Warehouse Task")>=0&&c("Whse Proc. Category")>=0&&c("Destination Bin")>=0){       // warehouse task export
@@ -313,7 +323,9 @@ function boxLabelSmall(g,i,w){
   o.push({t:"s",x:M,y:1.03,s:e.keep?"HU "+e.keep:"No HU yet, write it in the box",pt:11,b:true,mw:2.2});
   o.push({t:"s",x:W-M,y:1.03,s:(g.dcap==="PUT AWAY"?"Put away ":"Received ")+mdy(g.rd||g.gr),pt:7.5,a:"r",mw:1.5});
   if(e.keep)o.push({t:"b",x:.3,y:1.09,w:W-.6,h:.6,v:e.keep});else o.push({t:"o",x:M,y:1.09,w:W-2*M,h:.6});
-  o.push({t:"s",x:M,y:1.86,s:wrap(g.d,7,W-2*M,1,w)[0]||"",pt:7,mw:W-2*M});
+  const ms=cpn(g);
+  o.push({t:"s",x:M,y:1.86,s:wrap(g.d,7,ms?2.05:W-2*M,1,w)[0]||"",pt:7,mw:ms?2.05:W-2*M});
+  if(ms)o.push({t:"s",x:W-M,y:1.86,s:"Microsoft PN "+ms,pt:8,b:true,a:"r",mw:1.55});
   return {W:W,H:H,o:o};
 }
 function boxLabel(g,i,w){
@@ -324,6 +336,7 @@ function boxLabel(g,i,w){
   o.push({t:"s",x:W-M,y:.63,s:i+" OF "+e.boxes,pt:24,b:true,a:"r",mw:1.9});
   o.push({t:"r",x:M,y:.76,w:W-2*M,h:.035});
   cap(M,.96,"PART NUMBER");
+  if(cpn(g))o.push({t:"s",x:W-M,y:.97,s:"Microsoft PN "+cpn(g),pt:11,b:true,a:"r",mw:2.5});
   if(g.p)o.push({t:"s",x:M,y:1.38,s:g.p,pt:31,b:true,mw:W-2*M});else o.push({t:"l",x1:M,y1:1.38,x2:W-M,y2:1.38});
   wrap(g.d,10.5,W-2*M,2,w).forEach((s,k)=>o.push({t:"s",x:M,y:1.6+k*.17,s:s,pt:10.5,mw:W-2*M}));
   o.push({t:"b",x:.32,y:1.9,w:W-.64,h:.7,v:g.p});
@@ -352,7 +365,9 @@ function palletLabel(g,H,w){
   if(g.p)o.push({t:"s",x:W-M,y:.75*s,s:g.p,pt:16*f,b:true,a:"r",mw:1.7});else o.push({t:"l",x1:W-M-1.6,y1:.75*s,x2:W-M,y2:.75*s});
   if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.7*s,v:hu})}
   else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.7*s})}
-  o.push({t:"s",x:M,y:1.7*s,s:wrap(g.d,7*f,W-2*M,1,w)[0]||"",pt:7*f,mw:W-2*M});
+  const ms=cpn(g);
+  o.push({t:"s",x:M,y:1.7*s,s:wrap(g.d,7*f,ms?2.05:W-2*M,1,w)[0]||"",pt:7*f,mw:ms?2.05:W-2*M});
+  if(ms)o.push({t:"s",x:W-M,y:1.7*s,s:"Microsoft PN "+ms,pt:8*f,b:true,a:"r",mw:1.55});
   const y=1.87*s;
   o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.35});
   o.push({t:"s",x:1.58,y:y,s:fmt(g.q)+(g.u?" "+g.u:"")+(e.boxes>0?" in "+e.boxes+(e.boxes===1?" box":" boxes"):""),pt:8*f,b:true,mw:1.25});
@@ -427,7 +442,7 @@ function draw(){
     .map(x=>"<div><dt>"+x[0]+"</dt><dd>"+x[1]+"</dd></div>").join("");
   $("rows").innerHTML=SHOWN.slice(0,CAP).map(g=>{const e=g.e,n=g.huList.length;
     const hu=n>1?'<select class="inp sm" data-f="keep" aria-label="HU to keep for this pallet">'+g.huList.map(h=>'<option'+(h===e.keep?" selected":"")+">"+esc(h)+"</option>").join("")+'</select> <span class="pill info">'+n+" HUs</span>":n?esc(g.huList[0]):'<span class="pill warn">No HU yet</span>';
-    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+(g.p?"":' disabled title="Type the part number first"')+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div>"+donePill(g)+"</td><td>"+esc(g.rec?g.doc:g.put?g.to||g.bin:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
+    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print labels for '+esc(g.p)+'"'+(e.sel?" checked":"")+(g.p?"":' disabled title="Type the part number first"')+'></td><td>'+(g.blank&&g.from!=="stock"?'<input class="inp sm" style="width:9.5rem;text-align:left" data-f="p" aria-label="Part number" placeholder="Type part number" value="'+esc(e.p)+'">':'<div class="pn">'+esc(g.p)+(g.blank?' <span class="pill info">from stock</span>':"")+"</div>")+'<div class="ds">'+esc(g.d)+"</div>"+(cpn(g)?'<div class="ds">Microsoft PN <b>'+esc(cpn(g))+"</b></div>":"")+donePill(g)+"</td><td>"+esc(g.rec?g.doc:g.put?g.to||g.bin:g.bin)+"</td><td>"+hu+'</td><td class="n">'+fmt(g.q)+" "+esc(g.u)+"</td><td style=white-space:nowrap>"+mdy(g.gr)+((g.rec||g.put)&&g.gt?" "+g.gt.slice(0,5):"")+'</td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="boxes" aria-label="Boxes on the pallet" value="'+e.boxes+'"></td><td class="n"><input class="inp sm" type="number" min="0" step="1" data-f="per" aria-label="Units per box" value="'+(e.per||"")+'"></td></tr>'}).join("")
     ||'<tr><td colspan="8" style="color:var(--muted);padding:1.4rem .6rem">Nothing to show yet. Load a warehouse task export or a stock export from SAP, or change the filters.</td></tr>';
   $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
   const np=sel.length,pdf=usePdf(),vb=pdf?"Save":"Print",same=$("boxsize").value===$("bsize").value,miss=SHOWN.filter(g=>!g.p).length;
@@ -436,6 +451,13 @@ function draw(){
   $("saveBox").textContent=vb+" box labels ("+fmt(nb)+")";$("saveBox").disabled=!nb;$("saveBox").className=same?"btn":"btn primary";
   $("asPdfL").hidden=!CANPRINT;
   $("need").hidden=!miss;$("need").innerHTML=miss?"<b>"+fmt(miss)+(miss===1?" pallet has":" pallets have")+" no part number in the exports</b>, so no label is printed for "+(miss===1?"it":"them")+". Load the stock export with the task export, or type the part number in the row.":"";
+  const noC=SHOWN.filter(g=>g.p&&!cpn(g)).length,nC=fmt(CPN.size)+" Microsoft part numbers";
+  $("pn").innerHTML=PNLOCAL?"<b>"+nC+"</b> from "+esc(PNLOCAL)+", used until this page is closed."+(noC?" "+fmt(noC)+" of the pallets shown have none in the report.":"")
+    :PNSTATE==="ok"?"<b>"+nC+"</b> from "+esc(PNMETA&&PNMETA.file||"the saved part number report")+(PNMETA&&PNMETA.at?", loaded "+new Date(PNMETA.at).toLocaleDateString("en-US"):"")+"."+(noC?" "+fmt(noC)+" of the pallets shown have none in the report.":"")
+    :PNSTATE==="wait"?"Reading the Microsoft part numbers…"
+    :PNSTATE==="quota"?"<b>Microsoft part numbers could not be read.</b> The tools’ database has reached its free usage limit for now. Load CUSTOMER_PN_REPORT with the exports to use it for this visit."
+    :PNSTATE==="denied"||PNSTATE==="err"?"<b>Microsoft part numbers could not be read.</b> Your user group may not have access yet, or the latest security rules have not been published. Load CUSTOMER_PN_REPORT with the exports to use it for this visit."
+    :"<b>No Microsoft part numbers yet.</b> "+(CANPRINT?"No part number report is saved in the Part number lookup tool. ":"")+"Load CUSTOMER_PN_REPORT with the exports and the labels will carry the Microsoft part number.";
   const nd=Object.keys(DONE).length;$("done").hidden=!nd;$("doneTxt").textContent=fmt(nd)+(nd===1?" pallet is":" pallets are")+" marked printed in this browser and left out of Not printed yet.";
   $("how").innerHTML=(CANPRINT?["Load the task export and the stock export together, in one go. New receipts that have a part number are ticked for you.","Enter the units per box once for a part number. It is remembered for the next pallet of that part.","Press <b>"+vb+"</b>."+(pdf?" Each label is one page of a PDF at the label's real size. Print it at actual size.":" Pick the ZD421, paper size 4 x "+$("bsize").value+(same?"":" for pallet labels and 4 x "+$("boxsize").value+" for box labels")+" in, margins none, scale 100.")+" Printed pallets are left out next time."]
     :["Load the task export and the stock export together, in one go. New receipts that have a part number are ticked for you.","Enter the units per box once for a part number. It is remembered for the next pallet of that part.","Press <b>Save</b>. Each label is one page of a PDF at the label's real size. The tools site has a Print button that sends the labels straight to the ZD421."]).map(x=>"<li>"+x+"</li>").join("");
@@ -497,9 +519,10 @@ $("selNone").addEventListener("click",()=>{E.forEach(e=>e.sel=false);draw()});
 $("savePal").addEventListener("click",()=>save("pal"));
 $("saveBox").addEventListener("click",()=>save("box"));
 /* One or both exports in one go. */
-$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(!fl.length)return;let ok=0,bad="",last="";
+$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(!fl.length)return;let ok=0,bad="",last="",npn=0;
   for(const f of fl){let r=null;
     try{r=parse(new Uint8Array(await f.arrayBuffer()))}catch(_){bad="The file could not be read. Save it as .xlsx from SAP and try again.";continue}
+    if(r&&r.kind==="pn"&&r.lines.length){setCpn(r.lines);PNLOCAL=f.name;npn++;continue}
     if(!r||(!r.lines.length&&!(r.put&&r.put.length))){bad=r&&r.kind==="task"?"No handling units received into 9010-GR-ZONE in "+f.name+".":f.name+" is not a warehouse task export or a stock export from SAP.";continue}
     if(STK===SAMPLE.stk&&REC===SAMPLE.rec&&PUT===SAMPLE.put){STK=[];REC=[];PUT=[]}
     ok++;last=r.kind;
@@ -508,7 +531,7 @@ $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];if(
     else{STK=r.lines;
       NOTE.stk=f.name+": "+fmt(STK.length)+" stock lines, "+fmt(STK.filter(isGR).length)+" in 9010-GR-ZONE."+(r.hasHU?"":" This layout has no Handling Unit column, so no HU can be printed. Use the export with one line per handling unit.")}
   }
-  ev.target.value="";if(bad)toast(bad);if(!ok)return;
+  ev.target.value="";if(bad)toast(bad);if(!ok){if(npn)draw();return}
   E.clear();ACTIVE=null;JUST.clear();
   $("scope").value=PUT.length?"put":last==="task"?"rec":STK.some(isGR)?"gr":"all";
   $("src").textContent="Showing "+[REC.length||PUT.length?NOTE.rec:"",STK.length?NOTE.stk:""].filter(Boolean).join(" ");
@@ -523,7 +546,9 @@ if(!PUT.length)$("scope").value="all";setFrom();fillBins();draw();
 <script src="../assets/access.js"></script>
 <script type="module">
 /* Sign-in gate: the same accounts and user groups as the other CEVA tools (tool key "labels").
-   This tool keeps nothing in the database. The exports are read in the browser and the labels are built there. */
+   This tool keeps nothing in the database. The exports are read in the browser and the labels are built there.
+   The one thing it reads is the customer part number report kept by the Part number lookup tool (partsmeta/current and the
+   partsdata pieces), for the Microsoft part number on the labels. */
 const FB='https://www.gstatic.com/firebasejs/10.14.1/',$=id=>document.getElementById(id);
 let fb=null,has=false;
 function showGate(mode,text){const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
@@ -542,6 +567,17 @@ $("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.tr
   catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
 const signOut=()=>{if(fb)fb.F.signOut(fb.auth)};
 $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+async function readParts(Fs,fs){
+  try{const ms=await Fs.getDoc(Fs.doc(fs,"partsmeta","current"));if(!ms.exists()){window.__labelParts("none");return}
+    const d=ms.data()||{},m={gen:str(d.gen,40),n:+d.n||0,z:!!d.z,file:str(d.file,120),at:+d.at||0};
+    const docs=await Promise.all(Array.from({length:Math.min(m.n,12)},(_,i)=>Fs.getDoc(Fs.doc(fs,"partsdata",m.gen+"-"+i))));
+    if(docs.some(x=>!x.exists()))throw new Error("missing");
+    const parts=docs.map(x=>x.data().d.toUint8Array());let u8=new Uint8Array(parts.reduce((a,b)=>a+b.length,0)),o=0;for(const q of parts){u8.set(q,o);o+=q.length}
+    if(m.z)u8=new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+    window.__labelParts("ok",JSON.parse(new TextDecoder().decode(u8)),m)}
+  catch(e){window.__labelParts(CevaAccess.isQuota(e)?"quota":e&&e.code==="permission-denied"?"denied":"err")}}
+let partsFor="";
 (async function connect(){
   const cfg=window.FIREBASE_CONFIG;
   if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
@@ -560,6 +596,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       if(!CevaAccess.ROLE_LABEL[d.role]){if(snap.metadata&&snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}has=false;showGate("denied");return}
       $("who").textContent=(d.name?d.name+" · ":"")+(d.groupName||"");
       if(!has){has=true;showGate("ready")}
+      if(partsFor!==user.uid){partsFor=user.uid;readParts(Fs,fs)}
     },e=>{has=false;if(CevaAccess.isQuota(e))showGate("wait",CevaAccess.QUOTA);else showGate("denied")});
   });
 })();
