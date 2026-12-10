@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<title>Pick Task Labels</title>
+<style>
+/* Same visual system as the hosted CEVA tools (dark navy, card panels, CEVA red accent, system type). Dark only.
+   Layout: header, load bar, saved part numbers, filters, counts, then the pick list beside a live preview of the label.
+   The label itself is black on white, sized in inches, for a 4 inch thermal printer. */
+:root{--bg:#0a1626;--card:#122A47;--row:#0e2038;--line:#1f3d61;--line-light:#2a4a73;--fg:#e7eef7;--muted:#93a8c4;--faint:#6f87a6;
+  --accent:#e2231a;--good:#2fbf71;--warn:#e8a33d;--info:#3d9fe8;--radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}
+body{color:var(--fg);font-family:var(--f);font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased;background:var(--bg)}
+.wrap{max-width:1280px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:1.4rem 3rem;display:flex;flex-direction:column;gap:1.2rem}
+a{color:var(--info)}:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:1rem 1.2rem;align-items:center;justify-content:space-between;padding-bottom:1.1rem;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:1rem;min-width:0}.brand img{height:2.5rem;width:auto;flex:none}
+h1{margin:0;font:700 1.4rem/1.15 var(--f);text-wrap:balance}.sub{color:var(--muted);font-size:.9rem;margin-top:.25rem}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:2.6rem;padding:0 1rem;border-radius:8px;border:1px solid var(--line-light);background:var(--card);color:var(--fg);font:600 13px/1 var(--f);text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.devbar{border:1px dashed rgba(232,163,61,.55);border-radius:8px;padding:.7rem 1rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center}
+.devbar b{color:var(--warn)}.devbar p{margin:0;flex:1 1 24em;min-width:0}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.1rem}
+.ctl{display:flex;flex-wrap:wrap;gap:.8rem 1rem;align-items:end}
+.fld{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.fld label,.cap{font:700 .7rem/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.inp{min-height:2.5rem;padding:0 .7rem;border-radius:8px;border:1px solid var(--line-light);background:var(--row);color:var(--fg);font:500 14px/1 var(--f);max-width:100%}
+.inp.sm{min-height:2.1rem;width:4.6rem;padding:0 .45rem;text-align:right;font-variant-numeric:tabular-nums}
+select.inp.sm{width:auto;text-align:left}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin:0}
+.stats div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;min-width:0}
+.stats dt{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.stats dd{margin:.3rem 0 0;font:700 1.5rem/1 var(--f);font-variant-numeric:tabular-nums}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:1.2rem;align-items:start}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line-light);white-space:nowrap}
+td{padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:middle}
+td:nth-child(3){white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr{cursor:pointer}tbody tr:hover{background:rgba(61,159,232,.07)}
+tbody tr.on{background:rgba(61,159,232,.14);box-shadow:inset 3px 0 0 var(--info)}
+.pn{font-weight:700}.ds{color:var(--muted);font-size:.85em;max-width:26ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-block;padding:.25em .55em;border-radius:5px;font:700 .7rem/1 var(--f);letter-spacing:.3px;border:1px solid var(--line-light);color:var(--muted);background:var(--row);white-space:nowrap}
+.pill.warn{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.info{background:rgba(61,159,232,.14);color:var(--info);border-color:rgba(61,159,232,.45)}
+input[type=checkbox]{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+.side{position:sticky;top:1rem;display:flex;flex-direction:column;gap:1rem}
+.lab{background:#fff;border-radius:6px;display:block;width:100%;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.note{color:var(--muted);font-size:.88rem;margin:0}.note b{color:var(--fg)}
+.acts{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.pill.ok{background:rgba(46,196,128,.14);color:#4fd39a;border-color:rgba(46,196,128,.45)}
+td.n{white-space:nowrap}
+.chk{display:inline-flex;gap:.4rem;align-items:center;color:var(--muted);font-size:.88rem}
+#printArea{display:none}
+@media print{html,body{background:#fff!important;margin:0!important;padding:0!important}body>*:not(#printArea){display:none!important}#printArea{display:block!important}.pg{width:4in;overflow:hidden;break-after:page;page-break-after:always;break-inside:avoid}.pg:last-child{break-after:auto;page-break-after:auto}.pg svg{display:block;width:4in;height:100%;border-radius:0;box-shadow:none}}
+.toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:#06101d;border:1px solid var(--line-light);padding:.7rem 1rem;border-radius:8px;max-width:calc(100% - 32px);z-index:5}
+ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}ol.how b{color:var(--fg)}
+@media (max-width:900px){.main{grid-template-columns:1fr}.side{position:static}}
+[hidden]{display:none!important}
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem 16px}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px;background:transparent;color:var(--muted)}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+.err{color:#ff8a82;font-size:12.5px}
+.who{color:var(--muted);font-size:.85rem}
+</style>
+<style>
+.main{grid-template-columns:minmax(0,1fr) 300px}
+td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
+.pnbar{display:flex;flex-wrap:wrap;gap:.5em 1em;align-items:center;color:var(--muted);font-size:.9rem}
+.pnbar b{color:var(--fg)}
+@media (max-width:900px){.main{grid-template-columns:1fr}}
+</style>
+<style id="pgsize"></style>
+</head>
+<body>
+<section id="gate" class="gate" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Pick task labels</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>pick-labels/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><a class="btn" href="../access/">New here? Request access</a></div>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access on the access page and an admin will approve it.</p>
+        <a class="btn primary" href="../access/" style="margin-top:.7rem">Open the access page</a>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <div class="brand"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics">
+      <div><h1>Pick task labels</h1><div class="sub">Lenovo Whitsett · one label for each pick task of the day's pulls, with the Microsoft part number</div></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
+  </header>
+
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the day's Pulls export together with the SAP warehouse task export. The Pulls export says which pulls to label. The task export has the pick lines: warehouse order, location, handling unit, part number and units.</span> The pull and task files are read in this browser only and are not saved.</p>
+    <label class="btn primary" for="file">Load files<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
+
+  <div class="panel pnbar" id="pnbar"><span id="pnNote">Reading the saved customer part numbers…</span></div>
+
+  <section class="panel ctl" aria-label="Filters">
+    <div class="fld"><label for="scope">Label</label><select class="inp" id="scope"><option value="pulls">Pulls in the Pulls export</option><option value="all">Every pick in the task export</option></select></div>
+    <div class="fld"><label for="pull">Pull</label><select class="inp" id="pull"></select></div>
+    <div class="fld"><label for="from">Created on or after</label><input class="inp" type="date" id="from"></div>
+    <div class="fld"><label for="stat">Pick task</label><select class="inp" id="stat"><option value="">Open and confirmed</option><option value="open">Open only</option><option value="done">Confirmed only</option></select></div>
+    <div class="fld" style="flex:1 1 12rem"><label for="q">Find</label><input class="inp" type="search" id="q" placeholder="Pull, order, part number, HU or location"></div>
+    <div class="fld"><label for="show">Show</label><select class="inp" id="show"><option value="new">Not printed yet</option><option value="all">All</option></select></div>
+  </section>
+
+  <dl class="stats" id="stats"></dl>
+
+  <div class="main">
+    <section class="panel">
+      <div class="acts" style="margin-bottom:.8rem">
+        <button type="button" class="btn primary" id="print">Print</button>
+        <button type="button" class="btn" id="selAll">Tick all shown</button>
+        <button type="button" class="btn" id="selNone">Untick all</button>
+        <label class="chk"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
+      </div>
+      <p class="note" id="need" style="margin:-.2rem 0 .8rem" hidden></p>
+      <div class="tw"><table>
+        <thead><tr><th></th><th>Pull</th><th>Lenovo part number</th><th>Microsoft part number</th><th>Location</th><th>Handling unit</th><th class="n">Units</th><th>Warehouse order</th><th>Created</th></tr></thead>
+        <tbody id="rows"></tbody></table></div>
+      <p class="note" id="more" style="margin-top:.7rem"></p>
+      <p class="note" id="done" style="margin-top:.7rem" hidden><span id="doneTxt"></span> <button type="button" class="btn" id="forget" style="margin-left:.4rem">Clear the printed list</button></p>
+    </section>
+
+    <aside class="side">
+      <div class="panel">
+        <div class="cap" style="margin-bottom:.5rem">Pick task label, 4 x 6 in</div>
+        <div id="pv"></div>
+      </div>
+      <div class="panel">
+        <div class="cap">How it works</div>
+        <ol class="how" id="how"></ol>
+      </div>
+    </aside>
+  </div>
+</div>
+<div class="toast" id="toast" hidden role="status"></div>
+<div id="printArea" aria-hidden="true"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script>
+(function(){
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n||0).toLocaleString("en-US");
+const mdy=iso=>iso?iso.slice(5,7)+"/"+iso.slice(8,10)+"/"+iso.slice(0,4):"";
+const p2=n=>String(n).padStart(2,"0");
+const plural=(n,a,b)=>fmt(n)+" "+(n===1?a:b);
+let tt;const toast=(m,keep)=>{const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);if(!keep)tt=setTimeout(()=>t.hidden=true,6000)};
+
+/* ---------- data ----------
+   LINES  pick lines from the SAP warehouse task export, one per pick task:
+          {k,wo,task,p,d,q,bin,hu,doc,pull,st,cd,ct}
+   PULLS  the day's pulls from the Pulls export, by document: {pull,type,cd,ct,items,pick}. The Pulls export has one line per
+          pull and no part numbers, so it only says which pulls to label. Everything printed on a label comes from LINES.
+   CPN    Lenovo part number to customer (Microsoft) part number, from the report the Part number lookup tool keeps in the
+          shared database (partsmeta/current + partsdata). Nothing else here is saved to the database. */
+let LINES=[],PULLS=new Map(),CPN=new Map(),PNSTATE="wait",PNMETA=null,PNLOCAL="";
+const E=new Map();let ACTIVE=null,SHOWN=[];const NOTE={pulls:"",lines:""};
+/* Kept in this browser only: the PDF choice and which pick tasks have been printed. */
+const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem("cevaPickLabels."+k));return v==null?d:v}catch(_){return d}},set(k,v){try{localStorage.setItem("cevaPickLabels."+k,JSON.stringify(v))}catch(_){}}};
+const CFG=LS.get("cfg",{}),DONE=LS.get("printed",{}),JUST=new Set();
+const today=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+/* Excel serial numbers, so no time zone can shift a date. */
+function dISO(v){if(typeof v==="number"&&v>20000){const d=new Date(Date.UTC(1899,11,30)+Math.floor(v)*864e5);return d.getUTCFullYear()+"-"+p2(d.getUTCMonth()+1)+"-"+p2(d.getUTCDate())}
+  const t=String(v||"").trim();if(/^\d{4}-\d\d-\d\d/.test(t))return t.slice(0,10);const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})/.exec(t);return m?m[3]+"-"+p2(m[1])+"-"+p2(m[2]):""}
+function tHMS(v){if(typeof v==="number"){const x=Math.round((v-Math.floor(v))*86400)%86400;return p2(Math.floor(x/3600))+":"+p2(Math.floor(x/60)%60)+":"+p2(x%60)}
+  const m=/^(\d{1,2}):(\d\d)(?::(\d\d))?/.exec(String(v||"").trim());return m?p2(m[1])+":"+m[2]+":"+(m[3]||"00"):""}
+
+/* The customer part number report, read the same way as the Part number lookup tool (parts/) so both save the same thing.
+   Keep COLS in step with parts/index.html. People's names and email addresses in the report are not kept. */
+const COLS=[["lp","lpart number"],["fru","fru part"],["cpn","customer pn"],["mpn","mpart number"],["name","part name"],["kind","basic name"],["rev","revision"],["state","state"],["type","part soft type"],["used","where used"],["mod","last modified on"]];
+const MON={jan:1,feb:2,mar:3,apr:4,may:5,jun:6,jul:7,aug:8,sep:9,oct:10,nov:11,dec:12};
+function dayOf(v){const m=/^([A-Za-z]{3})[a-z]*\s+(\d{1,2})\s+(\d{4})/.exec(String(v||"").trim());return m&&MON[m[1].toLowerCase()]?m[3]+"-"+p2(MON[m[1].toLowerCase()])+"-"+p2(m[2]):""}
+const splitL=s=>String(s||"").split(/[,;]/).map(x=>x.trim()).filter(Boolean);
+/* A customer part number that is only a filler in the report (NA, MSF-XXXXXX, a spreadsheet formula) is not printed. */
+const filler=c=>!c||/^(n\/?a|tbd|none|-+)$/i.test(c)||/x{4,}/i.test(c)||/^[a-z]+\(.*\)$/i.test(c);
+function reportRows(ws){
+  const rg=XLSX.utils.decode_range(ws["!ref"]),cmax=Math.min(rg.e.c,rg.s.c+200);
+  const top=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",range:{s:{r:rg.s.r,c:rg.s.c},e:{r:Math.min(rg.e.r,rg.s.r+15),c:cmax}}});
+  let at=null,hr=-1;
+  for(let r=0;r<top.length&&!at;r++){const a={};top[r].forEach((v,c)=>{const h=String(v).trim().toLowerCase().replace(/\s+/g," "),k=COLS.find(x=>x[1]===h);if(k&&a[k[0]]==null)a[k[0]]=c});
+    if(a.lp!=null&&a.cpn!=null&&a.name!=null){at=a;hr=r}}
+  if(!at)return null;
+  const last=Math.max(...Object.values(at)),body=XLSX.utils.sheet_to_json(ws,{header:1,raw:false,defval:"",range:{s:{r:rg.s.r+hr+1,c:rg.s.c},e:{r:rg.e.r,c:rg.s.c+last}}});
+  const rows=[],seen=new Set(),cell=(r,c)=>String(r[c]==null?"":r[c]).trim();
+  for(const r of body){const lp=cell(r,at.lp);if(!lp||seen.has(lp))continue;seen.add(lp);
+    rows.push(COLS.map(([k])=>at[k]==null?"":k==="mod"?dayOf(cell(r,at[k])):k==="used"?splitL(cell(r,at[k])).join(","):cell(r,at[k]).slice(0,k==="mpn"?2000:300)))}
+  return rows;
+}
+function setCpn(rows){CPN=new Map();for(const a of rows||[]){if(!Array.isArray(a)||!a[0])continue;const c=String(a[2]||"").trim();if(!filler(c))CPN.set(String(a[0]).trim().toUpperCase(),c)}}
+
+/* One file: the Pulls export, a warehouse task export, or the customer part number report. Columns are found by heading. */
+function parse(buf){
+  const wb=XLSX.read(buf,{type:"array",dense:true});
+  for(const n of wb.SheetNames){
+    const ws=wb.Sheets[n];if(!ws||!ws["!ref"])continue;
+    const rg=XLSX.utils.decode_range(ws["!ref"]);
+    const h0=(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:"",range:{s:{r:rg.s.r,c:rg.s.c},e:{r:rg.s.r,c:rg.e.c}}})[0]||[]).map(v=>String(v).trim());
+    const low=h0.map(x=>x.toLowerCase().replace(/\s+/g," "));
+    if(low.includes("lpart number")||low.includes("customer pn")||(!h0.includes("Product")&&!h0.includes("Pull ID"))){const rows=reportRows(ws);if(rows&&rows.length)return {kind:"pn",rows:rows};if(low.includes("lpart number"))continue}
+    const c=k=>h0.indexOf(k);
+    if(c("Product")<0&&c("Pull ID")>=0&&c("Document")>=0){                                    // the Pulls export: one line per pull
+      const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""}),g=(r,k)=>{const i=c(k);return i<0?"":String(r[i]==null?"":r[i]).trim()},m=new Map();
+      for(let i=1;i<a.length;i++){const r=a[i],doc=g(r,"Document");if(!doc)continue;
+        m.set(doc,{pull:g(r,"Pull ID"),type:g(r,"Document Type Description"),cd:dISO(r[c("Created On")]),ct:tHMS(r[c("Created At")]),items:Number(r[c("Number of Items")])||0,pick:g(r,"Picking Status")})}
+      return {kind:"pulls",pulls:m};
+    }
+    const iBin=c("Source Storage Bin")>=0?c("Source Storage Bin"):c("Storage Bin");
+    if(c("Product")<0||iBin<0||(c("Warehouse Order")<0&&c("Warehouse Task")<0))continue;
+    /* Pick lines: stock removal tasks (process category 2) out of a storage bin. A task the export lists twice is kept once. */
+    const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""}),g=(r,k)=>{const i=c(k);return i<0?"":String(r[i]==null?"":r[i]).trim()};
+    const iCat=c("Whse Proc. Category"),iDs=h0.findIndex(x=>/descr/i.test(x)&&!/proc|categ|type|activity|status/i.test(x)),iHU=c("Source Handling Unit")>=0?c("Source Handling Unit"):c("Handling Unit");
+    const iPull=c("Pull header ID")>=0?c("Pull header ID"):c("Pull ID"),by=new Map(),pD=new Map();
+    for(let i=1;i<a.length;i++){const r=a[i],p=g(r,"Product"),ds=iDs<0?"":String(r[iDs]==null?"":r[iDs]).trim();
+      if(p&&ds&&!pD.has(p))pD.set(p,ds);
+      if(iCat>=0&&g(r,"Whse Proc. Category")!=="2"&&!/stock\s+removal/i.test(g(r,"Whse Process Category Desc."))&&g(r,"Activity")!=="PICK")continue;
+      const bin=String(r[iBin]==null?"":r[iBin]).trim();if(!p||!bin)continue;
+      const task=g(r,"Warehouse Task"),hu=iHU<0?"":String(r[iHU]==null?"":r[iHU]).trim();
+      const x={wo:g(r,"Warehouse Order"),task:task,p:p,d:ds,q:Number(r[c("Src Trgt Qty AUoM")])||Number(r[c("Act Dest Qty Alt UoM")])||Number(r[c("Quantity")])||0,bin:bin,hu:hu,doc:g(r,"Document"),
+        pull:iPull<0?"":String(r[iPull]==null?"":r[iPull]).trim(),st:g(r,"Warehouse Task Status"),cd:dISO(r[c("Created On")]),ct:tHMS(r[c("Created At")])};
+      const k=task?task+"|"+p:[x.wo,p,bin,hu,x.q,x.cd,x.ct].join("|"),y=by.get(k);
+      if(!y){x.k=k;by.set(k,x)}else for(const f of ["wo","hu","doc","pull","d","st","cd","ct"])if(!y[f]&&x[f])y[f]=x[f];
+    }
+    const out=[...by.values()];for(const x of out)if(!x.d)x.d=pD.get(x.p)||"";
+    return {kind:"lines",lines:out,hasHU:iHU>=0,hasPull:iPull>=0};
+  }
+  return null;
+}
+
+/* The labels to show: each pick line with the pull it belongs to, the Microsoft part number, and its page of the pages for
+   the same warehouse order (in location order). */
+/* A pick line belongs to a pull in the Pulls export when the document number matches, or the pull ID does. */
+let BYID=new Map();
+function pullOf(l){return PULLS.get(l.doc)||(l.pull?BYID.get(l.pull.toUpperCase()):null)||null}
+function labels(){
+  const usePulls=PULLS.size&&$("scope").value==="pulls",out=[];
+  for(const l of LINES){
+    const P=pullOf(l);if(usePulls&&!P)continue;
+    let e=E.get(l.k);const fresh=!e;if(!e){e={sel:false};E.set(l.k,e)}
+    const g=Object.assign({},l,{e:e,pull:l.pull||(P?P.pull:""),type:P?P.type:"",cpn:CPN.get(l.p.toUpperCase())||""});
+    g.grp=g.pull||g.doc||"";
+    if(fresh&&!DONE[g.k])e.sel=true;
+    out.push(g);
+  }
+  out.sort((a,b)=>a.grp.localeCompare(b.grp,"en",{numeric:true})||a.wo.localeCompare(b.wo,"en",{numeric:true})||a.bin.localeCompare(b.bin,"en",{numeric:true})||(a.task<b.task?-1:a.task>b.task?1:0));
+  const n=new Map(),pk=g=>g.wo||g.grp||g.k;
+  for(const g of out)n.set(pk(g),(n.get(pk(g))||0)+1);
+  const at=new Map();for(const g of out){const k=pk(g),i=(at.get(k)||0)+1;at.set(k,i);g.page=i;g.pages=n.get(k)}
+  return out;
+}
+
+/* ---------- label layout, in inches ---------- */
+const cv=document.createElement("canvas").getContext("2d");
+const wSvg=(s,pt,b)=>{cv.font=(b?"bold ":"")+"100px Arial, Helvetica, sans-serif";return cv.measureText(s).width/100*pt/72};
+function wrap(s,pt,mw,n,w){const words=String(s).split(/\s+/),out=[];let cur="";
+  for(const x of words){const t=cur?cur+" "+x:x;if(w(t,pt,false)<=mw||!cur)cur=t;else{out.push(cur);cur=x}}
+  if(cur)out.push(cur);return out.slice(0,n)}
+
+const LOGO="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA4QAAAEPCAAAAAA/zVXVAABG5klEQVR42u1dd5RUVdKvuvf1BHLOomQQMMGugiIGVHBR14SfObu6KhLMiiJGDCiYFdecUMxxDbhkBBQwESRKUnIYmJm+t+r7Y2a6e4YO1fn18Oocz8Ge7vferVe/W/FWIUMSxABJ/T4FhJjyS6ZrVQiQ2MOy+HEU5CoRpHWNTOwAQOmS5b8tXrdha0kpIbCTV9ioUfMuHTvsBwBsVba4h5yYmBIDKoRqRczMoDCtqyJmRKxmjHP/m7UOQOkvU7/7deXuMH9u0ObQ3ofvB0CcHZGOH4RMjLpCpHaUGL/NpkjZRvUYUwIOwIqNsLjIb/wplwPtcwpqYwUPIZ7XvcpIv7wf5Ca+GZbLHpzRv19evO+WHIDpH3z6a5nlhKGWBSIwMwDk9zrplHYANhswjBOEREoBAK1ftuiPVas3bd1lrKEsvnen9K7rjZOsBJSZKrB93cJlq1f+uXlHibE25WKmHJVXo16TfVu1279lw3jMH6sfvblQ9DzajBpmdQ5i0OoH7nFES1S25+cFce00TBo2vvH69wA1CrcCcViXRrEFqNX/ggEOZIGB8YCQSCPA9vnzpy5ausMdbw/5ntuSAyETaABYPn/WrKV/ZMjBbdrxkCMPawHAJNl3GXb3/E145brzW7PKQQwuPniX9MtTjogLJlbD8udfXguoqcYFz0T2rlGBBTj4mvPyOOMcFIOQCRXA4knfTllX9swIzFkPyzjmnluTASGRA7Dj+28m/VQEAKAUMKRxVQiIQAQAULfngIGdACwqgRx9fZxDkofS5qy3clAVWt3/S0eo668dF88CCXHjuCe2gGYCbZ+Y9aqOchtUTHDwTWdl3iZlEZFh5oVj+uYBADraNSEZB+5lPydKxjCX/veqNgAAOoOrQu1oAMg/5vmNzMbGfk4+C2SSp+ELNpxjZPhV4fIUtt5sSX5lP/P4lgAOlvHmzNWFMVwApQH6zWa2GWWACITWMO949+R8ANDaVZ5/MiA0xLzknm4AoJzM7yqoNQC0GLao7EGi859W1JM9oYL9dxvKLQyS3dAClXCPmRDHHkOWfz2uAoIACE34oZhoVxp8N+1OYmdPDwjJMK97oB0AONptsbfEQWiIedLZNQBQZy09pDVAjfPmcUzBMvywWBXel2uq0M+Xixd3UhyLs8xP1YEQkUWcQd1jpxk1wN9+5ExuZSCB4MrhTVynA5MDobXMHx4NADq7YQzUAPnXrIpl/5AtOVCWpEZVexnZXMKg4e9QhkFUdX6Xr83wjougErodeIC/FdwLHaj1IltyDQgN89qb6mVdWFMLQjLM/z0WAF2wr6AGaDzWxNjhDX8LsofVcFpOqUIyxQeA1Bh9SL40w0sPCViiFb//J8u0rgYYlkHHEGJJa/GYZlBlMbkOQsP88xllTrgr0iwa4Mh5MXZew+eLbbZPcgmFhu+VRmXgkFKxkejnma3BqXqBljvorxaS9CxqOK0oYyiEGNL66cEA2r1VGAmAkAzvvLnANRAsf+U1H4u+81paXV8Ym8FORTZnYjOWF9WQrQu1nibeXfz8bd09sY04g6WRWB8csy1TKISo0rr+MldDMBEQGubPugK4LJmmAc7aHFXEDI8Vq8K7MhvcS04R9hcv6+o4MPhVzTCXdWAMl/DxUhQesTVDKIRowaUPWwO6u/4ibhAa3nGVG81rdKDbz9GWQra0h0x6UNVYlCuxGcOviVOErcQpQsMza4XzMzWcyqW8sIZMrzhwTElmTAqIvJBdQwEcgOoEQjI880BQyp1LafJ1tK3e8GSVjkh+Vo1Ru6G5OEX4tnRRlhc2CwttBa13sp9HCXHvwKDMZCog4itfeKhLpTVxEFrmJ/Ndu7FoKHgv2mIMXyy23D7IDRQavkK8pIFiDNLWrhGuijib/ba4qzAc64ObMmLYQySN8VET16vBeEFoePflbj73qkC9EWU11q5rKNsWFbbfkQuxGcOThVkiVLWlKULy8z8jia4Dj7Hf8DfCQAc68FomUBgWhET8qOtiF0mD0M/rj3R3mEmhnhhlOX5+Sqw3bs8BVUhGWoIAGkZLF+TnURHVhwNnsmHDF0kdUVVzfgaCMxAeg8PcHpGJH4R+XtDB7cpdYd5XkYWNjP9QcWzmV/fHZgzfJ3whCg4pEXpnhj/HiHE3BfvuZrL0ZxOheCvotj39NgWE85z857hbYyQCQj9Pb+x+5a6gwYLIW6/h6VqqOQa4XhVaWlxTnCKcKlyOtZtaRdauiGoOGzb8H6koOPDv9DMSwmCw5LRccAfjA6Gfv6ubCwa2ho4biVIRyJjgdhQaHiBejBgJhi+NdlEHnmA/s6FjhLdGjd+knZGwpy1aMjBnMCgGoZ+/rgk5YmCfHDkuTvRXU2lsZr/t7o7NGH5dniLcRFJj9OuoF9UwiA2z5Z8LhKfXFHRJewES7JETNqeDD6oZCA3PqA26GizJ8PNi7XGTq1Uh2Y3yU4RvCZdCdnfXqPxR0HY3E7PhO6TyoOHOdDMS9shNnJ87elAKQsPzG+VMS07UvhkR3UIyprc0NlOwgK2bFeFV4u3kHyyOysRKxCPOY8tMtqizUCJQFf6SZkZCVbPtxlzCoAyElle3gdzpvKKg6+6IBpDh7x2p7PZzsSo0PEVJU4Q1lwgjvZYXxqoG1/Ak+5nZ8BdyVdiPTAZB6Oen3XtsKVEQkt15GOicWlSULJ/ha8Qa5E3XopBMyUHiZTwgj8qcEOuiDpxTptYMnydH4SvpZSRUXsS3SudU91gBCMnP5+SUdgdU+T9HfOtW7Esp3GeLW2Mzhh8QY/BAeYrwtZgvWkG7kvIEydpGwrJMhc02WJshEFr+o0WOTTMQgNDPD+cWBsu8oCjJwpfE8jvUparQ0hJhihA0ThFHZTa2jLk9ITrzy65n+Dm5Krw8rYyEUJXh7ws51rQyNggNT8ox7Q7ROxeSJeFrQp33oztRaPgf4o3kSrkxKgn1aHi2TGLI2CPlycLJ6WQkhC7irlxTGbFBaO3mNrk3q0hDLxvRkrT8g08J+80c5criNcNvScUfW2wUWoKGp2otkZhzy/FkeV6eVB3DQek8Wggh73aqk3MqIyYI4/C/3RUh/ThabGaIWI+84kJVaO3mVuIU4RtSY9SUHCLhioKOJUzlfLxZXr32QBoZCUErR5w5ySEQGp6Qc9q9TPiOjKzDyG7eRxqbabHJWvcpwn+LN5ET5YcnZK1ZEfTP5Q43mR3txcnCWr+nz6iAIGduyUFxjQFCaze2wpwcnInR4hHyii8N17hOFRqeqsUpwkXCPLmlZbWlNvrzFSJj+BN5bCaN3QogwJm5Po3VDYRG3NzZfQs7L8pLN9xPGptx5rgMhWRKD059O3HD/xQ3rbgwcFH5kA/Q8E7aGAkBj/CoXBTX6CA0PFPp3JyaiVBnTWQlYHlBnnTfP8Jl9qjhB8UYFIdDDL8nFV8FnUrLnUK2tKqBtJAbW6ct6wpB30lDtQOh7ZOjihBAw+NRt5cbxRv/eFepQku/1xanCCeLTxFu20/qdiD4fg1sb4aflKvC69LFyLL5hMzFB/2OFO9urTDbAwodc/ctEecTWv3OIB3vyF1ExHQtCpnEl9bU57vI0yqZdx6wSvTCFDf5qSG6xxyw+qRPZC9F2yueFc4itHr4GPGb1vY/FwdkxmKf6bJfosJpf0/T8MfyDeGpeFWGctwR8Lgjor4gKumK8a0KdbpjU2LzGDEvWlBCbrrEke7OiDH6tvgUYRwpwjlxBDQcuDjIkDh+quHvJj0dEJEBgGFn91XxKEJUxAB1Ordv26JBgZNFbYjcuT1jpO3xlQvjUoQKLQC07tJ2vya181SKV4X+XRuWLpy3AUD4TNo+8W/rRNn8B3whuhIqmHqYW8b3Mm89cI1M0rR9/RypIsQjp8nftKL95zsBobH6+kccI3wj465NDyPLciyPx6MI0QGALsM+Wc9uJqLi/eNRhEoB1Bow7scd6Xyoje+f4cRxjC6KIrD8a6E0NnOoccvgUMNXi5ffXx4ZfTIu8QXfwiBnrd3WBqXJwnqr0pIsLNOEpQctkitCbaHwtIuOzAMAA1l3NiIy0Or3Tlckv4yFrucPagMAROlaFSsFMPvOz0WuNHLjJXUZo6jC2+6TbeHaPvMvd6hCq6f3QZFfjFjwYwcWgYNwzUFbOA7DRduXLwgGEqz+4FSxcTLo7bQwMi47vUzoC6/6jZmNIVf3MLHUR64INUDXl4qZrT+9h3/IGOaHlShQomBSNF1AdmdbYd2MarzeFTWkZEoPiSNF6JcqwrPiC2g4cFkoYw2fJo+QpmXsHDCzZfnpCQ0wcB6zcf1gdMMz5DFBDXUf3MXsz4SkGsNvORJD0oHRMUry3hNL9KWuiM0Ywcz4ig3ogGJxivCTOBt0Kujmp9DdekUd8cnCDjvTsEsDs+V5WiqvGuqOz5CwJv3Cr5CW4aGC4xZxxqaUU6nMhylrFx11iQOlKFRTXIBCS0vFKUL1nfgU4fb2cVYmIuQtDnW3/fyoXBXekgZGArPhoVJx1XDIL2xzYewW8YZGIG1qByOY/RlU7X7R0Q4F3QKlHRGEelFNaWymZ2nWbRcyfLJYdV8hj8rcGHdBhoZXQ20MMv6/i08WFqShLz4w8c7WwlpyB07fmSPzJ/38otjyKXyDM+syyfqwI9RexzFmaN8plupxWVeF8tSmwhYbxMboD/HXPDvwr0rcMDzLEavCvtakHoSGvxBj8FLOlXHolv8hC8soqPUFl1KmtwjZoPZZ0dlNtqijNDbTYE2WYzNWfAALNLwqPkVoD4+/MlHBAbbS9mb4WrlBmvoyQGDDl6Ejw+CFnCsTYIlX1xZZo4iFX3Fp5r2jdfVjP56K2cre8MdiVXh+lvfPeNrEnSA3Rp9KoDoYIX9JJaOS7JbW0hExqsm6VKMAiItk1qiGf9hcGHoXlzWKGidmHoPMhs+O7Yc78Fgs49/wqVLJxklZRaHh6Vrod8VzivAP6SmIKrJcZRBkHAcYdMhRqBSRIvjhD0miXtnOryHkyrkghP+KAr7a3neayULXf+Z/SBL2f8bO6D9Ui1F2x6GlWSy3Z/Bfa2W313RLRytTS4zDNydSbo8wpbIoa3vmScI0POmXv4n7WEAMbDF8xYK7Ixa8UY9y5ZA666IpLNhZtDnpZpONWhKFh/lsbPBsibXrKdvuVtlbIT3vCU1ZeyOkx82V3V6Z7jcIBc3qjyckhAeCWbZycTDy2NrS3QyuK07xdkYsavym4cEciYuWWRdTJEpbqSZrs+PlEhd3iOkEaDg7pllGdncXEMZm6q7Kmksv7z6BcruZ7PZ2iTUvQchfVoW18kIC0DAqtQapwk3zIfYOpW3PYTZ3zscyzJJwFGl0c5sV7Y6c31qwTRQLLlQwRuYkEG67EbNljzIO2SG7ubKXHiU1DNWopSoh5c6q5PsqUq/skEPEBunoRSk1KhQs2CbgDsPDGnKnUQTCdIHBoG2vC2yWmltZaCjgp0Bste1/pkx4rH7r6xQ7M+LV6nc/kt1aUfP7CYVY+GGsokTFfmoV9iM445RMxBmKrgPmVIJwjqRtMQ3sm0uKUO9eAJKdZVQWndxCwVbSRLAK5IfqyI4bMAwtyYouZNw2XHhj5AcbCVfD5hp/osshmF71Ltoe/i8r9UW/fDOVqlDBTxJxxZsgh4hh3crYq9J0RD/K3s6CKfqOsvveLtMdpH9+TGUjNkNqxColPMl7/Hlio/CZGQkrdoaFK6vmBJDuaUHSqOyNm1K4nSn4VSKuvY9gnUsgXCTaI68ByuZDpog0De4u28JJ3bs8Cyi0euZTMsWBXGOs0Osh9ceIxNfCetfcqm9AcYOHWXrz1SNSyEi1frVEHC4CC7kEwl9i29jKtjoxm73YiiVvRxjkeVR2CoZxRxZiM4zmWivbcxTd0lmeItyaxFoQJu/xSNqePUDcWeq56anzr9XajTH5g7bOwJzqkI+wTCLgJ9W2mL1H3C6QyzyZKrTHni2Nzbz7ecZjM6TGzRFGZWz368Vu2UfvJLMShpl72nYIj9UU6kKwg1NX+6DWWEEN4+HNKLdAuCo2gwgGZrGARNOfIhCKHhF5dH1hphmH786wLiS1fJTQdEMcVwBSnT4kqXUQ/LRmjwso2/E2cZ3A3MdTFptRS2OvGqFfNp2nRBzd2HEZpPqHZnNMxZblAoDVE66XWt0hrJtRvz2SYa+Qceg2GV60vUSeIrwrOe+W1e7v93SxFA3rLjWH1V0rUsVJtTo2CC0eCrnUTJ5h52YBUA9sSFlbFcFvWwSSWVf6Fu3VB8vEl9To3zOKQqsnfpjyFKHVc8clqYcUTAvrXo9DFNY+7BiWKptCbRQYO/U65pRLyLB9d2xNCN2zqN4ZJscOChE0EW5+CL5HZdX1jDtvyKQ9yrhVniIc3ZiFckbX+JPMlhNMCxPw1/aoS8Sxmfc/SJF/rTYJ3nCrxpBbtH2XAAb7Z/EBNX8k8Vpbiq9n+14gs6Os/uCjDMZmSN25UpoiPO58cVTmyZnJOmQMv4brQqzo/mbiZOGw7anZz9Q2gc5oDZRj5miJwOHaL3s2toU5c9DG5LuvpfgRke9rJI7NFGVMF1o960lhihBqjAOhJahW3ZG0Sc16xw9hhAS58Whx2Zw44hQLhKUC9jTJ9tyXeMkfW3gJGmbxAXFMbKMHoVVjMQgVtRgpjc38/mCmvEIGeYrQ3ixPEQ7dmvw2Ei5TCADKXnCc2CCVHs9KHoQAdXINhLE7gyM7NbKmCY2e+o6ysaVk3xosfkRl//U3YWxGP7w4QycLST8+W5oi7HqD2Bj94L0UGNQMM8O55YgwtlBoU4B/sE0FMpQ/ZTnjnAIhgOPL1tOR2vlvgX5A6B5HnRKC85jsFADDrmGZ2VVJLR8pG6yDCI+LU4TbUxKWJJi/LlxLCWW73CROFk5/NhX+tcgwybmp7yR771lyCJW6/CeRKvpbXLEe2/sSaWzm0/cyEpthHLZdNuNE2UuOFqcIR6akAJbVzjlh9yJlb+giVMqEI9ak4FlyDl+5TmR06QVvObExgMZ3cFyvR9E9TYSngPCGHRmIzVj9njCIr7jZ/WLtM/vx1OwgCqaFBWFZiEgI5M03ogfCZOCQcbLWsHJ+OOZVLZimhNCmc1yvB7np3cIzTWrZ/emPzVAcpwjpgSZSP8xca1LzfAzTwudqte13oTg288YXTvJbwv4xQe/ATTnUXoaZDX8dMxOOULgyKw/3w1X5srMbDl4cbycTa3rJro2q4Ge2aX8N1wnHK2joJ12qnx9L1dEXhLrrwjPB2nVNlLRPcceipBuBOnutIuTfTYar0v2bli7431wCJdo6iQfEGz5h/djhJFE+rIqHfZlme9Tq758UToOX23+kV9yZqhnKjNt+HMDhPdRm910mVYWLHxiVbNOJvRWEDMXHZToyUyaRmmTJa6p3ZLx7vrZ/v/xpkeBb/d8Jg9LcsMRca7QwRXhTF+GzsBq+LWUxJW2mhAchaHvJ65Nk9yH10Fldk93N91JzNCuE2hH3i9Z4Wvx99az9q6lwOAW23pLWfupGbDdq6LpbPP7l/RS+WQ19Iw3csbygQDhnRsMxyVr2e3N0FDNMwNaQ2JbiM+NP5ilufB9LS7/uTWdshtTKkdLr47gClnZtHJrCqC7B/A0RLqds92HS2gHn25dVksrZ04SuJAXNt3ICmsrYPtLYTP68NMZmDJ8uVoQXy8e/DEnpi1XwRaRbywdegcJmfyVnVHh5QreCcFDdRJpvoHrUx7IzTSVprJux+oOJ0lOETR5g6SnC759IcdPdqZFYgFxjLEvrydffkpxR4YHQnZay9V2WUGmrsj2uImG/mW9fS1fdDOP2ofJThE1IWGJgrjGp7LkLDNMiAkDb/ueIi1lf/C4pTnogdCVpPrFbYiE3pJGtrFCob9mK6XELrbj3g7bHXCStEVOPz3ZS+rwE8zdGfEzkBxsKVTTTdSXJWBUeCF1JhMMTfKuK698vjc2sHqnSYpBaZ/Y4aaPRAvkpwhUjVWo1N+PmHyOyWdmW9wr3QdILxiSjCj0QulIR0gl9Em0Oru25R0vPND39QzrONDHYwUbaaPSmrvJThNtTXfCqI5SPljPy8iPEReX3LkmCkx4I3Uis7kjCvMFH82SxGSgdQmlQhaSfmik9RdjlRnHh9sQPUu7CRnMKAUGNy5MerypKJnfigdCVivD/eiU+JUPbA68l4ZmmKa+kPjYTR/cJhHE1pE05tg5L/cEPgnmbVBRVePAQcWzm0wmJc9IDofsIudY9ycibottbSwOOt2xKeWxG3qBe2wv7iQ2+O1elvriA1cZo0zkVjWgnNpavTzzK5YHQjYrwjjbJzC5FrvegNDaz/o5Ux2as/uhdeYpQ3GhUOlMmXvGfGsXuR671aDzzadgDYbXBoPnbkORqq5U963hpbOa571NrkDJuHyJOEd7fTHoK2Vxr0lFaENUpBND2pDPlk9pmJcpJD4SuM0ahYLwvud4biDAmXxibMUNT6xRaNWq5OEV4sfTsrHimTNxO4Y9boykw5EfqiU8bD070tLEHQtcpQnv/ASbJ16Js16HS2Mz0/6RSvMmZI08RjkVxh8+R6ak2Z9wwL1pHIkX73C0O30rPT3ogdDs5ZtCQ5A/6KbqlrTQ2c9ufqYvNMNvBfpndqOmGbvIUYbp64miYHvVxlb3qMHkHqpWJbRUeCN3mEHZ5npNvBIdcRxyb2TAidbEZ0k8LZ1gr0+UWeYrww7RVucKUqBhA0OO0NFm49frEtgoPhK4iZRu9XycVR1u0Pf1EaWzmhZQNnZWnCOPosUtpSREGQBjdKQRt/natOFn47scJcdIDoaswyHnvdjIpeScIYwqFsRkaYlIk5IzXb0FhSwtxt3lWI1al7fwxqT9/it6mVtHIfSm9ZrMHQldhUL3d16Sm7Y+yna6XxmZmP5saIbf643dkURnFjUeLTxHOeDqNXftVtPLRsketO4alycKl9yTCSQ+EbsKgfv2fJlWttxTd1F46ImbkupT0tMYd16HswB+KJ5Ax+qUzZRK0R6fFAIG2p50qThY+Ni8Bg9QDoWtIU96Es1KGQUCu+Yi0LnPjrSmZ7hBHivCoS8SnCMfOTWfPfoY5O2IEppAfqStNFpYO5gRaA3nC7xJybKPPTjUpbEGp7cmnyHZwq16enLygW/3DWOkswoJxssHCQGrp3WltFs64fn6M2SWK2twpDuROeT5+29kDoTsIHdN10jEmpW1gkR+pJdvBkYf4k9WFDHStXzqL8Pru0qhMGk4RVr6Bhpmxnlrba3qKk4W3r4970/BA6A5TlM0Zk7vZ1LZiVtTuRmls5senktU3pJ+eLj1F2FmeIpzwcZoHSDFMjo0CnzxZuOHG+DcNr+WhG9QgFDzM8ff6jUVkdwlnyihV/w9KqgGipVX1lbRd7pfCtVq7qRWmWU8oaLU9ZnNJw1dLm9Vr+G+8b9LThC6AIJteU4YTp3zjQC4cI3S9cMvNyVl98hShtucdL04R3rE63eOjCFf/EnOgJdI9+0hr7GDI7jhjMx4Isw1Bzab+6O96WpWG0RjaDjhdGpt5/Ztk7D6rP54gnUXY+EFxinD60+kf4RYzUwgAius9LE0W6l8fijM244Ew2xC0+oJZN+ZReuxn5IfqSOfeD0uibR/jDmmTFUX3NRemCKH0GsrAMNOYmUIA0HbQQHFs5oHf4tvPPBBmEYFKs8XTp73cwaTLLVDURhgDIb1gXOKFKaTuXipMEZqjLhWnvsf+mIGx3gyzd8UuYUd+tJb0BPLu67zATE4EZlBpAKh/2Wxmk8ZxnWSLu8l2WlR1VyQamzE81ycbYoQ6f4E0KkO/11KYkVcxU/BIhkdLpUrDq3HFZjxNmB0AaiYLf3to/vM9iXQaXwJy/hhZd13GbTcmaPsx2NSnCJlxyM5MGKOgaabg4ZUdcpA4uXlTfP2zPE2YFtmPQEo5ThnmnJ63zuL0asEKbvyfeD7SF4mlSQw/KbyFgk5F4lmEb2XoLWo4TTKfyvBkJVaFV8TDyb0YhMnNGox65Rh3rrX/hc8tZGb22/Rzw9LKejKrTsP+uwwlcoc/6otHvEtxTnZTS8yMnaZg3yLJGDrDVwi3BdRqShwo3Htn1qe1Mj/su0anRr1GLVt23r/NfggAFlUmuK9s6xHDhTO0f33slgRaa7AavkUWQNH2vBPEUZnb1mQgKgMAQLDytx6CGLKiez+R1aQx0+CZWhqW3mtn1iPnPxltehE7Ueetoy86V8Nc2Mnz1ayVX6Nc3llhpixmRde8Ml8kz6TuP6tN3MOgrP5EmiKkRvIU4dTnNWWIQ46Z1kOwbKRGD54n3EKcH8feIN/P9lJzFKHG2uw8nN8Ym2l+fItSr/DUuL1CsjvaodQYfU5sjJYclDm/XsOZsucyfILUIFW1l4pjzSJNyLmm57Tgke2WJpTJ2DCW/ZeFiJG2R5/3qtAgff/Tf8RpkJK+e6nUGO0rTxE+Oi9DxigAMMwuLpCoaISxPYpFEVtWO4Z+KNbkB8bMIjkwLNc04dSY6h1BpXNku7vI0poGssiJQnH0MsDsH/OEKUKVP1/IcsuLM5MiDARS5sqezPDd8mThu1KrQuUJrlcECDlFjmCnoh25p+ETjs20GEnCM7SLHo6rWpPBXlMqnUU4/AB5EXRmUoQBBs0EWW8cukE+T3HYNmkln0/wpU25BUKEAsWxVeG6vScMpe2VPYQNENXoxfGgkPRz06RRmU63ik8RvvlZ5oxRAECYAsLTz/mPiycLr5JOFla1BNvS6lwrMa1TQ/ClJXuNJgQE32PS/XtXPB1sSa0eIZ1FyI/VlPa82XQDZvTdEHxfooXnsI6+WNodRz8xx5HtTw1ibgEEq4pySl5RAkKEn3PNyE5KFR5xkfBMk/44jom4jDdskp4iPKe/vEXEGkWZZA/DioUgHSX1QBPpIRBzLYmuqhoJvrRhWY4pjTo1BVvLAqP3GlUIyPc1kh4CuGGntPDR6k/fkp4ibPSwOEU45TmdUQwCOzRD5hSCoibyjqnCoYqqWUx8seOfD5RTAudrHhOEDIuX7T32KChqOkoYm9G/PyAcTsG4UzyLkO4VnyL0X0uc4TfDUqcQQNsLjxWrdFljANVWcrVJuWW5EewbG4Ta/x0T7D0otFccKj1kP+Y3mSay6p7fpY1G+1wudqUema8z/WJY7BQCIEqnaDBuETm3at/YpgfBt7tzynJjaC352oe4Fx3kQtCPyl4i4+7hIhvBOvPGSBuN5j0ubTSql9yrMr45Ei5fLLWLlO16vTjM+5YkzKua1ontPuGKaTmmNDrG5qiF71aovUgVatvrMhLGZj5/RyA6DCw/RTj8QOkpQhi8EzO/44szhQCg6ObO8oRnUezVqH1iu0+g4ZWcMkcVdBNwVO96fS9yCgGQRolHxN8g6LhL+tmp0kajHW4TG6Ovf5HRFGFAV4udQkCuMQ6kXZ9Eep1Pil2Hg1h7FeVQjRfxX/Vic0nBvkVEvPeQ4fHi4703xiy5srSmofgU4WfiRqMbWiiVlX27UymTnJPniQu5C2K381DQLba4strxNOaUU9iwU+xVkV75Mu5F9igoe/Hh0sGh436O5e0xXi/s4aDt2QPEjUZvXZsVH4Fh6WK5XYT8UCNpbKY49ogYBYcI7k34zNoc8p+QVE9BkQ/j6G24FxmkCOpRRzg4tHhoDLGw+vM3ZXYjcqOHxJm1/43XJivbtmNmyfNwiprdL47NfPdiLD4p6OGzAlW4ZWQuKQ2GXpKtRa18UNm9B4Sg7d+ulA6n+PqNqKLDWDRE3Gj07pbSFGHJYM7arjg5jjycspceKVbut/wVS4Gxv6tAaaDWk1M/KyF9Z3d4Ub6Apajyf8yhVaWAL3ZjCxSeadpns7XRvKJbxf5lH2ukrta9WWv1oKBLSRwRAsvz8sSjNy6KIWTg58slC1fQZafNnSgGUQ+JjGjoUWz2rtjMS2LsDI0iOpbn5Stpo1HpRmd5YQ2VrTA8ou+3eA6YGr5Z3PUJv4nOAQVwgsQhJf3btTlkulk8WmJcWD33+uz4INna7+mCvtIzTU9EOdvONLgEhSnC68TtOuG6XVnz0Vn5Z8ZTnKnsbR2s0Mjm60qjr4t4bR2RMezAo7lzwN7w16LjV+jAM7nVNiBpxkgPwis4KqJmMPyctNEott8pbjT6WjbbxTpwSVyuieFP5Yfs74l6aWDL/UVtgFDDW1yaM5nCojYyFGr1/l6GwqFig/TlCKJjaU0jcW+nT+QpwmbZrCNUsL+Jk5P/J04W1lwYLc8O7CfhrobKN5H9lCuyJpzqiFjwyd6EQrKbhXM3lWqxMbwSM3yuGMhnsTgqc1lW+6Yj5MXlFLKlPxqIYzP9o7EB2PLqmiA0UPRLbG2OgHCSsB2Agrw32Ni9BoWGXxcj6JqwomP4c7EKqL9aWGpl+DvUWS2O1PBKfLuxvPs/aHgzCgqB2fIpwraUiHAn54baIPJ3E6MQ7ue9KFNhuJ/U9HFmh+EL2aKOYhg/KW802j3LA0QcuCxO2Ta2t9g1brUpsvoCZj9/IO0hgwpOWsnW5ISoiSdZoYIz1+WKik8FZxbkS4dTHEF7ZnAM3ybGYG9jpFGZu7M9xEdB9zidLcNzhBPhQMO/I29HwEy8q624k5MDTV9gtu5PrlleWQuF5g1q2OdtZrOXpAwN3yjMiWsYv4foWF6QL51FmPeDUBGabKYIA06hb0mcrWgND5ePiJkWkRfAzIbvku9CGuDob5jZ73aJNXyRvPxCAwycwbx3+IZkt+0nrZtpuqGqT2eor1gR3iCPyhyX/bmuGl6L0x61dntbcZi4R2kkyAAzW15TF8XbECqAAZ+UMrP1G2spyxTlvc6NY/omKnAGfcfMbPwm64tK8wkrwxPEOPpXFbk0/Jxwb1PYbrs4RfiyC2YrO3BlvKEBwx/IYzOPRLo6lF3qynhq9jQCdLt5erHrDdIT43mzGgAOfWjBXmKQ9peiUM+oJDqW1jUWnyL8WByV+auZC1qNKDjAxs/J08WR4rrLI0SKkQGA1KKDSuI5Za6ZANr+rUfnNg0KfNnkHmMNjFyTNr1PPIVIqIhB79/7wE6t6+RnN1pOvoL0Xl/9dkip6LyCoh4zVBAgbJ2zJkjHv5z1lrBezerLXtDZr4lELvypXZxDggj/OGAHCI9VnjYxPEPKatqsvvLZ+LiglGUAgBq187NoRyDV+qZJxLNqpAZ+Gueq0AIAqNq1fNkEofYf+Up6J0ZZffu9Uixd+TSY8j3Jonr4BmFLC6g3vyULz01NOtYVdcnavnVWvENSjTN2iFDItH3/n+EvX25kLI0/OKW0k30TIm9N5KYEhmfreFeFynFc0E/nqDRPjIprqODlO5mN3/j9zDwKhBx14kgR7u7mjjkLDlwVdxacjP/v4mRh221hnWQIRq0T0miIKoukVd21HC02c0lCq8ruopTyqePTPbbN8HvyiEK3N4vKfvTV0eIWudBbmsfyxxOcT3N49BDLFDcnZzpiTg4PuzFBRax1c8sc7MKJUDsaCC2tqqNycOCEhuPSPjvR8EA5CqHN+fc+8/CV3cUzTlH7pClCS78WuuQlIRQs5wRiM4PFsZm8ueG4AoErveCS7SiFIGTDD+XgqjICQkuLxB5IIBwq3qc1XJ9TKcKAI/t2/FWZZLfsKzbtjwhXEQLBOrhjck9eY4GQbGnPHERhJkDIhkfKWaMcR8cRAlDYNrdShAGncHACRcSG35UbFU+HuQEEs2q/FmqsZiBkyzN1zq0qMyAku7NjuuIhGj4SnyL8s6l7/CANPRKpkzB8ijQ2oxqs2TNZCCH+8eisddlJGwjZ8IicW1VmQMiGP06TDtJwptwYvcRFpgpCzRUJcN7Ssjrik4Xn7skaCIm1Ur9cM91ig5CMv1fOGaSZASEbPjUtrEFVb6X4FOE34CZLRcG7iRxqiyP2oOHLPe4AoXhe2TDHIqSxQciWf6utlAfCsBv477XSEZfU8LgwvEF29/6uGsXuwHWJnJclU3qw+PRq511V3eWQXypqPZ6xuo2QVrbz86T2nsHY8bCG2t2ShsIcbXtdJZ6iOfpXx01NpRlmghN/wzcE3xNKBh1yFt6/Ry/gymnTO3LLgRJoQmY/DwefpwnDKqJd+6fcIEXtmyNuNPpLobv2R4SafzAlZNpfJU4WFv5ShT9QWavyaTmFQhEIyZiBubW3ZAqEcXSLiefhh0stOsPHus1f1/BeQv1brN3UUpwsPDYaCJnsjkNzKYwhAiETbT0op4IzGQMhGx6UYs5ELJAMd/MXXfdaHBiWWBMlw2/KYzMvVUYhVDUQ/mibQ/IqAyFbXto6l1CYORBaWlE3tQahhg/EKcL1TV0XCNRwWIInqo34+KrCZn9V6mgEe1zq1+a5I69CELLhBU1yCIWZAyEbfjCljNFwhjxFeJH73glC7dUJOYVseXEtcbLwskpMgjBdIRrmjLxKQch+nlUXlAfCMLGZ4u4pZAyq+qvEKcKv3ChnCj5MsP2l4XvFBil+F3oTCCOvM5vmCgrFIGTD03Jnb8kgCNnw1ynkiwPjxKcId3Vx47bowA0JdtYlW3yAuHXPgSUhjjOE0xrzW+ZINFEOQvbznJzZWzIJQvbz5Snji4bD5acI73Tl69BwOFOi+9l3StyG9IGQzQrCXmxh19xAYRwgZD//0jlH8oUZBWEcwfWYr0PX+FWeIixwZQkFQp21iTLfyGZ9AgCqWkuCZjuEv9ifx4CD1QuEbHht75xYVWZByIY/SVH9pgOPSo1Rw249OSefIxXGIN3QTNyK7h/Bu0CE91J8EaCuXiBkwzvPhVyojs0sCNnwTSkxfDScJk/Tu/YMuQM3JTxuxfAr8mThhAAKIZK1wI9p95uk8YGQLfMDkAOOYYZBSMZ/dAretYYOm4U5NkvrG7u1ql5Dn0SdQiZ5mwCFrbdWJAshomblbzuAVtUKhEyWv9gPXH/KN8MgZOL1HZLemxTWnS9PEZ7v2r0Qoe76hFFo+bcCcbIwcIofogQyNl0ILleG8YKQ2c9/nuF6ZZhpELLhBQ2SzBco1F/KMfhfF78ChM8SH5QnbxqC2plZfh+Idj1+s7W7PcP4QciG+T/Nwd0nDDMOQjY8tU5SuFAon6ZCdldnF4PQgdsSn8FJZpf0hKSGQ8unKkF0423dZeBmmzQBEDJZXvV/rl5VFkDIfv6mZhLAUAgviyXX8O1utkU09GVKYjv7Wh6bGVumCiGW2vi2j4sFNhEQMvuZP+sBLnYNswBC9vPkxgk7HxryXo8DgwsK3OyWI9T/MykUXiQ+WVjeBgRihntofBfXwjAxELK1vHtsGwBHeSAMLZRqlyAKHaj/pdyCM3SUu51yBf9NYnq6teuaipOFZQ2xIDbLePeTHQCUGzevBEHIbJi33tfCpavKDgjZ8Op+iTjLqKH7T3FgkMe7PDDmwO2JO4Vx5UDLp8eBSGC3je8JANp1dUYJg5DJz7zh0S4A4Liveio7IGTD/qHxx8M1wDnb5EJr7drGLm/5o+GYZNhPho8WJwvb7bAkASGTYebPzqkLAI7G6gHCslXtfuekfPetKlsgZEv80b7xxcOVhnrPcBzWm5tThAGparApCaeQrdzp1XAzGxEIy2G44qHDfQCgXKQ6kgFhmTbkn+84CABAu0khZguETIb/vCKOCIDSACctYktxYPBL9xdLIHyVhFPIbPg2cbIwfx4bEL8ew8wL7juqbhnzHa1c0B0xORAyk7HMNO3mv/sAygYuuGFV2QNhWTy8F4DWQgh2fovj8Z/I7Ozk/sPVDtyVjFPIZIs6ibs+HUkG5U0WiRwAWDt1xsxFWwJBVoBsCi1y7V+ac1JPULaqRZPnzFi6q/yiiJBdJGrb73PKkqgyaXp39A+A2nL0+DoTtBt8WQ2KB1RW3zWywLi+bNAe+3lSUmX1l/3zRMhip+TFC5Hjk1ilAGDdosU/Lv9r3QY3jDhe3ZIxWbEDDQC8bMnP89esWVvELljVYTMoa/rCaih975n/AWikCHPtlWILcOCl59eDuMZLk/rfUZALhGubJYnCc98Q6915GK/IEXNZ/Iy2bd60ZXOxv9RkkVeUf2HNVFyIqDwcUbxt86bN20pLS7MJRfS3PY2zqC6sBvjfhA/WAoDDwJWQiIhoAKDh8eee4ICNz5Mm9cV8TbmAwguSAyHDhpekL9sciYkIGxOwyr25vjEWxcxQ7VaVqHGgEDZP/mzSMgIAUOX2OQOXIahVnwH9mkO8EPQooleVONgZOPumW4qPeTAwQ/ZXlf2yeQsaoHjh97N+Wb02lB9Nm3fpdcgBtQGIE4EgUW7gIukILst9NYUMHnkUxVeGLes2rd6wq6ikoKCwSfMmTRuXQdRTgm7QhB7tBThkwj3QZhk9BHog9CjDznKFgY6A6OHPA6FHHlU38qKBHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfLIA6FHHnnkgdAjjzwQeuSRRx4IPfIo98nxWFDtqWLQLgKm7lKQ1om9XH4bdDdLE+Eo7/lLb1Kvi7ETeEmJX4SYdfDnREmMm2diFWI4ESGqOBciWglTyCPbSveMeu0ohCl5sHAsjY+jxKADN7cB/nkgrM4wthoBwG7ZVlysCwob1AYAsJAIDtkqBQC0bUtxMef56jbID/k0lWRBA0DJhq0lmFencSEAMCn3KEQijQBgNm8vLnEKG9VTAGCFm1HZ93b9taNU5ddvmAcAxAo9ELqYTFH5u0Gq6UtMCWqAFbNm/vb7lmK/QZ+vRvPO3Q8/sD6A0XFKNZMGWDt3+q+LN+72+0HrglqNO3bo0aN1+V2iy97OwBPVyI/1zKBg0/RJ85ds223AKai1b/dD+7aP8sD+IoH8s64V/g8luwK/rqVFLAUFsGTG7F+Xby02RvlqNep+yBE9C4AEdrPVAKsnT16wfGexRaewTrtuR/ZqVfaxB0J3ktVfXarK3o0yj55h4vbdmTSseX/i97uqfN7qyLMG+MDqOC+1+ZN3pm2p+oda3Qec1rVMMiPLrfrthIr4Q+mNg6MvxGqYNf6ztZU+yz/83EG1gMLdwzgfXe2zsR5f2fZf5DGG+fVjD+eZcnPw866kJLva4nc/+sFf+eOO/7xw/5gMZdLwxfhvtlb6sN6xF54EhAjskRvJ8PvBl/UC++P/Pf9yRX0AUI5WWE7KcRQAdBu3nS2JL2WZ19zaquqllHYUAPhO+ZbZRP31j8GFjIy6ELL88+mV76McDQAdn7Zh7+Hn10S7SNtipnC/viP4lblsBSz9/pxCANAhz6cdBCi4fHkMhlrmr48o+2nwlwoADn2P2XogdCsIP1KOUkop5VMvxw1CwxuHFQLoPc041Aqgw2vRkVP5UiWjG4a9FKB2AOCMhdEE2PI8VU556p5oCyHisTUAq94HtQY48qfwMHpT+VQsclSXCCAcpfKUUkpppX6IBUIyvPIyB8DZw0FVDkD9p5kpGhNKhgOoPZemAM5azx4I3QrCDyusPA0vxQlCsvxJW4BIjpRyAE5fK7ym4dl/A3Ai+TyoEeo9F0UCLc8LpsPujnJTsv7LAMJadUpD7XfC7Bp+fgNi29UKOkcA4V3lGToEiAVCIn69WSSWogNwSUk0HmzsByrsk2oFrWd4yfrqmNtQdw1c5qCN4O+TUXpi78mOFVzK6v/0ne2g4YhfYGfrFZfthmRjC0zqwvEO2gghSX9NyGaIlJCvO3e9A+FZygad/wwqjcQDxi0nfu0jGz5iClzLA2H1wyDz5SOVMlFgQdZZccJEbQQhmXsv3aVNVIQZH8y3yYu5vu0NX4QbIeI7AyiLospq96njNEbmF5v8D8/jSJseXPS9zx8patTkq24eCKsdBkldNN7HVNmt0lpXcmaMKh400YmFQqtH3a4raSdUe1xL+w/+ulayesrq7+4LfRyldcALRUUvDDTZxCCXnP6RL1QLlrEh5JF0SY1jIy7tiY9CMIgqhH+Kan/YyXhla9WNSA9/NXTfVcqyDf4zmDrgc5sdHl29WOfZO50Q2VOKqOL/NJT/U9v2H9ZNWk0pcz0ENAkqW7aHKCQG1GbMBREEFZ1QL42CO0/Ix4p0stuavvTzSjDiCjY45bd0zD5v9WYMr0XX36Vs8Lfl/NRgARDy3j7MOB4IqxlZ/cqYEJWigAiat2xc2275c+VOgiCmSJX835wm0dBj9fRrdRCDqCxBg9ZN6kDRpg0rLYC2AKBs84/2sTrpp/58bkBSFVno2LpBydplmwAUaXPb0EjKosREUOaV7OMtyW5ro18PwaC2Fuq1bVrbv/GPFQa0BUBl+r7WKsIzWuf5TYEXosj6OrWqu3PNkiJQDMq+NMA4XgF3ddODatm1IfpOW+hyxoCODQEAaNUPEz/eAapCXZCz+t8TKVowYufFfh1yKdvytJO6tgAAgKJV0z74wipmRXU+7JIKe+rFQNEJUuEV53ctAIC1M1/5kHz+q+4x4UGuoOdIX1C368+mVSxODW1AgeuZpk5yGJx9e9B9RmV9p57dsxUAwM6F77+yGgHAXvGEz4a/CWv/60gBDLa4+vSOCADLv3tpMvj8T5xtnDI33qPqk6IwfFJI1F5Dmxd3MTNZYywz8/IheSF/duCdKOlCwzeG7NEaGjy4gZnZGlOWmP7xbACNef+N/nCiFAXxpiYVXqWCdj+U3YaY+Zv94WwywsqC2wIpB70x9reFKQqy/r8HeYYAZ/5UwQZm/msoIKhHOeLPDc/G4NL6rmFmW/YuXq0Po8r44YGwWoHQ8BchAqPh4s3M/nIZJmsM8/TOwS8o7LCLIgm4pcWFwfiLhn5LmU0FHMgay/xWQ1BvxXg2EQgtTw9EdlTBbC4tgzkZw38MK46SBid/kIr9Q4MgXOwvCf7FJANCP78YisG8Z5jLdzQm62d+W9X/lCNvE35+puLniK02VSzNGsuTby//nWeOVitCvic0/D1qBBjtBAL9AES9Jp86TdsKQ2vJ65dFsiVZPbg74Mtoe/Hz2uigMCIA8Vn7//O6s/y+5B+bYTGUu4TaHt2z4pKowbZ6BDhy5BWd0BhwaLTSSVFKg3XxA4ECa4TC9/pb1AEuKLaDajU7JIo9jrCoYn/R5oIGFUtTALZPn/Lidy9FUa2iMmratEB8Q9tbRxiuXOuiHNP4k2428NbxiRCvr4ontPptDF5q0H+UrVI2o7Tt/uNg8qVC0mFDUGg7Umj+gy1n9SCTxU8XBX06fqW/PxTrgA6deAhFVWUbK5L4DO0rLY1swEz1qDrRS6wCwDnx3jBHgBxbb0Igq2dx/nQMH5shmLCjAp/Kdnkh3JElTXU4RQK0K5ho3FDpkqize5hQwQuBkJG215+xh+JXNqrORdgV/OfmyjuiBg+E1Y5Yb/+sIjiPXPcpDncaVpsudwXERsG7EYqtFE8MHnPDp2uFRZtKmZbKr3gMC99ujVlEkMlo86rJFYUPitrfFUbp6RhH//OC+9p7GHbL80BYnfITMGudqtBedPW+Nuzb1XRVh4q/EHxjHQ4rfMt/qBA+Tf/sGyETmCIMIjQLuqLr/2Uda9ktLP2uqMIgQL61BsW/4mYVXCI1faRWYZbmgbA6aUL4X8ULRVvrygimIlLhlRVfY/h9UVhVyDCruEL4GIdU/grZPShZzHQOqAhSE477Xmu0xg04RPgukGCwrQexjv+ddAn+W911/jKtsSq7PBBWI1LwYwWiNBy7TyR/TcHpNQyWG7D++UBhZWd2QPho/96VTwyV1Y9WIkzywbu2CogiqUm9T/tgs3aQDWWdpXZBBX8UnFIzfkWo4HBdzmxgUq8dcMG3u7RGCsWhl6KoRopQ+RcG1dpAjhQwULxvz8nlQVSEX8LalAp+g4Bhe7wTGoNnnL/KV3krR9OrYTLuIdpaJz+pg7rQvv9+i+NO7N3KqWiFlDWW4pZlFXwg6J+AblbUpffUQMSadNGrr3bs379XvYqWVh4Iqxtt2FDRF9TqQyI3H7LOoZMrNmdYEh7PtCIYWe9V2RjVd72/xw++OCGpMmnkwS/4A4EgQsVrX365bu8TT2wLkHRhalIgXL+lgqVUu3sifVBZ3Tgl+DOLihYvHte078B+zcv6Z3nmaDVzCTcEwuFcv020d9slqDHXh4+uFG0K4Fm1q/KVQl2lqYSjk9zMFXW80waD/2wJtd72+bXdB75nNFAWWbquYu0ILZslEojSduD/mdClsdLqzwkXdL/wf6jLTmN4IKxOINxmK9okQsO60aINrYJqbicrDnep4sD/1GpSRUzIUhVKOjCj7M3nloZWA7C1qPWuT0/v+TIomz2mbgmCsLGPEjGNFT/7d78PK7EPtd70ylF9v1RIHgirGZUEt+o6Ktq2XTeoCUvCJ+VCPs6vlf4nR8WvXF6lvoetRa3mX3T8Mp0tFDIUh7A0sR4eCHU+PdbPeo+l4eT+l29X5IGwelGI3aajikXIXyM0ZaCQs7yZcMoQ8Lnnmhp2KkkkW1LOV4fP0ORylkZdGjX6fESh3WNprNX4Y/9Q5IGwWlFISdXuKHMaGEJaAkc41+0Lipy/GDKCQrp8zuD6hrCysJJx1p/0i8oOCjFY71KptC5eg9Q3avqgAkOqcnWNJd+cgVuAPBBWJ6oJAa9lU1Tk/BX0dGqEqz1DqBUEdNFmyETeHJVtNXbBvQdyVRwaZ9N5xdlqFV876D1vTrhACNke9PaPN7QnS6rS0vy+Bdco9kBYfQihQUFA121aG00TLg2aQA3CBx/r1K74sipZU+VSyimjVJupmm2rW+d8O7QLGwot3DbOvGcxS25h4wr2MKzfmvBOgJqo84PzP7h0HzIU2gTYr9+YpD0QVicQNqsTQM7uhZEj+wpCWtPvF/47ea2C58HnVQHhDlNijDEm5bhAzdY5esz8aTd3YxtSIkb4eLHmrLC0eV45HxjXLU/CIlCKTI1Txv/82b/2pdClAY7zkvXVCoS12/xVHs5X9O2JERWh2jU9cNgiNGUYcimr288o98MYvh1W6QgdnNXBIQBWu14qSrWViJoJfL17j5r+2jvbMFCsgktnHJ2NpD1Ck32Wlq9RmykHJeO+KcUEdQYMKPr2xY9NsNMPf/eHpwmrEVnoFqjYh49LI+kOy1NWKd7jJ1Us1gMDaggmrwk9gaPg3EdGP/TQQw8/OKZ2OuRea7bG1/f5H68MBm41ToWsaEIq7ASB4qL3USW/NFvzpPdmDgygmXHrbA+E1Yp6B3SHWvxFhOO6gPhcIC7DDQ8MGyFH6FWhLFnveLWywis7RWHsljThArXD1rZ5+vW8isJR5oXZaYNP0Cuwr+HU+Ul7pmU47PHxnQEUIvzkgbBa2aN9C2wg7Hkvh1ceVs/+qKIGReNh9Sl8AfeBrSuidoxPbK0E6MApijQuRWvyn3NH0Pxblx0QIhyLgc3IPBTW+qa4l2btyEEVtbYIazwQViNS1PZvFRaT1d8/FbbQhIGGVpytAeZTwssQ2prHV6hIUmtGZKRyjCtVvylN/6pbsadAUXZAqKBHx4rNyKi3Joc79K+IBUsL/T8NNCSI5yIPhNWJCM8J6XN/09wwIsNGjwi0W1NU7+SIhSDnBuBp9RMTI000Sa36q6RpUNVvE4BeXlZ8QkCbNyhor9t/bXNoDz34i8JYypCxcs0Pqla1AxZIvgfC6kQaBjWmwKH5otOXOFWPpxP7nrxPB7uHDWpqw2sYzX16BCLphBdO8vk56u6evB6EkgdNJaeLzbbAv+tmzcS/sLCCRaQXnm8q2wTsV+N7jopVYk64YmxlfUnFJYF/1/NAmAsKzlpThcIfW0Db4KpA/QvplcdMcTD0dDpZpe6+JiAOSPlDI1p5pG/gID6KTn7bV+lSQAbrpdJCZIIrb7rU6uBN/Dh1RXkoH6FNdjQhKNvunMBmZPXHg4pCnpAt+yZeXXxn/1VRx8eR2nHOkPtVcMoj+9XHJeXBa4b2XgfuHOjAPUE+o5c2NQ/G0RXk3b2Tmfx+Y4zxG2b+6UQIbav978ht8MmaQyu1f796XeBSZdfyv1Sz/JSrgq8iXUg8qdfPwyAPjl3MbMsel3lN5woeOPB0zC7khocHO3AvjT2DXtiB29KymqEs6zGLmYIMHa1AaWj1CZONzMnSEyEPLtnEbPzlv5tZXwUGv032kvWuJ4aPNpZWtVics+uF6yeBtsEDF4b0iSgd8dqV/9yv4iXz9y++uisYrVHUfGTkE3JIekwfwECzJ3zy/SsGdQnICy/47K0FKVylce4f4/j1N4cNOX+/ssWaD25cXu5soVF9snXWQNk2t98ScK6tnnvEZVd1L2dDyZejpyMS6NUDb79LRagmYNIXfeaUqv9MuuHMRmUf7Xjltm3lnFXU+kBkT8rdSFZ/dErUkwMLO4Wt3mDSp7/nhM4Qgjo9e3VoXtNuW/HrtJ/K55mVh0HMxNOilaFYfev9IaEdbSHvkN6dWtfE3RtW/TZ3oQ0OeFL0Vb8IVyI1/6CKjcPcfXukhvF+3/NXOJZBW6h9TJ9O9f2r53/5U+AGmnrMjNlrxurrHyl7XGS9uG3M4hbjjLqz4vvww8ERv89ER08L3brAOazv/s3zdq6c/82icn4q5uOe2y/SfYaMdQyAttD0+L+3r128fM7nqwK7m7aXjvfMUdebo2G6mzm61uII9pO1GzuGFiNWPgwYerLUB9dHN/HI+I+FSsMeKoduVEggP0lz1M/vqTKUhdxEqaAR+GzsmThpMkeZLS9rEhJDDmVD4BHRgeYT/RT2NneX3ybkVQTfg4IZ3imKHAnM7EERrSdoOLFRyDw/sqgdjYjKcRSExHN8/tMfjF6OiUq/3TVEdbFF5WiFiNpxFNrUHfEj53/nlpcWsEXtKETtqMDgXWU7ncfZa/ekbJsJhcFGylzB0dBHZJO3bvDuMMEjcp4bUa5GyWLF7wLvwaFTDvPOE1Y7UrbbJ41CJ1aWz8MjExrcRMd/8hsQw8RDbvh510rdDqlsNqE1hlLox5Cac+buQK6NrSFmG3xaVPBYDcpi50Nt+75bg5yqHLWhDFX+wjdr7+mmk3r3Kh3gFVf9nbJ1HmHvZH31I20P/aajcaIKrWZz8Tt5MYtQFO3zTR8T+7ybUslBsvTaDfkR9So6ZkT/bPY9BNDmxE+aRWWpJvVanz3HDjD+dRlFZo5Cfr4dKQ+E1RGFB0w+tepQtErvXtv8h//jE7TrVbbp11dbitpgG7UylFSUHZ0XDimJ1MlGof+aUTbLcuqYo6ccZTgSH9Cx9T4IF+RCbvx+C78T4ekdsk8MstrThNUThU3fe2qPpkkBzGiyR04dTqJiTE15T0zsaDmSHKHWbOnglw9LxmdD3H/Sv8mGKwhXDtGox0lhllnq2PZf318vPB/QYXPo5IFGh3XRj55+sqFwP9PK1Hn9aqu9bmvuJXSiUgxrk6+aO7i2IXQqbd6otMPWdnt5Uk8rlGvF9rS597YwBE4VPYBKO4qtrX3mR7MuKETJQiJJG1KdJz871FpwQp8KlYNkDvpmBAk7XyshexL5viZ986yLCwxhpWcEpTWbevdM6W7DGwNo9/1wfHtDao+lWTp++jll2tPLBrg0RfFOdKH4LUYM3jAvH9ml3GMrS2yU+R5Ov1d3cewAfuVL/TmmR6VL6fKEAtTr//TSsq9EjO/PDT70rRETDWTYvNy7HNtld0AAgG5P7Ipy8SqPeVXwTkskKYqbg9//Pvb3yc+88Ka2Zc+oQjja6qYV0Rhqibc+1G3PpR3+bgXfvGS9O4lxxadO5HfDvjPrxnDpmDSUzPhq8u/rg5/59j3g2H4d4x7vwKSB53w9adEfoU9Up3n7Hr16NIboQ1sYN02oaFZTcvghkR/aaoAZn339+8bAJzXbHnXSUT7xwzLOmFMW3kFW/1cnpsfLOHd6IBx0RiOBh0ysoWjq11OWBp9Rtzn05BPqQnS7wmrwf/v5pOU7Ap/U73jsSYcBl2cIPRBWXyJyAGDd0qXL/9xeogobtGjfpkNNAE7Aw2LrAMDmpb8vW7+1GPMKGjRq3qZp63wAoJQF98rGo6xa9PuKjbtsQYOWndt3UgBGo+tY+sey31f8taPUqd28U+fONQFMLBawdQB4yaKlK7fu5sLG+3Tu0AZCtsL/B6Qf2o4Z2eoUAAAAAElFTkSuQmCC",LR=3.3210;
+/* Pick task label, 4 x 6. What the picker needs first is biggest and on top: the Lenovo part number with a full width barcode,
+   then the handling unit with its barcode, then the location with the units to pick. Created on sits in the header. The
+   Microsoft part number, warehouse task, warehouse order and pull ID follow underneath, and the bottom has two boxes for
+   the CEVA QC and Lenovo QC initials that sign the pick off. */
+function pickLabel(g,w){
+  const W=4,H=6,M=.2,o=[],cap=(x,y,s,a)=>o.push({t:"s",x:x,y:y,s:s,pt:7.5,b:true,a:a}),rule=y=>o.push({t:"l",x1:M,y1:y,x2:W-M,y2:y});
+  o.push({t:"i",x:M,y:.17,w:.4*LR,h:.4});
+  o.push({t:"s",x:W-M,y:.3,s:"PICK TASK LABEL",pt:12,b:true,a:"r"});
+  o.push({t:"s",x:W-M,y:.46,s:"CREATED ON "+(g.cd?mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):""):"-"),pt:8,b:true,a:"r",mw:2.1});
+  o.push({t:"s",x:W-M,y:.6,s:"PAGE "+g.page+" OF "+g.pages,pt:7.5,a:"r"});
+  o.push({t:"r",x:M,y:.68,w:W-2*M,h:.035});
+  cap(M,.85,"LENOVO PART NUMBER");
+  o.push({t:"s",x:M,y:1.26,s:g.p||"-",pt:30,b:true,mw:W-2*M});
+  if(g.p)o.push({t:"b",x:.25,y:1.34,w:W-.5,h:.56,v:g.p});
+  o.push({t:"s",x:M,y:2.1,s:String(g.d||"").slice(0,60),pt:13,b:true,mw:W-2*M});
+  rule(2.2);
+  cap(M,2.33,"HANDLING UNIT");
+  o.push({t:"s",x:M,y:2.63,s:g.hu||"-",pt:20,b:true,mw:W-2*M});
+  if(g.hu)o.push({t:"b",x:.25,y:2.7,w:W-.5,h:.44,v:g.hu});
+  rule(3.21);
+  cap(M,3.34,"LOCATION");o.push({t:"s",x:M,y:3.8,s:g.bin||"-",pt:34,b:true,mw:2.55});
+  cap(W-M,3.34,"TOTAL UNITS","r");o.push({t:"s",x:W-M,y:3.8,s:fmt(g.q),pt:30,b:true,a:"r",mw:.95});
+  rule(3.89);
+  cap(M,4.02,"MICROSOFT PART NUMBER");o.push({t:"s",x:M,y:4.27,s:g.cpn||"-",pt:16,b:true,mw:2.25});
+  cap(W-M,4.02,"WAREHOUSE TASK","r");o.push({t:"s",x:W-M,y:4.27,s:g.task||"-",pt:11,b:true,a:"r",mw:1.25});
+  rule(4.35);o.push({t:"l",x1:W/2,y1:4.35,x2:W/2,y2:5.1});
+  const small=(x,name,v)=>{cap(x+.1,4.48,name);if(v){o.push({t:"b",x:x+.12,y:4.53,w:W/2-M-.24,h:.3,v:v});o.push({t:"s",x:x+(W/2-M)/2,y:5.01,s:v,pt:10,b:true,a:"c",mw:W/2-M-.2})}
+    else o.push({t:"s",x:x+(W/2-M)/2,y:4.8,s:"-",pt:10,b:true,a:"c"})};
+  small(M,"WAREHOUSE ORDER",g.wo);
+  small(W/2,g.pull||!g.doc?"PULL ID":"DOCUMENT",g.pull||g.doc);
+  rule(5.1);
+  const sign=(x,name)=>{o.push({t:"o",x:x,y:5.2,w:1.75,h:.62});cap(x+.07,5.33,name)};
+  sign(M,"CEVA QC INITIALS");sign(W-M-1.75,"LENOVO QC INITIALS");
+  return {W:W,H:H,o:o};
+}
+
+/* ---------- barcodes (Code 128) ---------- */
+const bc=new Map();
+function bits(v){if(bc.has(v))return bc.get(v);let d=null;
+  if(!v){bc.set(v,null);return null}
+  try{const t={};JsBarcode(t,String(v),{format:"CODE128"});d=(t.encodings||[]).map(x=>x.data).join("")||null}catch(_){d=null}
+  bc.set(v,d);return d}
+/* Bars are whole printer dots wide at 203 dpi (the ZD421), so the scanner reads clean edges. */
+function bar(o,d){let m=Math.floor(o.w*203/d.length)/203;if(!(m>0))m=o.w/d.length;return {m:m,x:o.x+(o.w-m*d.length)/2}}
+function runs(d){const out=[];let i=0;while(i<d.length){if(d[i]==="1"){let j=i;while(d[j]==="1")j++;out.push([i,j-i]);i=j}else i++}return out}
+
+/* ---------- draw: SVG for the screen and the printer, PDF as the other way out ---------- */
+function fitPt(o,w){let pt=o.pt;if(o.mw)while(pt>5&&w(o.s,pt,o.b)>o.mw)pt-=.5;return pt}
+function svg(L,pr){
+  let h='<svg class="lab" viewBox="0 0 '+L.W+" "+L.H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Label preview"><rect width="'+L.W+'" height="'+L.H+'" fill="#fff"/>';
+  for(const o of L.o){
+    if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"/>';
+    else if(o.t==="o")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" fill="none" stroke="#000" stroke-width=".012"/>';
+    else if(o.t==="i")h+=pr?'<use href="#plogo" transform="translate('+o.x+" "+o.y+") scale("+o.w+" "+o.h+')"/>':'<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
+    else if(o.t==="l")h+='<line x1="'+o.x1+'" y1="'+o.y1+'" x2="'+o.x2+'" y2="'+o.y2+'" stroke="#000" stroke-width=".012"/>';
+    else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;let p="";for(const r of runs(d))p+="M"+(B.x+r[0]*m).toFixed(4)+" "+o.y+"h"+(r[1]*m).toFixed(4)+"v"+o.h+"h-"+(r[1]*m).toFixed(4)+"z";h+='<path d="'+p+'"/>'}}
+    else if(o.t==="s"&&o.s){const pt=fitPt(o,wSvg);h+='<text x="'+o.x+'" y="'+o.y+'" font-family="Arial, Helvetica, sans-serif" font-size="'+(pt/72).toFixed(4)+'"'+(o.b?' font-weight="700"':"")+(o.a==="r"?' text-anchor="end"':o.a==="c"?' text-anchor="middle"':"")+">"+esc(o.s)+"</text>"}
+  }
+  return h+"</svg>";
+}
+function pdfPage(doc,L){
+  const w=(s,pt,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(pt);return doc.getTextWidth(s)};
+  doc.setDrawColor(0);doc.setLineWidth(.012);
+  for(const o of L.o){
+    doc.setFillColor(0);
+    if(o.t==="r")doc.rect(o.x,o.y,o.w,o.h,"F");
+    else if(o.t==="o")doc.rect(o.x,o.y,o.w,o.h,"S");
+    else if(o.t==="i")doc.addImage(LOGO,"PNG",o.x,o.y,o.w,o.h,"logo","FAST");
+    else if(o.t==="l")doc.line(o.x1,o.y1,o.x2,o.y2);
+    else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;for(const r of runs(d))doc.rect(B.x+r[0]*m,o.y,r[1]*m,o.h,"F")}}
+    else if(o.t==="s"&&o.s){const pt=fitPt(o,w);doc.setFont("helvetica",o.b?"bold":"normal");doc.setFontSize(pt);doc.setTextColor(0);doc.text(String(o.s),o.x,o.y,{align:o.a==="r"?"right":o.a==="c"?"center":"left"})}
+  }
+}
+function makePdf(labs){
+  const J=window.jspdf.jsPDF,f=labs[0],doc=new J({unit:"in",format:[f.W,f.H],orientation:"portrait"});
+  const w=(s,pt,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(pt);return doc.getTextWidth(s)};
+  labs.forEach((mk,i)=>{if(i)doc.addPage([mk.W,mk.H],"portrait");pdfPage(doc,mk.build(w))});
+  return doc.output("arraybuffer");
+}
+
+/* ---------- screen ---------- */
+const isOpen=g=>g.st!=="C";
+function shown(){
+  const pl=$("pull").value,fr=$("from").value,st=$("stat").value,q=$("q").value.trim().toUpperCase(),nw=$("show").value==="new";
+  return labels().filter(g=>(!nw||JUST.has(g.k)||!DONE[g.k])&&(!pl||g.grp===pl)&&(!fr||g.cd>=fr)&&(!st||(st==="open")===isOpen(g))
+    &&(!q||[g.pull,g.doc,g.wo,g.task,g.p,g.cpn,g.hu,g.bin,g.d].join(" ").toUpperCase().includes(q)));
+}
+function fillPulls(){
+  const cur=$("pull").value,c=new Map();for(const g of labels())c.set(g.grp,(c.get(g.grp)||0)+1);
+  const ks=[...c.keys()].sort((a,b)=>a.localeCompare(b,"en",{numeric:true}));
+  $("pull").innerHTML='<option value="">All ('+ks.length+")</option>"+ks.map(k=>'<option value="'+esc(k)+'">'+esc(k||"No pull or document")+" ("+c.get(k)+")</option>").join("");
+  if(c.has(cur))$("pull").value=cur;
+}
+function span(){let a="",b="";for(const l of LINES){if(l.cd&&(!a||l.cd<a))a=l.cd;if(l.cd>b)b=l.cd}return a?(a===b?mdy(a):mdy(a)+" to "+mdy(b)):"no dates"}
+/* With no Pulls export loaded, the list opens on the latest day in the task export. */
+function setFrom(){let mx="";if(!PULLS.size||$("scope").value==="all")for(const l of LINES)if(l.cd>mx)mx=l.cd;$("from").value=mx}
+function pnText(){
+  const n=fmt(CPN.size);
+  if(PNLOCAL)return "<b>Microsoft part numbers:</b> "+n+" from "+esc(PNLOCAL)+", used on this computer until the page is closed. "+(PNSTATE==="denied"?"They could not be saved for everyone because your user group cannot load the part number report, or the latest security rules have not been published.":"");
+  if(PNSTATE==="wait")return "Reading the saved customer part numbers…";
+  if(PNSTATE==="ok"&&PNMETA)return "<b>Microsoft part numbers:</b> "+n+" saved from "+esc(PNMETA.file||"the part number report")+(PNMETA.at?", loaded "+new Date(PNMETA.at).toLocaleDateString("en-US"):"")+(PNMETA.byName?" by "+esc(PNMETA.byName):"")+". They stay saved and are used every time. To update them, load a newer CUSTOMER_PN_REPORT here or in the Part number lookup tool.";
+  if(PNSTATE==="none")return "<b>No customer part number report is saved yet.</b> Load CUSTOMER_PN_REPORT with Load files once. It is then saved for everyone and used every time.";
+  if(PNSTATE==="quota")return "<b>Microsoft part numbers could not be read.</b> The tools’ database has reached its free usage limit for now. Load CUSTOMER_PN_REPORT with Load files to use it on this computer.";
+  if(PNSTATE==="denied")return "<b>Microsoft part numbers could not be read.</b> Your user group may not have access yet, or the latest security rules have not been published. Load CUSTOMER_PN_REPORT with Load files to use it on this computer.";
+  return "<b>Microsoft part numbers could not be read.</b> Check the connection and reload the page, or load CUSTOMER_PN_REPORT with Load files.";
+}
+const CAP=300;
+function draw(){
+  $("scope").disabled=!PULLS.size;if(!PULLS.size)$("scope").value="all";
+  SHOWN=shown();const sel=SHOWN.filter(g=>g.e.sel);
+  if(!ACTIVE||!SHOWN.some(g=>g.k===ACTIVE))ACTIVE=SHOWN.length?SHOWN[0].k:null;
+  const noC=SHOWN.filter(g=>!g.cpn).length;
+  $("stats").innerHTML=[["Pulls shown",fmt(new Set(SHOWN.map(g=>g.grp)).size)],["Pick labels shown",fmt(SHOWN.length)],["Ticked to print",fmt(sel.length)],["Units on ticked labels",fmt(sel.reduce((a,g)=>a+g.q,0))],["No Microsoft part number",fmt(noC)]]
+    .map(x=>"<div><dt>"+x[0]+"</dt><dd>"+x[1]+"</dd></div>").join("");
+  $("rows").innerHTML=SHOWN.slice(0,CAP).map(g=>{const x=DONE[g.k];
+    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print the label for '+esc(g.p)+" at "+esc(g.bin)+'"'+(g.e.sel?" checked":"")+'></td><td class="nw"><div class="pn">'+esc(g.pull||g.doc||"")+'</div><div class="ds">'+esc(g.type||(g.pull?g.doc:""))+"</div></td><td><div class=\"pn\">"+esc(g.p)+'</div><div class="ds">'+esc(g.d)+"</div>"+(x?' <span class="pill ok">'+(JUST.has(g.k)&&!usePdf()?"Sent to print":"Printed "+mdy(x.d).slice(0,5))+"</span>":"")+'</td><td class="nw">'+(g.cpn?esc(g.cpn):'<span class="pill warn">Not in the report</span>')+'</td><td class="nw">'+esc(g.bin)+'</td><td class="nw">'+(g.hu?esc(g.hu):'<span class="pill">None</span>')+'</td><td class="n">'+fmt(g.q)+'</td><td class="nw">'+esc(g.wo)+(isOpen(g)?' <span class="pill info">Open</span>':"")+'<div class="ds">'+(g.task?"Task "+esc(g.task):"")+'</div></td><td class="nw">'+mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):"")+"</td></tr>"}).join("")
+    ||'<tr><td colspan="9" style="color:var(--muted);padding:1.4rem .6rem">'+(LINES.length?"Nothing to show with these filters.":PULLS.size?"The Pulls export is loaded. Now load the SAP warehouse task export for the same day. It has the pick lines that go on the labels.":"Nothing to show yet. Load the day's Pulls export and the SAP warehouse task export.")+"</td></tr>";
+  $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
+  const pdf=usePdf();
+  $("print").textContent=(pdf?"Save":"Print")+" pick task labels ("+fmt(sel.length)+")";$("print").disabled=!sel.length;
+  /* Pulls in the Pulls export that the task export has no pick lines for. */
+  let miss=[];if(PULLS.size&&LINES.length){const have=new Set();for(const l of LINES){const P=pullOf(l);if(P)have.add(P)}for(const [doc,P] of PULLS)if(!have.has(P))miss.push(P.pull||doc)}
+  const notes=[];
+  if(PULLS.size&&!LINES.length)notes.push("<b>The Pulls export is loaded, but it has no part numbers, locations or units, so it cannot make a label on its own.</b> Use Load files again and pick the SAP warehouse task export for the same day (the file with Warehouse Order, Product and Source Storage Bin). The labels show as soon as it is loaded.");
+  if(PULLS.size&&LINES.length&&miss.length===PULLS.size)notes.push("<b>None of the "+fmt(PULLS.size)+" pulls in the Pulls export are in this task export</b>, so "+($("scope").value==="all"?"every pick in the task export is listed instead":"there is nothing to list")+". The task export covers "+esc(span())+". Pull it again from SAP for the same day as the pulls, with the pick tasks included.");
+  else
+  if(miss.length)notes.push("<b>"+plural(miss.length,"pull in the Pulls export has","pulls in the Pulls export have")+" no pick lines in the task export</b>, so there is nothing to print for "+(miss.length===1?"it":"them")+": "+esc(miss.slice(0,12).join(", "))+(miss.length>12?" and "+fmt(miss.length-12)+" more":"")+". Pull the task export again after the pick tasks are created.");
+  if(noC&&CPN.size)notes.push("<b>"+plural(noC,"label has","labels have")+" no Microsoft part number</b> because the Lenovo part number is not in the saved report, or the report has none for it. The label prints with a dash there.");
+  $("need").hidden=!notes.length;$("need").innerHTML=notes.join("<br>");
+  const nd=Object.keys(DONE).length;$("done").hidden=!nd;$("doneTxt").textContent=plural(nd,"pick task is","pick tasks are")+" marked printed in this browser and left out of Not printed yet.";
+  $("pnNote").innerHTML=pnText();
+  $("how").innerHTML=["Load the day's Pulls export and the SAP warehouse task export together, in one go.","The Microsoft part number is filled in from the saved customer part number report. It only needs loading again when Lenovo sends a newer one.","Press <b>"+(pdf?"Save":"Print")+"</b>."+(pdf?" Each label is one page of a PDF at the label's real size. Print it at actual size.":" Pick the ZD421, paper size 4 x 6 in, margins none, scale 100.")+" Printed pick tasks are left out next time."].map(x=>"<li>"+x+"</li>").join("");
+  preview();
+}
+function usePdf(){return $("asPdf").checked}
+function preview(){const g=SHOWN.find(x=>x.k===ACTIVE);$("pv").innerHTML=g?svg(pickLabel(g,wSvg)):'<p class="note">Pick a line to see its label.</p>'}
+function save(){
+  const sel=shown().filter(g=>g.e.sel);if(!sel.length)return;
+  const labs=sel.map(g=>({W:4,H:6,build:w=>pickLabel(g,w)}));
+  if(usePdf()){
+    let buf;try{buf=makePdf(labs)}catch(err){toast("The labels could not be built. "+(err&&err.message||""));return}
+    deliver("CEVA pick task labels 4x6 "+today()+" ("+labs.length+").pdf",buf);
+  }else printLabels(labs);
+  for(const g of sel){DONE[g.k]={d:today()};JUST.add(g.k)}
+  LS.set("printed",DONE);draw();
+}
+/* Straight to the printer: one page per label at the label's real size, no margins. */
+function printLabels(labs){
+  $("pgsize").textContent="@page{size:4in "+labs[0].H+"in;margin:0}";
+  $("printArea").innerHTML='<svg width="0" height="0" style="position:absolute"><defs><image id="plogo" href="'+LOGO+'" width="1" height="1" preserveAspectRatio="none"/></defs></svg>'
+    +labs.map(l=>'<div class="pg" style="height:'+l.H+'in">'+svg(l.build(wSvg),true)+"</div>").join("");
+  toast("Sent "+plural(labs.length,"label","labels")+" to the print window. Pick the ZD421, margins none, scale 100.");
+  setTimeout(()=>window.print(),150);
+}
+window.addEventListener("afterprint",()=>{$("printArea").innerHTML=""});
+function deliver(name,buf){const u=URL.createObjectURL(new Blob([buf],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);toast("Saved "+name+". Open it and print at actual size.")}
+
+$("rows").addEventListener("click",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr)return;
+  if(ev.target.closest("input")){if(ACTIVE!==tr.dataset.k){ACTIVE=tr.dataset.k;document.querySelectorAll("#rows tr.on").forEach(x=>x.classList.remove("on"));tr.classList.add("on");preview()}return}
+  ACTIVE=tr.dataset.k;draw()});
+$("rows").addEventListener("change",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr||ev.target.dataset.f!=="sel")return;
+  const g=SHOWN.find(x=>x.k===tr.dataset.k);if(!g)return;g.e.sel=ev.target.checked;ACTIVE=g.k;draw()});
+["scope","pull","from","stat","q","show","asPdf"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope")fillPulls();if(id==="asPdf"){CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}draw()}));
+$("selAll").addEventListener("click",()=>{SHOWN.forEach(g=>g.e.sel=true);draw()});
+$("selNone").addEventListener("click",()=>{E.forEach(e=>e.sel=false);draw()});
+$("print").addEventListener("click",save);
+$("forget").addEventListener("click",()=>{for(const k in DONE)delete DONE[k];JUST.clear();LS.set("printed",DONE);toast("The printed list is cleared.");draw()});
+
+/* The Pulls export, the task export and the customer part number report can be loaded together or one at a time. */
+$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.target.value="";if(!fl.length)return;let ok=0,bad="",pn=null;
+  toast("Reading "+plural(fl.length,"file","files")+"…",true);await new Promise(r=>setTimeout(r,30));
+  for(const f of fl){let r=null;
+    try{r=parse(new Uint8Array(await f.arrayBuffer()))}catch(_){bad=f.name+" could not be read. Save it as .xlsx and try again.";continue}
+    if(!r){bad=f.name+" is not a Pulls export, a warehouse task export or the customer part number report.";continue}
+    ok++;
+    if(r.kind==="pn")pn={rows:r.rows,name:f.name};
+    else if(r.kind==="pulls"){PULLS=r.pulls;BYID=new Map();for(const P of PULLS.values())if(P.pull)BYID.set(P.pull.toUpperCase(),P);NOTE.pulls=f.name+": "+plural(PULLS.size,"pull","pulls")+"."}
+    else if(!r.lines.length){ok--;bad=f.name+" is a warehouse task export, but it has no pick tasks in it (stock removal lines with a product and a source bin). Pull it from SAP with the pick tasks included.";continue}
+    else{LINES=r.lines;NOTE.lines=f.name+": "+plural(LINES.length,"pick line","pick lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so the handling unit prints as a dash.")}
+  }
+  $("toast").hidden=true;if(bad)toast(bad);if(!ok)return;
+  E.clear();ACTIVE=null;JUST.clear();
+  if(PULLS.size)$("scope").value=LINES.length&&!LINES.some(pullOf)?"all":"pulls";
+  if(NOTE.pulls||NOTE.lines)$("src").textContent="Showing "+[NOTE.pulls,NOTE.lines].filter(Boolean).join(" ")+(PULLS.size&&!LINES.length?" Load the warehouse task export too: it has the pick lines.":"");
+  setFrom();fillPulls();draw();
+  if(pn)await takeReport(pn.rows,pn.name);
+});
+/* A customer part number report loaded here is saved to the same place the Part number lookup tool uses, so it is there for
+   everyone from then on. When this account may not save it, it is still used on this computer until the page is closed. */
+async function takeReport(rows,name){
+  toast("Saving the customer part numbers…",true);
+  let saved=false,denied=false;
+  try{if(!window.__pickStore)throw new Error("offline");await window.__pickStore.save(rows,name);saved=true}catch(e){denied=!!e&&e.code==="permission-denied"}
+  if(saved){PNLOCAL="";toast("Saved "+fmt(rows.length)+" parts from "+name+". They are used on every label from now on.")}
+  else{setCpn(rows);PNLOCAL=name;if(denied)PNSTATE="denied";toast("Using "+name+" on this computer. It could not be saved for everyone.")}
+  fillPulls();draw();
+}
+/* Called by the sign-in code below when the saved report arrives or cannot be read. */
+window.__pickParts=function(state,rows,meta){PNSTATE=state;PNMETA=meta||null;if(state==="ok"){setCpn(rows);PNLOCAL=""}else if(!PNLOCAL)setCpn([]);fillPulls();draw()};
+window.__pick={makePdf:makePdf,parse:parse,pickLabel:pickLabel};
+
+$("asPdf").checked=!!CFG.asPdf;
+setFrom();fillPulls();draw();
+})();
+</script>
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script type="module">
+/* Sign-in gate: the same accounts and user groups as the other CEVA tools (tool key "picklabels").
+   The pull and task files are read in the browser and never saved. The only thing this page reads from the database is the
+   customer part number report kept by the Part number lookup tool (partsmeta/current and the partsdata pieces), and the only
+   thing it can write is a newer copy of that report, for accounts whose group may load it. */
+const FB='https://www.gstatic.com/firebasejs/10.14.1/',$=id=>document.getElementById(id);
+let fb=null,has=false;
+function showGate(mode,text){const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(text)$("gateWait").textContent=text;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateDenied").hidden=mode!=="denied"}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!fb)return;$("lGo").disabled=true;
+  try{await fb.F.signInWithEmailAndPassword(fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!fb)return;
+  try{await fb.F.sendPasswordResetEmail(fb.auth,email);err.textContent="Reset link sent to "+email+". Check spam too.";err.hidden=false}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+const signOut=()=>{if(fb)fb.F.signOut(fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+const CHUNK=720000,MAXCHUNKS=12,str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+async function pipe(u8,T){return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new T("gzip"))).arrayBuffer())}
+async function fetchParts(Fs,fs,m){
+  const n=Math.min(+m.n||0,MAXCHUNKS),docs=await Promise.all(Array.from({length:n},(_,i)=>Fs.getDoc(Fs.doc(fs,"partsdata",m.gen+"-"+i))));
+  if(docs.some(d=>!d.exists()))throw new Error("missing");
+  const parts=docs.map(d=>d.data().d.toUint8Array());let u8=new Uint8Array(parts.reduce((a,b)=>a+b.length,0)),o=0;for(const p of parts){u8.set(p,o);o+=p.length}
+  if(m.z)u8=await pipe(u8,DecompressionStream);
+  return JSON.parse(new TextDecoder().decode(u8))}
+let unP=null,meta=null;
+function stopParts(){if(unP){try{unP()}catch(_){}}unP=null;meta=null;window.__pickStore=null}
+function startParts(Fs,fs,user,name){
+  if(unP)return;
+  unP=Fs.onSnapshot(Fs.doc(fs,"partsmeta","current"),async snap=>{
+    if(!snap.exists()){meta=null;window.__pickParts("none");return}
+    const d=snap.data()||{},m={gen:str(d.gen,40),n:+d.n||0,z:!!d.z,rows:+d.rows||0,file:str(d.file,120),at:+d.at||0,byName:str(d.byName,60)};
+    if(meta&&meta.gen===m.gen)return;meta=m;
+    try{const rows=await fetchParts(Fs,fs,m);if(!meta||meta.gen!==m.gen)return;window.__pickParts("ok",rows,m)}
+    catch(e){if(!meta||meta.gen!==m.gen)return;meta=null;window.__pickParts(CevaAccess.isQuota(e)?"quota":e&&e.code==="permission-denied"?"denied":"err")}
+  },e=>{meta=null;window.__pickParts(CevaAccess.isQuota(e)?"quota":"denied")});
+  /* Same documents and the same steps as the Part number lookup tool: new pieces, repoint partsmeta/current, drop the old pieces. */
+  window.__pickStore={save:async(rows,fileName)=>{
+    let u8=new TextEncoder().encode(JSON.stringify(rows)),z=false;
+    if(window.CompressionStream){u8=await pipe(u8,CompressionStream);z=true}
+    const n=Math.ceil(u8.length/CHUNK);if(n>MAXCHUNKS)throw new Error("too big");
+    const gen=Date.now().toString(36)+Math.random().toString(36).slice(2,6),old=meta;
+    for(let i=0;i<n;i++)await Fs.setDoc(Fs.doc(fs,"partsdata",gen+"-"+i),{gen,i,by:user.uid,d:Fs.Bytes.fromUint8Array(u8.subarray(i*CHUNK,(i+1)*CHUNK))});
+    await Fs.setDoc(Fs.doc(fs,"partsmeta","current"),{gen,n,z,sz:u8.length,rows:rows.length,file:str(fileName,120),at:Date.now(),by:user.uid,byName:name||user.email||""});
+    if(old&&old.gen&&old.gen!==gen)for(let i=0;i<(+old.n||0);i++)Fs.deleteDoc(Fs.doc(fs,"partsdata",old.gen+"-"+i)).catch(()=>{})}};
+}
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app),fs=Fs.getFirestore(app);fb={auth,F};
+  let unsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(unsub){unsub();unsub=null}has=false;stopParts();
+    if(!user){showGate("login");return}
+    $("dEmail").textContent=user.email||"";showGate("wait","Checking access…");
+    unsub=CevaAccess.watch(Fs,fs,user.uid,"picklabels",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{};
+      if(d.noAccess){has=false;stopParts();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!CevaAccess.ROLE_LABEL[d.role]){if(snap.metadata&&snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}has=false;stopParts();showGate("denied");return}
+      $("who").textContent=(d.name?d.name+" · ":"")+(d.groupName||"");
+      if(!has){has=true;showGate("ready")}
+      startParts(Fs,fs,user,d.name||"");
+    },e=>{has=false;stopParts();if(CevaAccess.isQuota(e))showGate("wait",CevaAccess.QUOTA);else showGate("denied")});
+  });
+})();
+</script>
+
+</body>
+</html>
