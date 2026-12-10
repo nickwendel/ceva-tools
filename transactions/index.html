@@ -101,6 +101,7 @@ tbody tr:last-child td{border-bottom:0}
 td.n{font-weight:700}
 tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
 tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+#tPl tbody tr.grp:not(:first-child) td{border-top:1px solid var(--line-light)}
 tr.hot td{background:rgba(226,35,26,.1)}
 .meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
 .pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
@@ -228,6 +229,8 @@ svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(
     </div>
     <section class="b-panel"><header class="p-head"><h2>By associate</h2><span class="p-count" id="cAs"></span><span class="p-page">Select a row to filter, a heading to sort</span></header>
       <div class="p-body scroll"><table id="tAs"></table></div></section>
+    <section class="b-panel" id="pPulls"><header class="p-head"><h2>Pulls by associate</h2><span class="p-count" id="cPl"></span><span class="p-page">First and last pick each associate confirmed on each pull</span></header>
+      <div class="p-body"><div class="segm" id="plSort" role="group" aria-label="Order of the pulls" style="margin-bottom:.7em;width:fit-content"></div><div class="scroll"><table id="tPl"></table></div><div class="gate-p" id="plNote" hidden></div></div></section>
     <section class="b-panel"><header class="p-head"><h2 id="hEx">Exceptions</h2><span class="p-count" id="cEx"></span></header><div class="p-body scroll"><table id="tEx"></table></div><div class="gate-p" id="exNote" hidden></div></section>
   </div>
 
@@ -257,7 +260,7 @@ svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(
     <section class="b-panel"><header class="p-head"><h2 id="hDays">Day by day</h2><span class="p-count" id="cDays"></span><span class="p-page" id="daysHint">Select a day to open it</span></header><div class="p-body scroll"><table id="tDays"></table></div></section>
   </div>
 
-  <div class="note">A transaction is one confirmed warehouse task line (status C), counted on its confirmation date. Type comes from the warehouse process category when the export has it, otherwise from the activity code. Units use the actual destination quantity. Associate is the Confirmed By user. Hours run from an associate’s first to last confirmation each day, and lines per hour is blank under 30 minutes. When the export has no exception codes, lines where the actual quantity differs from the planned quantity are listed instead. Week is the last 7 days and Month the last 30 days, both including today. Loading an export replaces every day that appears in it, so load whole days. Open tasks are the lines with a blank or B status in the most recent export. Their age runs from Created On and Created At to the latest activity time in that file, shown amber from 4 hours and red from 8 hours. On Trends, the dashed line is the average and the solid red line is a straight-line trend fitted through the days or months shown (it needs at least 3). By month uses every day that has been loaded; the current month is shown lighter and left out of the average and trend because it is not finished.</div>
+  <div class="note">A transaction is one confirmed warehouse task line (status C), counted on its confirmation date. Type comes from the warehouse process category when the export has it, otherwise from the activity code. Units use the actual destination quantity. Associate is the Confirmed By user. Hours run from an associate’s first to last confirmation each day, and lines per hour is blank under 30 minutes. Pulls by associate lists every pull (Pull header ID) an associate picked on, with the confirmation time of their first and last pick on it; a pick is a confirmed stock removal out of a storage bin, time on pull runs from that first to that last pick, added up per day when a pull runs over several days, and a pick with no pull ID is listed under its document number. Days loaded before this list was added show their pulls once their export is loaded again. When the export has no exception codes, lines where the actual quantity differs from the planned quantity are listed instead. Week is the last 7 days and Month the last 30 days, both including today. Loading an export replaces every day that appears in it, so load whole days. Open tasks are the lines with a blank or B status in the most recent export. Their age runs from Created On and Created At to the latest activity time in that file, shown amber from 4 hours and red from 8 hours. On Trends, the dashed line is the average and the solid red line is a straight-line trend fitted through the days or months shown (it needs at least 3). By month uses every day that has been loaded; the current month is shown lighter and left out of the average and trend because it is not finished.</div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -273,7 +276,7 @@ const PICK_CAP=300; // expected picking capacity, pick lines per day
 const AMBER=4*3600,REDAGE=8*3600,MAXEXC=300;
 const BUCKETS=[["Under 1 hour",0,3600,"ok"],["1 to 4 hours",3600,AMBER,""],["4 to 8 hours",AMBER,REDAGE,"p2"],["8 to 24 hours",REDAGE,86400,"p1"],["Over 24 hours",86400,Infinity,"p1"]];
 const RANGES=[["today","Today"],["week","Week"],["month","Month"],["all","All"]];
-const S={days:new Map(),daysReady:false,open:null,openMeta:null,openVer:null,view:"done",range:"today",day:null,type:"All",user:null,sort:"tot",dir:-1,tmode:"day",trend:null,
+const S={days:new Map(),daysReady:false,open:null,openMeta:null,openVer:null,view:"done",range:"today",day:null,type:"All",user:null,sort:"tot",dir:-1,psort:"user",tmode:"day",trend:null,
   fb:null,authUser:null,role:null,myName:"",canLoad:false,conn:"connecting",busy:false,pendingReq:null,unsubs:[],daysUnsub:null,subStart:null};
 const $=id=>document.getElementById(id),nf=n=>Math.round(n).toLocaleString("en-US"),pc=x=>(x*100).toFixed(1)+"%",p2=n=>String(n).padStart(2,"0");
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -297,8 +300,8 @@ const TH=a=>"<thead><tr>"+a.map(x=>`<th${x[1]?' class="t"':""}>${x[0]}</th>`).jo
 const round3=x=>Math.round(x*1000)/1000;
 function readDay(id,x,old){
   if(old&&old.at===x.at)return old;
-  let cube=[],spans={},exc=[];try{cube=JSON.parse(x.cube||"[]");spans=JSON.parse(x.spans||"{}");exc=JSON.parse(x.exc||"[]")}catch(_){}
-  return {date:str(x.date,10)||id,n:+x.n||0,units:+x.units||0,cube,spans,exc,excKind:x.excKind==="code"?"code":"diff",file:str(x.file,80),byName:str(x.byName,40),at:+x.at||0}}
+  let cube=[],spans={},exc=[],pulls=null;try{cube=JSON.parse(x.cube||"[]");spans=JSON.parse(x.spans||"{}");exc=JSON.parse(x.exc||"[]");if(typeof x.pulls==="string")pulls=JSON.parse(x.pulls)}catch(_){}
+  return {date:str(x.date,10)||id,n:+x.n||0,units:+x.units||0,cube,spans,exc,pulls,excKind:x.excKind==="code"?"code":"diff",file:str(x.file,80),byName:str(x.byName,40),at:+x.at||0}}
 
 /* ---------- shared data ----------
    wtdays/{YYYY-MM-DD}             one summary per confirmation date (history builds up as exports are loaded)
@@ -457,6 +460,7 @@ function render(){
   $("tAs").innerHTML="<thead><tr><th>#</th>"+cols.map(c=>`<th class="s${c[0]==="name"?" t":""}" data-s="${esc(c[0])}">${c[1]}${S.sort===c[0]?(S.dir<0?" ▼":" ▲"):""}</th>`).join("")+"</tr></thead><tbody>"+
     list.map((u,i)=>`<tr class="click${S.user===u.name?" sel":""}" data-u="${esc(u.name)}"><td>${i+1}</td><td class="t n">${esc(u.name)}</td>${TYPES.map(t=>`<td>${nf(u[t])}</td>`).join("")}
     <td class="n"><span class="meter" style="width:${4*u.tot/mt}em"></span>${nf(u.tot)}</td><td>${nf(u.u)}</td><td>${u.ex?`<span class="pill p2">${u.ex}</span>`:"0"}</td>${single?`<td>${u.b>=0?hm(u.a):""}</td><td>${hm(u.b)}</td>`:`<td>${u.days}</td>`}<td>${u.hrs.toFixed(1)}</td><td>${u.lph<0?"":u.lph.toFixed(1)}</td></tr>`).join("")+"</tbody>";
+  renderPulls(ds,single);
   // exceptions: x = [date, kind, sec, user, code, type, pt, product, planned-or-description, actual, src, dst, task]
   ex.sort((p,q)=>p[0]<q[0]?-1:p[0]>q[0]?1:p[2]-q[2]);$("cEx").textContent=ex.length?nf(ex.length):"";$("hEx").textContent=diff?"Quantity differences":"Exceptions";
   const exShow=ex.slice(0,300);
@@ -464,6 +468,29 @@ function render(){
     exShow.map(x=>`<tr>${single?"":`<td>${md(x[0])}</td>`}<td class="n">${hm(x[2])}</td><td class="t">${esc(x[3])}</td><td><span class="pill p2">${esc(x[4])}</span></td><td class="t">${esc(x[5])}</td><td>${esc(x[6])}</td><td class="t">${esc(x[7])}</td>${x[1]==="diff"?`<td>${nf(+x[8]||0)}</td>`:`<td class="t">${esc(x[8])}</td>`}<td>${nf(x[9])}</td><td class="t">${esc(x[10])}</td><td class="t">${esc(x[11])}</td><td class="t">${esc(x[13]||"")}</td><td>${esc(x[12])}</td></tr>`).join("")+"</tbody>"
     :`<tbody><tr><td class="t">${diff?"No quantity differences":"No exceptions"} in this selection.</td></tr></tbody>`;
   $("exNote").hidden=ex.length<=exShow.length;$("exNote").textContent="Showing the first "+exShow.length+" of "+nf(ex.length)+". Each day keeps up to "+MAXEXC+".";
+}
+/* Pulls by associate: one line per associate and pull. A day entry is [user, pull, processType, firstSec, lastSec, picks, units].
+   Over several days the first pick is the earliest and the last pick the latest; time on pull adds up each day's first to last. */
+const dur=s=>{const m=Math.round(s/60);return m<60?m+"m":Math.floor(m/60)+"h "+p2(m%60)+"m"};
+function renderPulls(ds,single){
+  const show=S.type==="All"||S.type==="Pick";$("pPulls").hidden=!show;if(!show)return;
+  const m=new Map(),old=ds.filter(d=>!d.pulls).length;
+  for(const d of ds)for(const e of d.pulls||[]){if(S.user&&e[0]!==S.user)continue;const k=e[0]+"\t"+e[1]+"\t"+e[2];let o=m.get(k);
+    if(!o){o={user:e[0],pull:e[1],pt:e[2],a:d.date+" "+hm(e[3]),b:d.date+" "+hm(e[4]),sec:0,n:0,u:0,days:0};m.set(k,o)}
+    const a=d.date+" "+hm(e[3]),b=d.date+" "+hm(e[4]);if(a<o.a)o.a=a;if(b>o.b)o.b=b;o.sec+=e[4]-e[3];o.n+=e[5];o.u+=e[6];o.days++}
+  const list=[...m.values()],byUser=S.psort==="user";
+  list.sort((x,y)=>byUser?x.user.localeCompare(y.user)||(x.a<y.a?-1:x.a>y.a?1:0):x.pull.localeCompare(y.pull,undefined,{numeric:true})||(x.a<y.a?-1:x.a>y.a?1:0));
+  const when=s=>single?s.slice(11):md(s.slice(0,10))+" "+s.slice(11),cut=list.slice(0,500);
+  $("cPl").textContent=list.length?nf(list.length):"";
+  $("plSort").innerHTML=[["user","By associate"],["pull","By pull"]].map(x=>`<button type="button" data-ps="${x[0]}" aria-pressed="${S.psort===x[0]}">${x[1]}</button>`).join("");
+  const A=`<th class="t">Associate</th>`,P=`<th class="t">Pull</th>`;let prev=null;
+  $("tPl").innerHTML=list.length?`<thead><tr>${byUser?A+P:P+A}<th>Process type</th><th>First pick</th><th>Last pick</th><th>Time on pull</th><th>Picks</th><th>Units</th></tr></thead><tbody>`+
+    cut.map(o=>{const g=byUser?o.user:o.pull,same=g===prev;prev=g;const u=`<td class="t${byUser?" n":""}">${byUser&&same?"":esc(o.user)}</td>`,p=`<td class="t${byUser?"":" n"}">${!byUser&&same?"":esc(o.pull)}</td>`;
+      return `<tr${same?"":' class="grp"'}>${byUser?u+p:p+u}<td>${esc(o.pt)}</td><td class="n">${when(o.a)}</td><td class="n">${when(o.b)}</td><td>${o.n>1?dur(o.sec):"—"}</td><td>${nf(o.n)}</td><td>${nf(o.u)}</td></tr>`}).join("")+"</tbody>"
+    :`<tbody><tr><td class="t">${old===ds.length?"No pulls saved for "+(single?"this day":"these days")+" yet.":"No picks on a pull in this selection."}</td></tr></tbody>`;
+  const notes=[];if(list.length>cut.length)notes.push("Showing the first "+cut.length+" of "+nf(list.length)+". Select an associate above or a shorter range to see the rest.");
+  if(old)notes.push((old===ds.length?(old===1?"This day was":"These days were"):old+" of the "+ds.length+" days shown were")+" loaded before this list was added. Load the export for "+(old===1?"that day":"those days")+" again to fill it in.");
+  $("plNote").hidden=!notes.length;$("plNote").textContent=notes.join(" ");
 }
 function renderOpen(open,TYPES){
   $("vOpen").hidden=false;
@@ -581,6 +608,7 @@ async function exportPpt(){
   finally{S.pptBusy=false;$("pptBtn").classList.remove("busy")}
 }
 $("pptBtn").addEventListener("click",exportPpt);
+$("plSort").addEventListener("click",e=>{const b=e.target.closest("button[data-ps]");if(b){S.psort=b.dataset.ps;render()}});
 $("trMode").addEventListener("click",e=>{const b=e.target.closest("button[data-m]");if(b){S.tmode=b.dataset.m;render()}});
 const goDay=d=>{S.range=d===today()?"today":"day";S.day=d;S.view="done";S.pickedRange=true;render()};
 $("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b){S.view=b.dataset.v;render()}});
