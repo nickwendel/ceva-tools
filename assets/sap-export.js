@@ -73,6 +73,7 @@ function parseTasks(sheets,name){
       g(r,"Product"),g(r,"Product Short Description"),g(r,"Source Storage Bin"),g(r,"Destination Bin"),g(r,"Warehouse Order"),g(r,"Warehouse Task"),
       st,cr,g(r,"Queue"),g(r,"Created By"),+v(r,sC)||0,cf,g(r,"Whse Process Category Desc."),g(r,"Wave"),g(r,"Pull header ID"),huOf(g(r,sH)),huOf(g(r,tH))]);
     const one=(x,y)=>x&&!y?"from":y&&!x?"to":"";
+    rows[rows.length-1].doc=g(r,"Document");
     rows[rows.length-1].side=one(g(r,"Source Storage Bin"),g(r,"Destination Bin"))||(g(r,"Source Storage Bin")||!sH||!tH?"":one(g(r,sH),g(r,tH)))}
   if(!rows.length)throw new Error("No warehouse task lines were found in this file.");
   const legs=joinLegs(rows);
@@ -87,24 +88,32 @@ function joinLegs(rows){
   for(const o of groups.values())for(const f of o.from){
     const near=t=>!t.drop&&(f[17]<0||t[17]<0?f[17]===t[17]:Math.abs(f[17]-t[17])<=60);
     const t=o.to.find(t=>near(t)&&t[9]===f[8])||o.to.find(near);if(!t)continue;
-    if(t[9])f[9]=t[9];if(t[17]>f[17]){f[17]=t[17];f[0]=t[0]}if(!f[21])f[21]=t[21];if(t[22])f[22]=t[22];t.drop=true;n++}
+    if(t[9])f[9]=t[9];if(t[17]>f[17]){f[17]=t[17];f[0]=t[0]}if(!f[21])f[21]=t[21];if(t[22])f[22]=t[22];if(!f.doc)f.doc=t.doc;t.drop=true;n++}
   return n}
 /* A day keeps a "cube" of counts, one entry per associate, type, process type and hour: [user, type, processType, hour, lines, units].
-   The task lines themselves are not stored. */
+   The task lines themselves are not stored.
+   A day also keeps its pulls: one entry per associate and pull they picked on, [user, pull, processType, firstSec, lastSec, picks, units],
+   with the confirmation time of their first and last pick in that pull on that day. A pick here is the same line the Picking audit uses:
+   a confirmed stock removal out of a storage bin (the drop into the goods issue zone is not a pick). The pull is the Pull header ID;
+   a pick without one is listed under its document number. */
+const pullOf=r=>r[20]||(r.doc?"Doc "+r.doc:"(no pull ID)");
 function buildDays(d){
   const m=new Map();
   for(const r of d.rows){if(r[12]!=="C"||r[17]<0)continue;
     const date=new Date(Math.floor(r[17]/86400)*86400000).toISOString().slice(0,10),sec=Math.max(0,r[0]),t=typ(r),pt=r[3]||"(blank)";
-    let o=m.get(date);if(!o){o={cube:new Map(),spans:{},exc:[],n:0,units:0};m.set(date,o)}
+    let o=m.get(date);if(!o){o={cube:new Map(),spans:{},exc:[],n:0,units:0,pulls:new Map()};m.set(date,o)}
     const k=[r[1],t,pt,Math.floor(sec/3600)].join("\t"),c=o.cube.get(k)||[0,0];c[0]++;c[1]+=r[4];o.cube.set(k,c);o.n++;o.units+=r[4];
     const s=o.spans[r[1]]||(o.spans[r[1]]=[sec,sec]);if(sec<s[0])s[0]=sec;if(sec>s[1])s[1]=sec;
+    if(t==="Pick"&&r[8]&&!isGI(r[8])&&!isGR(r[8])){const pk=[r[1],pullOf(r),pt].join("\t");let p=o.pulls.get(pk);if(!p){p=[sec,sec,0,0];o.pulls.set(pk,p)}
+      if(sec<p[0])p[0]=sec;if(sec>p[1])p[1]=sec;p[2]++;p[3]+=r[4]}
     if(r[5]&&o.exc.length<MAXEXC)o.exc.push([sec,r[1],r[5],t,pt,r[6],d.excKind==="diff"?r[16]:r[7],r[4],r[8],r[9],r[11]].concat(huFrom(r)?[huFrom(r)]:[]))}
   return m}
 const round3=x=>Math.round(x*1000)/1000;
 function dayDoc(date,o,d,ctx){
   const cube=JSON.stringify([...o.cube].map(([k,v])=>{const p=k.split("\t");return [p[0],p[1],p[2],+p[3],v[0],round3(v[1])]}));
-  if(cube.length>900000)throw new Error("too-big");
-  return {date,n:o.n,units:round3(o.units),cube,spans:JSON.stringify(o.spans),exc:JSON.stringify(o.exc),excKind:d.excKind,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()}}
+  const pulls=JSON.stringify([...o.pulls].map(([k,v])=>k.split("\t").concat([v[0],v[1],v[2],round3(v[3])])));
+  if(cube.length+pulls.length>900000)throw new Error("too-big");
+  return {date,n:o.n,units:round3(o.units),cube,pulls,spans:JSON.stringify(o.spans),exc:JSON.stringify(o.exc),excKind:d.excKind,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()}}
 function chunkRows(rows){const out=[];let cur=[],len=0;for(const r of rows){const s=JSON.stringify(r);if(len+s.length>CHUNK&&cur.length){out.push("["+cur.join(",")+"]");cur=[];len=0}cur.push(s);len+=s.length+1}
   if(cur.length)out.push("["+cur.join(",")+"]");return out}
 async function saveTasks(ctx,d,say){
