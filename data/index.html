@@ -288,7 +288,7 @@ let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=fa
 function startData(){
   const {Fs,fs}=S.fb,newest=(col,set)=>S.unsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs,col),Fs.orderBy("date","desc"),Fs.limit(1)),
     snap=>{set(snap.docs.length?snap.docs[0].data()||{}:null);render()},()=>{set(null);render()}));
-  newest("wtdays",x=>S.wt=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);newest("pickdays",x=>S.pick=x);
+  newest("wtdays",x=>S.wt=x);newest("reldays",x=>S.rel=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);newest("pickdays",x=>S.pick=x);
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"hucons","current"),snap=>{S.hu=snap.exists()?snap.data():null;render()},()=>{S.hu=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccount","current"),snap=>{S.cc=snap.exists()?snap.data():null;render()},()=>{S.cc=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),snap=>{S.cch=snap.exists()?snap.data():null;render()},()=>{S.cch=null;render()}));
@@ -330,6 +330,7 @@ function render(){
   $("tHas").innerHTML=`<thead><tr><th class="t">Tool</th><th class="t">Data through</th><th class="t">Last loaded</th><th class="t">Loaded by</th><th class="t">From file</th></tr></thead><tbody>`
     +`<tr><td><a href="../transactions/">Warehouse transactions</a>, completed work</td>${cells(S.wt,S.wt?mdy(S.wt.date)+", "+nf(S.wt.n)+" lines that day":"")}</tr>`
     +`<tr><td><a href="../transactions/">Warehouse transactions</a>, open tasks</td>${cells(S.open,S.open?nf(S.open.count)+" open as of "+asOfFmt(+S.open.asOf):"")}</tr>`
+    +`<tr><td><a href="../release-times/">Task release times</a></td>${cells(S.rel,S.rel?mdy(S.rel.date)+", "+nf(S.rel.n)+" tasks that day":"")}</tr>`
     +`<tr><td><a href="../inventory-differences/">Inventory differences</a></td>${cells(S.inv,S.inv?mdy(S.inv.date)+", "+nf(S.inv.n)+(+S.inv.n===1?" difference":" differences")+" that day":"")}</tr>`
     +`<tr><td><a href="../putaway-audit/">Putaway audit</a></td>${cells(S.put,S.put?mdy(S.put.date)+", "+nf(S.put.n)+(+S.put.n===1?" putaway":" putaways")+" that day":"")}</tr>`
     +`<tr><td><a href="../picking-audit/">Picking audit</a></td>${cells(S.pick,S.pick?mdy(S.pick.date)+", "+nf(S.pick.n)+(+S.pick.n===1?" pick":" picks")+" that day":"")}</tr>`
