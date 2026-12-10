@@ -4,6 +4,7 @@
      Inventory differences    invdays/{YYYY-MM-DD} (the task lines with a difference, added to what is already there)
      Putaway audit            putdays/{YYYY-MM-DD} (the putaways out of the goods receipt zone, added to what is already there)
      Picking audit            pickdays/{YYYY-MM-DD} (the picks out of a storage bin, added to what is already there)
+     Task release times       reldays/{YYYY-MM-DD} (counts of tasks released and confirmed by functional area and hour, per confirmation date)
    So loading the export on any page, or on the Data upload page, updates all of them.
    The SAP stock export (stock by storage bin and handling unit) is a different file. loadAll tells the two apart by their columns:
      HU consolidation         hucons/current (every SKU on two or more handling units; each load replaces it)
@@ -481,6 +482,62 @@ async function readCountLines(ctx,meta){
   if(meta.z)u8=await gz(u8,DecompressionStream);
   const j=JSON.parse(new TextDecoder().decode(u8));return {file:meta.file||"",at:meta.at||0,prods:j.prods||[],counters:j.counters||[],lines:j.lines||[],loads:j.loads||[]}}
 
+/* ---------- Task release times ----------
+   When work is released (the task is created) and when it is confirmed, by functional area and hour. Nothing about a person is
+   kept: only counts. reldays/{YYYY-MM-DD} is one document per confirmation date, replaced when a file brings that date again,
+   the same way wtdays works. Its "rows" is JSON:
+     a    one entry per functional area index (REL_AREAS), only areas with work that day:
+            c  [24] tasks confirmed in each hour             u  [24] associates who confirmed at least one in the hour
+            us [3] associates per shift (1st, 2nd, overnight) ud associates that day
+            r  {days back: [24]} tasks released in each hour of the day that many days before this one
+          and for the areas where work waits between release and confirm (REL_QUEUED):
+            o  {days back: [24]} tasks open at the start of each hour (a task stops counting once it is a day old)
+            l  {release hour: [tasks, confirmed in the same shift, confirmed on a later day, then REL_BINS+1 counts of the wait in
+               half hours, the last one being everything longer]}
+     all  {u, us, ud} the same associate counts across every area
+     w    [[wave, first release, picks, last confirm, minutes waited in total, pickers]] the wave picks confirmed that day
+   The functional area comes from the warehouse process type and which side of the task the line holds (relArea). */
+const REL_AREAS=["Receiving","Putaway","Wave picking","Order picking","PS/PN picking","Manual stock removal","Internal moves","Quality moves","Cycle counts","Adjustments and other"];
+const REL_QUEUED=[1,2,3,4],REL_BINS=24,REL_BACK=60;
+const REL_OTHER={"9999":1,"3053":1,"3054":1,"4010":1,"4016":1};
+/* 0 = 1st shift (6:00 to 14:59), 1 = 2nd shift (15:00 to 23:59), 2 = overnight (0:00 to 5:59) */
+const relShift=h=>h<6?2:h<15?0:1;
+function relArea(r){const pt=r[3],s=r[8],d=r[9];
+  return pt==="3040"?(/GR-ZONE/i.test(s)?0:6):pt==="1010"?(d?1:-1):pt==="2105"?(s?2:-1):pt==="2101"?(s?3:-1):pt==="2201"?(s?4:-1)
+    :pt==="2010"?5:pt==="3030"?6:pt==="3035"?7:REL_OTHER[pt]?9:-1}
+function parseRelease(d){
+  const z=()=>new Array(24).fill(0),byTask=new Map();
+  for(const r of d.rows){if(r[12]!=="C"||r[17]<0||r[13]<0)continue;const a=relArea(r);if(a<0)continue;
+    const k=r[11]||("#"+byTask.size),o=byTask.get(k);if(!o||r[17]>o.cf)byTask.set(k,{a,cr:r[13],cf:r[17],u:r[1],w:r[19]})}
+  const days=new Map(),day=n=>{let o=days.get(n);if(!o){o={a:{},users:new Map(),waves:new Map(),n:0};days.set(n,o)}return o};
+  const area=(o,a)=>o.a[a]||(o.a[a]={c:z(),r:{},o:{},l:{},users:new Map()});
+  let n=0,minDay=Infinity,maxDay=-1;
+  for(const t of byTask.values()){
+    const cd=Math.floor(t.cf/86400),ch=Math.floor(t.cf%86400/3600),rd=Math.floor(t.cr/86400),rh=Math.floor(t.cr%86400/3600),o=day(cd),A=area(o,t.a),back=cd-rd;
+    n++;o.n++;if(cd<minDay)minDay=cd;if(cd>maxDay)maxDay=cd;
+    A.c[ch]++;
+    for(const m of [A.users,o.users]){let s=m.get(t.u);if(!s){s=new Set();m.set(t.u,s)}s.add(ch)}
+    if(back>=0&&back<=REL_BACK)(A.r[back]||(A.r[back]=z()))[rh]++;
+    if(!REL_QUEUED.includes(t.a)||t.cf<t.cr)continue;
+    const end=Math.min(t.cf,t.cr+86400);
+    for(let x=Math.ceil(t.cr/3600)*3600;x<end;x+=3600){const b=cd-Math.floor(x/86400);(A.o[b]||(A.o[b]=z()))[Math.floor(x%86400/3600)]++}
+    const L=A.l[rh]||(A.l[rh]=new Array(3+REL_BINS+1).fill(0));L[0]++;if(back===0&&relShift(rh)===relShift(ch))L[1]++;if(back>0)L[2]++;
+    L[3+Math.min(REL_BINS,Math.floor((t.cf-t.cr)/1800))]++;
+    if(t.a===2&&t.w){let w=o.waves.get(t.w);if(!w){w=[t.w,t.cr,0,t.cf,0,new Set()];o.waves.set(t.w,w)}
+      if(t.cr<w[1])w[1]=t.cr;w[2]++;if(t.cf>w[3])w[3]=t.cf;w[4]+=Math.round((t.cf-t.cr)/60);w[5].add(t.u)}}
+  const people=m=>{const u=z(),sh=[new Set(),new Set(),new Set()];for(const [name,hs] of m)for(const h of hs){u[h]++;sh[relShift(h)].add(name)}return {u,us:sh.map(x=>x.size),ud:m.size}};
+  const out=[];
+  for(const [dn,o] of days){const a={};
+    for(const k in o.a){const A=o.a[k];a[k]=Object.assign({c:A.c,r:A.r},people(A.users),REL_QUEUED.includes(+k)?{o:A.o,l:A.l}:{})}
+    out.push({day:dn,n:o.n,rows:{a,all:people(o.users),w:[...o.waves.values()].map(w=>[w[0],w[1],w[2],w[3],w[4],w[5].size])}})}
+  out.sort((x,y)=>x.day-y.day);
+  return {file:d.file,days:out,n,minDay:n?minDay:-1,maxDay}}
+async function saveRelease(ctx,d,say){
+  const {Fs,fs}=ctx,docs=d.days.map(x=>{const rows=JSON.stringify(x.rows);if(rows.length>900000)throw new Error("too-big");
+    return {date:iso(x.day),n:x.n,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()}});
+  for(let i=0;i<docs.length;i+=8){await Promise.all(docs.slice(i,i+8).map(x=>Fs.setDoc(Fs.doc(fs,"reldays",x.date),x)));if(docs.length>8&&say)say("Saving release times, day "+Math.min(docs.length,i+8)+" of "+docs.length+"…")}
+  return {n:d.n,days:docs.length,minDay:d.minDay,maxDay:d.maxDay}}
+
 /* ---------- one load for every tool ----------
    ctx: {Fs, fs, uid, byName}. buf: the file as a Uint8Array. say: called with short progress text.
    Throws when the file is neither export. For the warehouse task export returns
@@ -495,6 +552,7 @@ function failText(e,what){
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
+    :what==="release"?"One day in this file has too much work to save for the task release times. Tell the tool owner."
     :what==="pickview"?"The picks could not be saved for the inventory view."
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
     :what==="bins"?"This export has too many storage bins to save in one piece. Tell the tool owner."
@@ -538,6 +596,9 @@ async function loadAll(ctx,buf,name,say){
   const pk=parsePicks(d);
   if(!pk.rows.length)out.picks={found:0,added:0,days:0};
   else{say("Saving "+nf(pk.rows.length)+" picks…");try{out.picks=await savePicks(ctx,pk,say)}catch(e){out.picks={error:failText(e,"picks")}}}
+  const rl=parseRelease(d);
+  if(!rl.n)out.release={n:0,days:0};
+  else{say("Saving release times…");try{out.release=await saveRelease(ctx,rl,say)}catch(e){out.release={error:failText(e,"release")}}}
   const pv=parsePickView(d);
   if(pv.maxDay>=0){say("Saving picks by location…");try{out.pickview=await savePickView(ctx,pv)}catch(e){out.pickview={error:failText(e,"pickview")}}}
   return out}
@@ -584,10 +645,12 @@ function describe(r){
   if(k){if(k.error)out.push({tool:"Picking audit",ok:false,text:k.error});
     else out.push({tool:"Picking audit",ok:true,text:k.found?"Found "+nf(k.found)+" "+(k.found===1?"pick":"picks")+" out of storage bins. "+(k.added?nf(k.added)+(k.added===1?" is":" are")+" new to the list.":"All of them were already on the list.")
       :"This file has no confirmed picks out of a storage bin, so nothing was added."})}
+  const rl=r.release;
+  if(rl)out.push(rl.error?{tool:"Task release times",ok:false,text:rl.error}:{tool:"Task release times",ok:true,text:rl.n?"Read the release and confirm time of "+nf(rl.n)+" tasks confirmed on "+(rl.days===1?mdyDay(rl.maxDay):nf(rl.days)+" days, "+mdyDay(rl.minDay)+" to "+mdyDay(rl.maxDay))+".":"This file has no confirmed tasks for the functional areas, so nothing was added."});
   const v=r.pickview;
   if(v)out.push(v.error?{tool:"Inventory view",ok:false,text:v.error}:{tool:"Inventory view",ok:true,text:"Counted "+nf(v.picks)+" picks from "+nf(v.bins)+" locations for the pick heat map, "+mdyDay(v.minDay)+" to "+mdyDay(v.maxDay)+"."});
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView};
+window.SapExport={parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView,parseRelease,relArea,relShift,REL_AREAS,REL_QUEUED,REL_BINS};
 })();
