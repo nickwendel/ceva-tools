@@ -5,6 +5,8 @@
      Putaway audit            putdays/{YYYY-MM-DD} (the putaways out of the goods receipt zone, added to what is already there)
      Picking audit            pickdays/{YYYY-MM-DD} (the picks out of a storage bin, added to what is already there)
      Task release times       reldays/{YYYY-MM-DD} (counts of tasks released and confirmed by functional area and hour, per confirmation date)
+     Inbound flow             inbdays/{YYYY-MM-DD} (the goods receipts into the GR-ZONE and the pallet and putaway task lines made
+                              from them, by the date the line was created, added to what is already there)
    So loading the export on any page, or on the Data upload page, updates all of them.
    The SAP stock export (stock by storage bin and handling unit) is a different file. loadAll tells the two apart by their columns:
      HU consolidation         hucons/current (every SKU on two or more handling units; each load replaces it)
@@ -154,7 +156,7 @@ function parseDiffs(sheets,name){
   if(!lines)throw new Error("No warehouse task lines were found in this file.");
   return {file:fileName(name),rows:[...by.values()],lines,minDay,maxDay}}
 /* A line loaded again from an export without handling unit columns keeps the handling unit it already has. */
-const keepHu=(r,old)=>{if(old&&old.hu&&!r.hu)r.hu=old.hu;return r};
+const keepHu=(r,old)=>{if(old&&old.hu&&!r.hu)r.hu=old.hu;if(old&&old.dl&&!r.dl)r.dl=old.dl;return r};
 /* Loading adds to a day. It never removes a difference that is already there, so the list builds up over time. */
 async function saveDiffs(ctx,d,say){
   const {Fs,fs}=ctx,m=new Map();for(const r of d.rows){const k=iso(r.dt);(m.get(k)||m.set(k,[]).get(k)).push(r)}
@@ -201,6 +203,104 @@ async function savePutaways(ctx,d,say){
     await Fs.setDoc(Fs.doc(fs,"putdays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(dates.length>3)say("Saving putaways, day "+(++i)+" of "+dates.length+"…")}
   return {found:d.rows.length,added,days:dates.length,minDay:d.minDay,maxDay:d.maxDay}}
+
+/* ---------- Inbound flow ----------
+   Ties each goods receipt to the pallets (handling units) made from it and to the putaway task of each pallet.
+   A line is kept cut down to {wo,p,sq,sb,doc,st,db,cd,ct,cb,fd,ft,fb,t,aq,cat,pt,hu,d}: warehouse order, product, target quantity,
+   source bin, document, status, destination bin, created date/time/by, confirmed date/time/by, task, actual quantity, process
+   category (1 putaway, 3 internal move, 5 goods receipt posting), process type, handling unit, description.
+   Rules, read from the exports:
+   - A receipt is a goods receipt posting into the GR-ZONE. Its Document is the inbound delivery.
+   - Seconds later the receiver splits it into pallets. Each pallet gets a handling unit and a putaway task: process type 1010
+     (the drop, open until confirmed) and 1012 (the pick-up out of the GR-ZONE), joined on the handling unit. A sample pallet goes
+     to IQC01 first (3035) and is put away from there later.
+   - A pallet belongs to the latest receipt of the same part number posted before the pallet's task was created.
+   These lines are read from the sheet as SAP wrote them, before the two-line tasks are joined for the other tools. */
+const INB=(function(){
+const IQC="IQC01";
+const stage=b=>!b||/GR-.*ZONE$/i.test(b)||b===IQC;
+const ts=(d,t)=>d?d+" "+(t||"00:00:00"):"";
+function lineKey(r){return [r.t,r.hu,r.sb,r.db,r.cat,r.doc].join("|")}
+/* Newer loads replace the same line, so an open task becomes a confirmed one. */
+function merge(old,add){const m=new Map();for(const r of old||[])m.set(lineKey(r),r);
+  for(const r of add||[]){const k=lineKey(r),o=m.get(k);
+    if(o&&o.st==="C"&&r.st!=="C")continue;m.set(k,r)}
+  /* an open drop (source GR-ZONE, planned bin) and its confirmed line have different keys: the open one goes once the task is confirmed */
+  const done=new Set();for(const r of m.values())if(r.cat==="1"&&r.st==="C"&&r.pt==="1010")done.add(r.t+"|"+r.hu);
+  return [...m.values()].filter(r=>!(r.cat==="1"&&r.st!=="C"&&done.has(r.t+"|"+r.hu)))}
+function build(rows){
+  const desc=new Map();for(const r of rows)if(r.p&&r.d&&!desc.has(r.p))desc.set(r.p,r.d);
+  const rec=[],seen=new Set();
+  for(const r of rows){if(r.cat!=="5"||!isGR(r.db)||seen.has(r.t))continue;seen.add(r.t);
+    rec.push({id:r.doc||"T"+r.t,doc:r.doc,task:r.t,p:r.p,d:r.d||desc.get(r.p)||"",q:Number(r.aq)||Number(r.sq)||0,date:r.fd||r.cd,time:r.ft||r.ct,at:ts(r.fd||r.cd,r.ft||r.ct),by:r.fb||r.cb,pal:[]})}
+  rec.sort((a,b)=>a.at<b.at?-1:a.at>b.at?1:0);
+  const hus=new Map();
+  for(const r of rows){if(!r.hu||(r.cat!=="1"&&r.cat!=="3"))continue;let h=hus.get(r.hu);if(!h)hus.set(r.hu,h=[]);h.push(r)}
+  const pal=[];
+  for(const [hu,L] of hus){
+    const inb=L.filter(l=>l.cat==="1"||isGR(l.sb)||l.db===IQC||l.sb===IQC);
+    if(!L.some(l=>isGR(l.sb)||l.cat==="1")||!inb.length)continue;
+    const c=l=>ts(l.cd,l.ct),f=l=>ts(l.fd,l.ft);
+    let first=inb[0];for(const l of inb)if(c(l)<c(first))first=l;
+    let drop=null,pick=null,open=null,toIqc=null,moved=null;
+    for(const l of L){
+      if(l.cat==="1"&&l.st==="C"&&l.db&&!stage(l.db)&&(!drop||f(l)>f(drop)))drop=l;
+      if(l.cat==="1"&&l.st==="C"&&!l.db&&(isGR(l.sb)||l.sb===IQC)&&(!pick||f(l)>f(pick)))pick=l;
+      if(l.cat==="1"&&l.st!=="C")open=l;
+      if(l.cat==="3"&&l.db===IQC&&l.st==="C")toIqc=l;
+      if(l.cat==="3"&&isGR(l.sb)&&l.st==="C"&&l.pt!=="3035"&&l.pt!=="3040"&&!l.db){ /* internal move out of the zone: its drop is the other line of the task */
+        const o=L.find(x=>x.t===l.t&&x.db&&!stage(x.db));if(o&&(!drop||f(o)>f(drop)))drop=o}
+    }
+    if(drop)for(const l of L)if(l.cat==="3"&&l.st==="C"&&l.db&&!stage(l.db)&&l!==drop&&f(l)>f(drop)&&(!moved||f(l)>f(moved)))moved=l;
+    const p=(L.find(l=>l.p)||{}).p||"",q=Math.max(...L.map(l=>Number(l.aq)||Number(l.sq)||0));
+    pal.push({hu:hu,p:p,d:desc.get(p)||"",q:q,made:c(first),madeBy:first.cb,iqc:L.some(l=>l.db===IQC||l.sb===IQC),
+      status:drop?"done":pick?"moving":toIqc?"iqc":"waiting",
+      wo:(drop||open||pick||first).wo,task:(drop||open||pick||first).t,plan:open&&!drop?open.db:"",
+      bin:drop?drop.db:"",by:drop?drop.fb:"",at:drop?f(drop):"",pickAt:pick?f(pick):"",pickBy:pick?pick.fb:"",
+      moved:moved?moved.db:"",rec:null});
+  }
+  pal.sort((a,b)=>a.made<b.made?-1:a.made>b.made?1:a.hu<b.hu?-1:1);
+  const byP=new Map();for(const r of rec){let a=byP.get(r.p);if(!a)byP.set(r.p,a=[]);a.push(r)}
+  for(const x of pal){const a=byP.get(x.p);if(!a)continue;let hit=null;for(const r of a)if(r.at<=x.made)hit=r;
+    if(hit){x.rec=hit.id;hit.pal.push(x)}}
+  for(const r of rec){r.palQ=r.pal.reduce((s,x)=>s+x.q,0);r.n=r.pal.length;
+    r.done=r.pal.filter(x=>x.status==="done").length;r.moving=r.pal.filter(x=>x.status==="moving").length;
+    r.iqc=r.pal.filter(x=>x.status==="iqc").length;r.wait=r.pal.filter(x=>x.status==="waiting").length;
+    r.state=!r.n?"received":r.done===r.n?"put":r.done||r.moving?"working":"staged";
+    r.last=r.pal.reduce((m,x)=>x.at>m?x.at:m,"")}
+  return {rec:rec,pal:pal,loose:pal.filter(x=>!x.rec)}}
+return {build:build,merge:merge,IQC:IQC}})();
+const INB_CAT={"putaway":"1","internal warehouse movement":"3","goods receipt posting":"5"},INB_ACT={PTWY:"1",INTL:"3"};
+function parseInbound(sheets,name){
+  const a=sheets.find(x=>heads(x).includes("Warehouse Task"))||sheets[0]||[],h=heads(a),col=(...n)=>n.find(x=>h.includes(x))||"";
+  const c=n=>n?h.indexOf(n):-1,v=(r,n)=>c(n)<0?"":r[c(n)],g=(r,n)=>String(v(r,n)??"").trim();
+  const qC=col("Act. Qty Dest. BUoM","Act Dest Qty Alt UoM"),sC=col("Src Trgt Qty BUoM","Src Trgt Qty AUoM"),sH=col(...SRC_HU),tH=col(...DST_HU),cC=col("Whse Proc. Category");
+  const dy=x=>{const n=toDayNum(x);return n<0?"":iso(n)},tm=x=>{const s=toSec(x);return s<0?"":p2(Math.floor(s/3600))+":"+p2(Math.floor(s/60)%60)+":"+p2(s%60)};
+  const all=[],seen=new Set();
+  for(let i=1;i<a.length;i++){const r=a[i];if(g(r,"Warehouse Task")==="")continue;
+    let cat=g(r,cC);if(!/^\d$/.test(cat))cat=INB_CAT[g(r,"Whse Process Category Desc.").toLowerCase().replace(/\s+/g," ")]||INB_ACT[g(r,"Activity")]||"";
+    if(cat!=="1"&&cat!=="3"&&cat!=="5")continue;const st=g(r,"Warehouse Task Status").toUpperCase(),done=st==="C";
+    const x={wo:g(r,"Warehouse Order"),p:g(r,"Product"),sq:+v(r,sC)||0,sb:g(r,"Source Storage Bin"),doc:g(r,"Document"),st,db:g(r,"Destination Bin"),cd:dy(v(r,"Created On")),ct:tm(v(r,"Created At")),cb:g(r,"Created By"),
+      fd:done?dy(v(r,"Confirmation Date")):"",ft:done?tm(v(r,"Confirmation Time")):"",fb:done?g(r,"Confirmed By"):"",t:g(r,"Warehouse Task"),aq:+v(r,qC)||0,cat,pt:g(r,"Whse Process Type"),hu:huOf(g(r,sH))||huOf(g(r,tH)),d:g(r,"Product Short Description").slice(0,60)};
+    const k=JSON.stringify(x);if(seen.has(k))continue;seen.add(k);all.push(x)}
+  /* keep the receipts into the zone, and every putaway or move line of a handling unit that came out of the zone */
+  const hus=new Set();for(const x of all)if(x.hu&&(x.cat==="1"||isGR(x.sb)))hus.add(x.hu);
+  const rows=all.filter(x=>x.cat==="5"?isGR(x.db):!!x.hu&&hus.has(x.hu)&&(x.cat==="1"||x.pt!=="3040"));
+  let minDay="",maxDay="",receipts=0;for(const x of rows){const d=x.cd||x.fd;if(!d)continue;if(!minDay||d<minDay)minDay=d;if(d>maxDay)maxDay=d;if(x.cat==="5")receipts++}
+  return {file:fileName(name),rows,receipts,pallets:hus.size,hasHU:!!(sH||tH),minDay,maxDay}}
+/* The inbound delivery of each handling unit in this file, for the putaway audit. */
+function inboundByHu(d){const f=INB.build(d.rows),doc=new Map(f.rec.map(r=>[r.id,r.doc])),m=new Map();for(const x of f.pal){const dl=x.rec&&doc.get(x.rec);if(dl)m.set(x.hu,dl)}return m}
+/* A line is saved under the date it was created, so the same line lands in the same document on every load. Loading adds to a
+   day and brings the lines it already holds up to date (an open putaway task becomes a confirmed one). Nothing is removed. */
+async function saveInbound(ctx,d,say){
+  const {Fs,fs}=ctx,m=new Map();for(const r of d.rows){const k=r.cd||r.fd;if(!k)continue;(m.get(k)||m.set(k,[]).get(k)).push(r)}
+  const dates=[...m.keys()].sort();let i=0;
+  for(const date of dates){
+    const snap=await Fs.getDoc(Fs.doc(fs,"inbdays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
+    const all=INB.merge(old,m.get(date)),rows=JSON.stringify(all);if(rows.length>900000)throw new Error("too-big");
+    await Fs.setDoc(Fs.doc(fs,"inbdays",date),{date,n:all.length,rec:all.filter(x=>x.cat==="5").length,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+    if(dates.length>3)say("Saving inbound receipts, day "+(++i)+" of "+dates.length+"…")}
+  return {receipts:d.receipts,pallets:d.pallets,days:dates.length,minDay:d.minDay,maxDay:d.maxDay,hasHU:d.hasHU}}
 
 /* ---------- Picking audit ----------
    A pick is a confirmed stock removal task out of a storage bin: the line that holds the bin the stock was picked from. SAP lists the
@@ -561,6 +661,7 @@ function failText(e,what){
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
+    :what==="inbound"?"One day in this file has too many inbound lines to save. Tell the tool owner."
     :what==="release"?"One day in this file has too much work to save for the task release times. Tell the tool owner."
     :what==="pickview"?"The picks could not be saved for the inventory view."
     :what==="view"?"This export has too many stock lines to save for the inventory view. Tell the tool owner."
@@ -599,7 +700,10 @@ async function loadAll(ctx,buf,name,say){
   if(x){
     if(!x.rows.length)out.diffs={lines:x.lines,found:0,added:0,days:0,minDay:x.minDay,maxDay:x.maxDay};
     else{say("Saving "+nf(x.rows.length)+" differences…");try{out.diffs=await saveDiffs(ctx,x,say)}catch(e){out.diffs={error:failText(e,"diffs")}}}}
+  let ib=null;try{ib=parseInbound(sheets,name)}catch(_){ib=null}
   const pw=parsePutaways(d);
+  /* each putaway carries the inbound delivery its pallet was received on, when the receipt is in this file */
+  if(ib&&ib.rows.length){try{const by=inboundByHu(ib);for(const r of pw.rows){const dl=r.hu&&by.get(r.hu);if(dl)r.dl=dl}}catch(_){}}
   if(!pw.rows.length)out.putaways={found:0,added:0,days:0};
   else{say("Saving "+nf(pw.rows.length)+" putaways…");try{out.putaways=await savePutaways(ctx,pw,say)}catch(e){out.putaways={error:failText(e,"putaways")}}}
   const pk=parsePicks(d);
@@ -608,6 +712,8 @@ async function loadAll(ctx,buf,name,say){
   const rl=parseRelease(d);
   if(!rl.n)out.release={n:0,days:0};
   else{say("Saving release times…");try{out.release=await saveRelease(ctx,rl,say)}catch(e){out.release={error:failText(e,"release")}}}
+  if(ib){if(!ib.rows.length)out.inbound={receipts:0,pallets:0,days:0,hasHU:ib.hasHU};
+    else{say("Saving "+nf(ib.receipts)+" inbound receipts…");try{out.inbound=await saveInbound(ctx,ib,say)}catch(e){out.inbound={error:failText(e,"inbound")}}}}
   const pv=parsePickView(d);
   if(pv.maxDay>=0){say("Saving picks by location…");try{out.pickview=await savePickView(ctx,pv)}catch(e){out.pickview={error:failText(e,"pickview")}}}
   return out}
@@ -656,10 +762,13 @@ function describe(r){
       :"This file has no confirmed picks out of a storage bin, so nothing was added."})}
   const rl=r.release;
   if(rl)out.push(rl.error?{tool:"Task release times",ok:false,text:rl.error}:{tool:"Task release times",ok:true,text:rl.n?"Read the release and confirm time of "+nf(rl.n)+" tasks confirmed on "+(rl.days===1?mdyDay(rl.maxDay):nf(rl.days)+" days, "+mdyDay(rl.minDay)+" to "+mdyDay(rl.maxDay))+".":"This file has no confirmed tasks for the functional areas, so nothing was added."});
+  const ib=r.inbound;
+  if(ib)out.push(ib.error?{tool:"Inbound flow",ok:false,text:ib.error}:{tool:"Inbound flow",ok:true,text:ib.receipts||ib.pallets?"Read "+nf(ib.receipts)+(ib.receipts===1?" receipt":" receipts")+" into the GR-ZONE and the putaway tasks of "+nf(ib.pallets)+(ib.pallets===1?" pallet":" pallets")+", "+mdy(ib.minDay)+(ib.maxDay!==ib.minDay?" to "+mdy(ib.maxDay):"")+"."+(ib.hasHU?"":" This file has no handling unit column, so pallets cannot be tied to their receipt.")
+    :"This file has no receipts into the GR-ZONE and no putaway tasks, so nothing was added."});
   const v=r.pickview;
   if(v)out.push(v.error?{tool:"Inventory view",ok:false,text:v.error}:{tool:"Inventory view",ok:true,text:"Counted "+nf(v.picks)+" picks from "+nf(v.bins)+" locations for the pick heat map, "+mdyDay(v.minDay)+" to "+mdyDay(v.maxDay)+"."});
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView,parseRelease,relArea,relShift,REL_AREAS,REL_QUEUED,REL_BINS};
+window.SapExport={inbound:INB,parseInbound,parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView,parseRelease,relArea,relShift,REL_AREAS,REL_QUEUED,REL_BINS};
 })();

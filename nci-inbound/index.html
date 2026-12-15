@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="robots" content="noindex,nofollow">
-<title>NCI/Grief Inbound Exceptions</title>
+<title>Non-Conforming Inbound</title>
 <link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
 <style>
 /* Visual system matched to the Whitsett KPI dashboard: dark navy, card panels, CEVA red accent, system type.
@@ -60,6 +60,9 @@ select.inp{background:var(--card)}
 textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
 .fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
 .fld>label,.fld>.lab{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+details.more{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;display:flex;flex-direction:column}
+details.more[open]{padding-bottom:.8rem}details.more[open]>*+*{margin-top:.8rem}
+details.more summary{cursor:pointer;font-weight:700}details.more summary span{font-weight:400;color:var(--muted);font-size:.85em;margin-left:.4em}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
 .grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem}
 @media (max-width:420px){.grid2,.grid3{grid-template-columns:1fr}}
@@ -382,7 +385,7 @@ textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
         <div class="brand">
           <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
           <div>
-            <h1 class="b-title">Inbound Exceptions</h1>
+            <h1 class="b-title">Non-Conforming Inbound</h1>
             <div class="sub" id="siteName">NCI / Grief</div>
           </div>
         </div>
@@ -424,7 +427,7 @@ textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
   <section id="edit" class="edit" aria-label="Work inbound exceptions" hidden>
     <header class="e-top gut">
       <div class="logo-plate" style="height:2rem"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
-      <div class="e-title"><div class="a">Inbound Exceptions</div><div class="b"><span class="dot" id="eDot"></span><span id="eLive">Connecting…</span><span id="eMe"></span></div></div>
+      <div class="e-title"><div class="a">Non-Conforming Inbound</div><div class="b"><span class="dot" id="eDot"></span><span id="eLive">Connecting…</span><span id="eMe"></span></div></div>
       <button type="button" class="hbtn" id="btnNotif" title="Browser notifications" aria-pressed="false">🔔 <span class="t">Alerts off</span></button>
       <button type="button" class="hbtn" id="btnToBoard">Board</button>
     </header>
@@ -554,6 +557,27 @@ textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
           <div class="fld"><label for="fQtyExp">Qty expected</label><input class="inp" id="fQtyExp" inputmode="decimal" maxlength="12" autocomplete="off"></div>
           <div class="fld"><label for="fQtyRec">Qty received</label><input class="inp" id="fQtyRec" inputmode="decimal" maxlength="12" autocomplete="off"></div>
         </div>
+        <details class="more" id="fMore">
+          <summary>Hold and paperwork <span>fills the over, short and damage sheet, the hold notice and the hold label</span></summary>
+          <div class="grid2">
+            <div class="fld"><label for="fDoc">Inbound delivery</label><input class="inp" id="fDoc" maxlength="20" autocomplete="off"></div>
+            <div class="fld"><label for="fHold">Hold location</label><input class="inp" id="fHold" maxlength="24" autocomplete="off" placeholder="Where the freight is held"></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label for="fDisp">Decision</label><select class="inp" id="fDisp"></select></div>
+            <div class="fld"><label for="fPack">Packaging condition</label><select class="inp" id="fPack"></select></div>
+          </div>
+          <div class="grid3">
+            <div class="fld"><label for="fSup">Supplier / ship from</label><input class="inp" id="fSup" maxlength="50" autocomplete="off"></div>
+            <div class="fld"><label for="fSeal">Seal number</label><input class="inp" id="fSeal" maxlength="24" autocomplete="off"></div>
+            <div class="fld"><label for="fDoor">Door</label><input class="inp" id="fDoor" maxlength="12" autocomplete="off"></div>
+          </div>
+          <div class="grid3">
+            <div class="fld"><label for="fDriver">Driver name</label><input class="inp" id="fDriver" maxlength="40" autocomplete="off"></div>
+            <div class="fld"><label for="fPhoto">Photos taken</label><select class="inp" id="fPhoto"><option>No</option><option>Yes</option></select></div>
+            <div class="fld"><label for="fPod">Noted on delivery receipt</label><select class="inp" id="fPod"><option>No</option><option>Yes</option></select></div>
+          </div>
+        </details>
         <div class="fld"><label for="fDesc">What happened</label><textarea class="inp" id="fDesc" maxlength="1000" placeholder="2 pallets of 6 arrived crushed; photos emailed to NCI receiving. Need disposition."></textarea></div>
         <div class="fld"><span class="lab" id="lblPrio">Priority</span>
           <div class="segm prio" role="radiogroup" aria-labelledby="lblPrio">
@@ -585,6 +609,7 @@ textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
         <div class="d-status" id="dStatus"></div>
         <div class="d-grid" id="dGrid"></div>
         <div class="d-desc" id="dDesc"></div>
+        <div class="row-btns" id="dDocs"><button type="button" class="btn" id="dOsd">Over, short and damage sheet and hold notice (PDF)</button><button type="button" class="btn" id="dLabel">Hold label, 4 x 6 (PDF)</button></div>
         <div class="thread"><h3>Updates</h3><div id="dThread"></div></div>
         <div class="compose" id="dCompose">
           <div class="fld"><label for="dText" id="dTextLbl">Add an update</label><textarea class="inp" id="dText" maxlength="1000" placeholder="What was checked, decided or still needed…"></textarea></div>
@@ -605,6 +630,9 @@ textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="../assets/inbound-docs.js"></script>
 <script type="module">
 (function(){
 'use strict';
@@ -680,8 +708,38 @@ function norm(id, d){
     recvDate:/^\d{4}-\d{2}-\d{2}$/.test(d.recvDate) ? d.recvDate : '',
     openedBy:person(d.openedBy), openedAt:num(d.openedAt), updatedAt:num(d.updatedAt), handedAt:num(d.handedAt),
     lastText:str(d.lastText,1000), lastBy:str(d.lastBy,40), lastCompany:d.lastCompany === 'partner' ? 'partner' : 'ceva', lastAt:num(d.lastAt), lastKind:str(d.lastKind,12),
-    resolvedAt:num(d.resolvedAt), resolvedBy:str(d.resolvedBy,40), resolution:str(d.resolution,1000), nUpdates:num(d.nUpdates)
+    resolvedAt:num(d.resolvedAt), resolvedBy:str(d.resolvedBy,40), resolution:str(d.resolution,1000), nUpdates:num(d.nUpdates),
+    nci:nciOf(d.nci)
   };
+}
+/* The hold and paperwork details of a non-conforming inbound, kept as one field (nci) on the issue. */
+function nciOf(n){
+  n = n && typeof n === 'object' ? n : {};
+  return {no:str(n.no,20), doc:str(n.doc,20), hold:str(n.hold,24), disp:str(n.disp,30), pack:str(n.pack,24), sup:str(n.sup,50), seal:str(n.seal,24), door:str(n.door,12), driver:str(n.driver,40), photo:n.photo === 'Yes' ? 'Yes' : 'No', pod:n.pod === 'Yes' ? 'Yes' : 'No'};
+}
+/* NCI-YYMMDD-xxxx: the day it was raised and the first four characters of its id, so two people raising one at once never get the same number. */
+function nciNo(id, at){
+  const d = new Date(at || Date.now()), p = n => String(n).padStart(2, '0');
+  return 'NCI-' + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + String(id).replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+}
+const noOf = i => i.nci.no || nciNo(i.id, i.openedAt);
+/* What the paperwork script draws from. */
+function docData(i){
+  const d = new Date(i.openedAt || Date.now()), p = n => String(n).padStart(2, '0'), n = i.nci;
+  return {no:noOf(i), at:d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()), by:i.openedBy.name || '',
+    doc:n.doc, po:i.ref, sup:n.sup, carrier:i.carrier, trailer:i.trailer, pro:i.bol, seal:n.seal, door:n.door, date:i.recvDate, time:'',
+    types:[i.type], typeMap:TYPES, lines:[{p:i.sku, d:'', exp:i.qtyExp, rec:i.qtyRec, note:''}], prob:i.desc,
+    pack:n.pack, photo:n.photo, pod:n.pod, driver:n.driver, disp:n.disp || InboundDocs.DISP[0], hold:n.hold, owner:coName(i.ball), res:i.resolution};
+}
+async function savePaper(kind){
+  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === S.open); if(!i || !window.InboundDocs) return;
+  try{
+    await InboundDocs.ready('../assets/ceva-logo-black.png');
+    const n = docData(i);
+    if(kind === 'label') InboundDocs.save('CEVA ' + n.no + ' hold label.pdf', [InboundDocs.holdLabel(n)]);
+    else InboundDocs.save('CEVA ' + n.no + ' OSD sheet and hold notice.pdf', [InboundDocs.osdPage(n), InboundDocs.holdPage(n)]);
+    toast('Saved. Open the PDF and print at actual size.');
+  }catch(_){ toast('The PDF could not be made.'); }
 }
 const byWait = (a,b) => a.priority - b.priority || waitSince(a) - waitSince(b);
 function derive(list){
@@ -1025,18 +1083,29 @@ function reopen(i, text){
   }
 }
 
+/* The Inbound flow page opens this tool with a load's details in the address (?new=1&doc=...), to raise a non-conforming inbound
+   for that load. The form opens filled in once, and the address is cleaned so a reload does not open it again. */
+let PRE = null;
+try{ const q = new URLSearchParams(location.search); if(q.get('new')){ const g = (k, n) => str(q.get(k) || '', n);
+  PRE = {ref:g('po',60), bol:'', carrier:g('carrier',40), trailer:g('trailer',24), type:'short', recvDate:/^\d{4}-\d{2}-\d{2}$/.test(g('date',10)) ? g('date',10) : todayStr(),
+    sku:g('sku',40), qtyExp:g('exp',12), qtyRec:'', desc:'', priority:3, nci:nciOf({doc:g('doc',20), door:g('door',12)})};
+  history.replaceState(null, '', location.pathname + location.hash); } }catch(_){}
+function fromLoad(){ if(!PRE || !S.ready || readOnly()) return; const p = PRE; PRE = null; setTimeout(() => { if(S.view !== 'edit') setView('edit'); openSheet(null, p); }, 50); }
+
 /* ---------- issue form ---------- */
 function fillTypes(){
   const opts = Object.keys(TYPES).map(k => '<option value="' + k + '">' + TYPES[k] + '</option>').join('');
   $('#fType2').innerHTML = opts;
   $('#fType').innerHTML = '<option value="">All issue types</option>' + opts;
+  if(window.InboundDocs){ $('#fDisp').innerHTML = InboundDocs.DISP.map(k => '<option>' + k + '</option>').join(''); $('#fPack').innerHTML = InboundDocs.PACK.map(k => '<option>' + k + '</option>').join(''); }
 }
-function openSheet(id){
+function openSheet(id, pre){
   if(readOnly()) return;
-  const i = id ? S.issues.find(x => x.id === id) : null;
-  S.editing = i ? i.id : null;
-  $('#sheetTitle').textContent = i ? 'Edit issue' : 'Raise issue';
-  $('#fSave').textContent = i ? 'Save' : 'Raise issue';
+  const i = id ? S.issues.find(x => x.id === id) : (pre || null);
+  S.editing = i && !pre ? i.id : null;
+  $('#sheetTitle').textContent = S.editing ? 'Edit issue' : 'Raise issue';
+  $('#fSave').textContent = S.editing ? 'Save' : 'Raise issue';
+  { const n = i ? i.nci : nciOf(null); $('#fDoc').value = n.doc; $('#fHold').value = n.hold; $('#fDisp').value = n.disp || InboundDocs.DISP[0]; $('#fPack').value = n.pack || 'Good'; $('#fSup').value = n.sup; $('#fSeal').value = n.seal; $('#fDoor').value = n.door; $('#fDriver').value = n.driver; $('#fPhoto').value = n.photo; $('#fPod').value = n.pod; $('#fMore').open = !!(pre || n.doc || n.hold || n.seal || n.door || n.driver || n.sup); }
   $('#fRef').value = i ? i.ref : ''; $('#fBol').value = i ? i.bol : '';
   $('#fCarrier').value = i ? i.carrier : ''; $('#fTrailer').value = i ? i.trailer : '';
   $('#fType2').value = i ? i.type : 'short';
@@ -1044,10 +1113,10 @@ function openSheet(id){
   $('#fSku').value = i ? i.sku : ''; $('#fQtyExp').value = i ? i.qtyExp : ''; $('#fQtyRec').value = i ? i.qtyRec : '';
   $('#fDesc').value = i ? i.desc : '';
   $('#fPrio' + (i ? i.priority : 3)).checked = true;
-  (i ? (i.ball === 'partner' ? $('#fBallP') : $('#fBallC')) : (S.company === 'partner' ? $('#fBallC') : $('#fBallP'))).checked = true;
-  $('#lblBall').textContent = i ? 'Waiting on' : 'Who needs to act first';
+  (i && !pre ? (i.ball === 'partner' ? $('#fBallP') : $('#fBallC')) : (S.company === 'partner' ? $('#fBallC') : $('#fBallP'))).checked = true;
+  $('#lblBall').textContent = S.editing ? 'Waiting on' : 'Who needs to act first';
   $('#fErr').hidden = true;
-  const del = $('#fDelete'); del.hidden = !(i && S.canAdmin); del.dataset.armed = ''; del.classList.remove('armed'); del.textContent = 'Delete';
+  const del = $('#fDelete'); del.hidden = !(S.editing && S.canAdmin); del.dataset.armed = ''; del.classList.remove('armed'); del.textContent = 'Delete';
   $('#fSave').disabled = false;
   $('#sheet').hidden = false;
   setTimeout(() => (i ? $('#fDesc') : $('#fRef')).focus(), 30);
@@ -1066,11 +1135,14 @@ $('#sheetForm').addEventListener('submit', e => {
     ball:document.querySelector('input[name="fBall"]:checked').value,
     updatedAt:now
   };
+  const nci = nciOf({doc:$('#fDoc').value, hold:$('#fHold').value, disp:$('#fDisp').value, pack:$('#fPack').value, sup:$('#fSup').value, seal:$('#fSeal').value, door:$('#fDoor').value, driver:$('#fDriver').value, photo:$('#fPhoto').value, pod:$('#fPod').value});
+  if(!data.ref && !data.bol && !data.trailer && nci.doc) data.ref = 'Delivery ' + nci.doc;
   if(!data.ref && !data.bol && !data.trailer) return formErr('Enter the shipment, ASN, PO, BOL or trailer so both sides can find it.');
   if(!data.desc) return formErr('Describe what happened so the other company can act on it.');
   const prev = S.editing ? S.issues.find(x => x.id === S.editing) : null;
   if(prev){
-    const patch = Object.assign({}, data);
+    nci.no = noOf(prev);
+    const patch = Object.assign({}, data, {nci});
     if(prev.ball !== data.ball) patch.handedAt = now;
     const nowOpen = Object.assign({}, prev, patch);
     post(prev, 'edit', (prev.ball !== data.ball ? 'Now waiting on ' + coName(data.ball) + '. ' : '') + 'Details edited.', patch);
@@ -1080,7 +1152,8 @@ $('#sheetForm').addEventListener('submit', e => {
   }
   const who = me();
   const ref = Fs.doc(Fs.collection(fs, 'issues'));
-  const doc = Object.assign(data, {status:'open', openedBy:who, openedAt:now, handedAt:now, lastText:'', lastBy:who.name, lastCompany:who.company, lastAt:0, lastKind:'open', resolvedAt:null, resolvedBy:'', resolution:'', nUpdates:0});
+  nci.no = nciNo(ref.id, now);
+  const doc = Object.assign(data, {nci, status:'open', openedBy:who, openedAt:now, handedAt:now, lastText:'', lastBy:who.name, lastCompany:who.company, lastAt:0, lastKind:'open', resolvedAt:null, resolvedBy:'', resolution:'', nUpdates:0});
   commit(Fs.setDoc(ref, doc));
   const full = norm(ref.id, doc);
   if(data.ball !== S.company) queueMail(data.ball, 'New inbound issue: ' + titleOf(full) + ' (' + typeLabel(full.type) + ')', mailFor(full, who.name + ' at ' + coName(S.company) + ' raised an issue that needs ' + coName(data.ball) + '.', data.desc), ref.id);
@@ -1095,6 +1168,8 @@ $('#fDelete').addEventListener('click', e => {
   commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'issues', id)));
   closeSheet(); if(S.open === id) closeDetail(); toast('Deleted');
 });
+$('#dOsd').addEventListener('click', () => savePaper('osd'));
+$('#dLabel').addEventListener('click', () => savePaper('label'));
 $('#fClose').addEventListener('click', closeSheet);
 $('#fCancel').addEventListener('click', closeSheet);
 $('#sheet').addEventListener('click', e => { if(e.target.id === 'sheet') closeSheet(); });
@@ -1133,6 +1208,8 @@ function renderDetail(){
          : '<span class="chip resolved">Resolved</span><span class="big">' + esc(fmtWhen(i.resolvedAt)) + (i.resolvedBy ? ' by ' + esc(i.resolvedBy) : '') + '</span>');
   const g = [];
   const cell = (k, v) => { if(v) g.push('<div><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>'); };
+  cell('NCI number', noOf(i)); cell('Inbound delivery', i.nci.doc); cell('Hold location', i.nci.hold); cell('Decision', i.nci.disp);
+  $('#dDocs').hidden = !window.InboundDocs || !window.jspdf;
   cell('Carrier', i.carrier); cell('Trailer / container', i.trailer); cell('BOL / PRO', i.bol); cell('SKU / item', i.sku);
   cell('Qty expected', i.qtyExp); cell('Qty received', i.qtyRec); cell('Found on', i.recvDate ? fmtShortDate(i.recvDate) : '');
   cell('Raised by', (i.openedBy.name || '—') + ' · ' + coName(i.openedBy.company) + (i.openedAt ? ' · ' + fmtWhen(i.openedAt) : ''));
@@ -1587,6 +1664,7 @@ function startData(){
       S.role = role; S.company = company; S.myName = str(d.name, 40);
       S.canWrite = role !== 'viewer'; S.canAdmin = role === 'admin'; S.isAdmin = !!d.isAdmin; S.who = d.groupName + ' · ' + CevaAccess.LEVEL_LABEL[d.level];
       if(changed){ S.ready = true; startData(); showGate('ready'); }
+      fromLoad();
       render();
     }, () => { S.ready = false; stopData(); showGate('denied'); });
   });

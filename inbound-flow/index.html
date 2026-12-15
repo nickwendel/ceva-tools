@@ -1,0 +1,392 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<title>Inbound Flow</title>
+<style>
+/* Same visual system as the hosted CEVA tools (dark navy, card panels, CEVA red accent, system type). Dark only.
+   Layout: sign-in gate, header, status line, tabs, then one view at a time: loads board, pallets and putaway tasks, how it links.
+   Paperwork is drawn black on white in inches and saved as PDF. */
+:root{--bg:#0a1626;--card:#122A47;--row:#0e2038;--line:#1f3d61;--line-light:#2a4a73;--fg:#e7eef7;--muted:#93a8c4;--faint:#6f87a6;
+  --accent:#e2231a;--good:#2fbf71;--warn:#e8a33d;--info:#3d9fe8;--radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}[hidden]{display:none!important}
+body{color:var(--fg);font-family:var(--f);font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased;background:var(--bg)}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:1.4rem 3rem;display:flex;flex-direction:column;gap:1.1rem}
+a{color:var(--info)}:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:1rem 1.2rem;align-items:center;justify-content:space-between;padding-bottom:1.1rem;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:1rem;min-width:0}.brand img{height:2.5rem;width:auto;flex:none}
+h1{margin:0;font:700 1.4rem/1.15 var(--f);text-wrap:balance}.sub{color:var(--muted);font-size:.9rem;margin-top:.25rem}
+h2{margin:0;font:700 1.05rem/1.2 var(--f)}h3{margin:0;font:700 .95rem/1.2 var(--f)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:2.6rem;padding:0 1rem;border-radius:8px;border:1px solid var(--line-light);background:var(--card);color:var(--fg);font:600 13px/1 var(--f);text-decoration:none;white-space:nowrap;cursor:pointer;position:relative}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.sm{min-height:2.1rem;padding:0 .7rem;font-size:12px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.devbar{border:1px dashed rgba(232,163,61,.55);border-radius:8px;padding:.7rem 1rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center}
+.devbar b{color:var(--warn)}.devbar p{margin:0;flex:1 1 24em;min-width:0}
+.tabs{display:flex;flex-wrap:wrap;gap:.4rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.tab{min-height:2.5rem;padding:0 1rem;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);font:600 13.5px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}.tab[aria-selected=true]{background:var(--card);border-color:var(--line-light);color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
+.tab .ct{display:inline-block;margin-left:.4em;padding:.15em .45em;border-radius:5px;background:var(--row);font-size:.78em;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.1rem}
+.ctl{display:flex;flex-wrap:wrap;gap:.8rem 1rem;align-items:end}
+.fld{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.fld label,.cap{font:700 .7rem/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.inp{min-height:2.5rem;padding:0 .7rem;border-radius:8px;border:1px solid var(--line-light);background:var(--row);color:var(--fg);font:500 14px/1.3 var(--f);max-width:100%;width:100%}
+textarea.inp{padding:.55rem .7rem;min-height:5.2rem;resize:vertical}
+.ctl .inp{width:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin:0}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;min-width:0}
+.stats dt{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.stats dd{margin:.3rem 0 0;font:700 1.5rem/1 var(--f);font-variant-numeric:tabular-nums}
+.stats small{display:block;margin-top:.3rem;color:var(--muted);font-size:.78rem;font-weight:500}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line-light);white-space:nowrap}
+td{padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+td.wrapc{white-space:normal;min-width:14ch}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:rgba(61,159,232,.07)}
+tr.grp td{background:var(--row);font-weight:700;border-bottom:1px solid var(--line-light)}
+.pn{font-weight:700}.ds{color:var(--muted);font-size:.85em;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-block;padding:.28em .55em;border-radius:5px;font:700 .7rem/1 var(--f);letter-spacing:.3px;border:1px solid var(--line-light);color:var(--muted);background:var(--row);white-space:nowrap}
+.pill.warn{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.info{background:rgba(61,159,232,.14);color:var(--info);border-color:rgba(61,159,232,.45)}
+.pill.ok{background:rgba(46,196,128,.14);color:#4fd39a;border-color:rgba(46,196,128,.45)}
+.pill.bad{background:rgba(226,35,26,.18);color:#ff8a84;border-color:rgba(226,35,26,.6)}
+.note{color:var(--muted);font-size:.88rem;margin:0}.note b{color:var(--fg)}
+.acts{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.loads{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:.9rem}
+.load{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line-light);border-radius:var(--radius);padding:.85rem 1rem;display:flex;flex-direction:column;gap:.45rem;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.load:hover{border-color:var(--info)}
+.load.s-received{border-left-color:var(--warn)}.load.s-staged{border-left-color:var(--info)}.load.s-working{border-left-color:var(--info)}.load.s-put{border-left-color:var(--good)}.load.s-nci{border-left-color:var(--accent)}
+.load .top{display:flex;justify-content:space-between;gap:.6rem;align-items:center}
+.load .tm{font:700 1.05rem/1 var(--f);font-variant-numeric:tabular-nums}
+.load .dl{font:700 1.02rem/1.2 var(--f)}
+.load .meta{color:var(--muted);font-size:.84rem;display:flex;flex-wrap:wrap;gap:.2rem .9rem}
+.bar{display:flex;height:.55rem;border-radius:4px;overflow:hidden;background:var(--row);border:1px solid var(--line)}
+.bar i{display:block;height:100%}.bar .b-done{background:var(--good)}.bar .b-moving{background:var(--info)}.bar .b-iqc{background:#a78bfa}.bar .b-waiting{background:var(--warn)}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1rem;color:var(--muted);font-size:.82rem}
+.key span::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:2px;margin-right:.4em;background:var(--c)}
+dialog{border:1px solid var(--line-light);border-radius:12px;background:var(--bg);color:var(--fg);padding:0;width:min(1040px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(3,8,16,.72)}
+.dh{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;padding:1rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.db{padding:1rem 1.2rem;display:flex;flex-direction:column;gap:1rem}
+.df{display:flex;flex-wrap:wrap;gap:.7rem;justify-content:flex-end;padding:.9rem 1.2rem;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.8rem}
+.grid .w2{grid-column:span 2}.grid .w4{grid-column:1/-1}
+@media (max-width:560px){.grid .w2{grid-column:auto}}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:.8rem .9rem;margin:0;min-width:0}
+legend{font:700 .72rem/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);padding:0 .4rem}
+.chks{display:flex;flex-wrap:wrap;gap:.5rem .9rem}
+.chk{display:inline-flex;gap:.4rem;align-items:center;font-size:.9rem}
+input[type=checkbox],input[type=radio]{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;align-items:start}
+.docs figure{margin:0;display:flex;flex-direction:column;gap:.5rem}
+.docs figcaption{display:flex;justify-content:space-between;gap:.6rem;align-items:center}
+.lab{background:#fff;border-radius:6px;display:block;width:100%;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.7rem;counter-reset:s}
+.steps div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem;font-size:.86rem;color:var(--muted)}
+.steps div b{display:block;color:var(--fg);margin-bottom:.2rem}
+.steps div::before{counter-increment:s;content:counter(s);display:inline-flex;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--accent);color:#fff;font:700 .8rem/1 var(--f);align-items:center;justify-content:center;margin-bottom:.4rem}
+.toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:#06101d;border:1px solid var(--line-light);padding:.7rem 1rem;border-radius:8px;max-width:calc(100% - 32px);z-index:50}
+.empty{padding:2rem 1rem;text-align:center;color:var(--muted)}
+.linerow{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(140px,1.6fr) 6rem 6rem minmax(120px,1.4fr) auto;gap:.5rem;align-items:center;margin-bottom:.5rem}
+@media (max-width:820px){.linerow{grid-template-columns:1fr 1fr}}
+
+.status{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
+.status b{color:var(--fg)}.status .sp{flex:1}
+.msg{border:1px solid rgba(226,35,26,.6);background:rgba(226,35,26,.12);border-radius:8px;padding:.7rem 1rem}
+[hidden]{display:none!important}
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem 16px}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px;background:transparent;color:var(--muted)}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+.err{color:#ff8a82;font-size:12.5px}
+.who{color:var(--muted);font-size:.85rem}
+</style>
+</head>
+<body>
+<section id="gate" class="gate" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Inbound flow</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>inbound-flow/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><a class="btn" href="../access/">New here? Request access</a></div>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access on the access page and an admin will approve it.</p>
+        <a class="btn primary" href="../access/" style="margin-top:.7rem">Open the access page</a>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+<div class="wrap" id="app" hidden>
+  <header>
+    <div class="brand"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics">
+      <div><h1>Inbound flow</h1><div class="sub">From the receipt to the load board and the putaway task of every pallet</div></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
+  </header>
+
+  <div class="status"><span id="src">Loading…</span><span class="sp"></span>
+    <label class="btn primary" id="loadBtn" for="file" hidden>Load SAP export<input type="file" id="file" accept=".xlsx,.xls,.csv"></label>
+    <button type="button" class="btn" id="refresh">Refresh</button></div>
+  <div class="msg" id="msg" hidden role="alert"></div>
+
+  <nav class="tabs" role="tablist" aria-label="Views">
+    <button class="tab" role="tab" data-v="loads" aria-selected="true">Loads<span class="ct" id="ctLoads"></span></button>
+    <button class="tab" role="tab" data-v="pal" aria-selected="false">Pallets and putaway tasks<span class="ct" id="ctPal"></span></button>
+    <button class="tab" role="tab" data-v="how" aria-selected="false">How it links</button>
+  </nav>
+
+  <section class="panel ctl" id="filters" aria-label="Filters">
+    <div class="fld"><label for="range">Show</label><select class="inp" id="range"><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option></select></div>
+    <div class="fld"><label for="day">Received on</label><select class="inp" id="day"></select></div>
+    <div class="fld" style="flex:1 1 14rem"><label for="q">Find</label><input class="inp" style="width:100%" type="search" id="q" placeholder="Inbound delivery, part number, HU, bin or associate"></div>
+    <div class="fld" id="fStateW"><label for="fState">Status</label><select class="inp" id="fState"></select></div>
+  </section>
+
+  <div id="v-loads" class="view">
+    <dl class="stats" id="statsLoads"></dl>
+    <div class="key" style="margin:.9rem 0 .7rem"><span style="--c:var(--good)">Put away</span><span style="--c:var(--info)">Picked up, on the way</span><span style="--c:#a78bfa">At IQC01</span><span style="--c:var(--warn)">Waiting in the receiving zone</span></div>
+    <div class="loads" id="loads"></div>
+  </div>
+
+  <div id="v-pal" class="view" hidden>
+    <dl class="stats" id="statsPal"></dl>
+    <section class="panel" style="margin-top:1rem"><div class="tw"><table>
+      <thead><tr><th>Inbound delivery</th><th>Part number</th><th>Pallet HU</th><th class="n">Qty</th><th>Putaway order</th><th>Putaway task</th><th>Status</th><th>Bin</th><th>Put away by</th><th>Put away</th><th class="n">Dock to stock</th></tr></thead>
+      <tbody id="rowsPal"></tbody></table></div>
+      <p class="note" id="morePal" style="margin-top:.7rem"></p></section>
+  </div>
+
+  <div id="v-how" class="view" hidden>
+    <section class="panel">
+      <h2 style="margin-bottom:.8rem">One load of the SAP warehouse task export feeds every step</h2>
+      <div class="steps">
+        <div><b>Receipt</b>The goods receipt posting into the GR-ZONE. Its document is the inbound delivery, so each delivery becomes a load on the board.</div>
+        <div><b>Pallets and labels</b>The receiver splits the receipt into pallets. Each pallet gets a handling unit, the same one the label tool prints.</div>
+        <div><b>Putaway task</b>Each handling unit carries its putaway order and task. A pallet is tied to the latest receipt of the same part number posted before its task was made.</div>
+        <div><b>Put away</b>Load the export again later and open tasks turn into confirmed ones, with the bin, the associate and the time.</div>
+        <div><b>Putaway audit</b>Each completed putaway carries its inbound delivery into the Putaway audit, where errors are entered and counted by associate.</div>
+        <div><b>Problem inbound</b>Raise a non-conforming inbound from a load. It holds the load and makes the over, short and damage sheet, the hold label and the hold notice.</div>
+      </div>
+      <p class="note" style="margin-top:1rem" id="howNums"></p>
+      <p class="note" style="margin-top:.6rem">What the export does not have: the carrier, the trailer, the door and the purchase order. Those are typed on the load. A receipt with no pallets yet has no putaway task in the export, so it shows as received and waiting. The export is loaded here, on the Data upload page or inside any tool that takes it; the label tool reads its own copy of the file and is not changed by this page.</p>
+    </section>
+  </div>
+</div>
+
+<dialog id="dLoad" aria-labelledby="dLoadT"><div class="dh"><div><h2 id="dLoadT"></h2><div class="sub" id="dLoadS"></div></div><button type="button" class="btn sm" data-close>Close</button></div>
+  <div class="db">
+    <div class="grid">
+      <div class="fld"><label for="tCarrier">Carrier</label><input class="inp" id="tCarrier" maxlength="40" autocomplete="off"></div>
+      <div class="fld"><label for="tTrailer">Trailer number</label><input class="inp" id="tTrailer" maxlength="24" autocomplete="off"></div>
+      <div class="fld"><label for="tDoor">Door</label><input class="inp" id="tDoor" maxlength="12" autocomplete="off"></div>
+      <div class="fld"><label for="tPo">Purchase order or ASN</label><input class="inp" id="tPo" maxlength="30" autocomplete="off"></div>
+    </div>
+    <p class="note" id="dLoadN"></p>
+    <div class="tw"><table><thead><tr><th>Pallet HU</th><th class="n">Qty</th><th>Putaway order</th><th>Putaway task</th><th>Status</th><th>Bin</th><th>Put away by</th><th>Put away</th></tr></thead><tbody id="dLoadR"></tbody></table></div>
+  </div>
+  <div class="df"><a class="btn" id="dLoadOpen" href="../putaway-audit/">Open in the putaway audit</a><button type="button" class="btn" id="dLoadAud">Save this load's audit sheet (PDF)</button><button type="button" class="btn primary" id="dLoadNci">Raise a non-conforming inbound</button></div>
+</dialog>
+
+
+<div class="toast" id="toast" hidden role="status"></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="../assets/sap-export.js"></script>
+<script src="../assets/inbound-docs.js"></script>
+<script type="module">
+/* Inbound flow (tool key "inflow"). Reads what the shared SAP loader saves, and keeps only the truck details typed on a load.
+   inbdays/{YYYY-MM-DD}   the receipts into the GR-ZONE and the pallet and putaway task lines created on that date, as JSON text
+   inbmeta/{YYYY-MM-DD}   what was typed on the loads received that date: t = {load id: {carrier, trailer, door, po}}
+   issues                 the non-conforming inbounds (Inbound exceptions tool); an open one that names a delivery holds its load.
+                          Read once, and only when the person's group can see that tool.
+   Nothing is listened to: the days shown are read once per visit, on Refresh and after a load, to keep database reads low. */
+const FB='https://www.gstatic.com/firebasejs/10.14.1/',$=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n||0).toLocaleString("en-US"),p2=n=>String(n).padStart(2,"0"),str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const mdy=iso=>iso?iso.slice(5,7)+"/"+iso.slice(8,10)+"/"+iso.slice(0,4):"",hm=t=>t?t.slice(0,5):"",when=at=>at?mdy(at.slice(0,10))+" "+at.slice(11,16):"";
+let tt;const toast=(m,keep)=>{const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);if(keep!==true)tt=setTimeout(()=>t.hidden=true,typeof keep==="number"?keep:6000)};
+const isoDay=d=>d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate());
+const S={fb:null,user:null,name:"",canEdit:false,canLoad:false,ready:false,busy:false,days:new Map(),meta:new Map(),hold:new Map(),view:"loads",cur:null,seq:0};
+let F={rec:[],pal:[],loose:[],byId:new Map()};
+
+const PST={done:["Put away","ok"],moving:["Picked up","info"],iqc:["At IQC01","info"],waiting:["Waiting","warn"]};
+const LST={received:["Received, no putaway task yet","warn"],staged:["Staged, putaway not started","info"],working:["Putaway in progress","info"],put:["Put away","ok"]};
+const pill=(t,c)=>'<span class="pill '+(c||"")+'">'+esc(t)+"</span>";
+const truck=r=>(S.meta.get(r.date)||{})[r.id]||{};
+const holdOf=r=>r.doc&&S.hold.get(r.doc)||"";
+function loadState(r){if(holdOf(r))return ["Problem inbound, on hold","bad","nci"];const s=LST[r.state];return [s[0],s[1],r.state]}
+const mins=(a,b)=>{if(!a||!b)return null;const x=(new Date(b.replace(" ","T"))-new Date(a.replace(" ","T")))/6e4;return isFinite(x)&&x>=0?Math.round(x):null};
+const dur=m=>m==null?"":m<60?m+" min":Math.floor(m/60)+" h "+p2(m%60);
+
+/* ---------- data ---------- */
+async function fetchAll(){
+  if(!S.fb||!S.user)return;const {Fs,fs}=S.fb,seq=++S.seq,from=new Date();from.setDate(from.getDate()-(+$("range").value||7));const f=isoDay(from);
+  $("src").textContent="Loading…";$("msg").hidden=true;
+  try{
+    const [d,m]=await Promise.all([Fs.getDocs(Fs.query(Fs.collection(fs,"inbdays"),Fs.where("date",">=",f))),Fs.getDocs(Fs.query(Fs.collection(fs,"inbmeta"),Fs.where("date",">=",f))).catch(()=>null)]);
+    if(seq!==S.seq)return;
+    S.days=new Map();d.forEach(x=>{const o=x.data()||{};let rows=[];try{rows=JSON.parse(o.rows||"[]")}catch(_){}S.days.set(x.id,{rows,file:str(o.file,80),byName:str(o.byName,40),at:+o.at||0})});
+    S.meta=new Map();if(m)m.forEach(x=>{const t=(x.data()||{}).t;if(t&&typeof t==="object")S.meta.set(x.id,t)});
+  }catch(e){if(seq!==S.seq)return;$("msg").textContent=CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"The database refused the read. The latest security rules may not be published yet. Tell the tool owner.":"The receipts could not be read. Check the connection and select Refresh.";$("msg").hidden=false}
+  /* open non-conforming inbounds, when this person can see them */
+  try{const q=await Fs.getDocs(Fs.query(Fs.collection(fs,"issues"),Fs.where("status","==","open"),Fs.limit(500)));if(seq!==S.seq)return;
+    S.hold=new Map();q.forEach(x=>{const n=(x.data()||{}).nci;if(n&&typeof n==="object"&&str(n.doc,20))S.hold.set(str(n.doc,20),str(n.no,20)||"On hold")})}catch(_){}
+  rebuild();draw()}
+function rebuild(){const rows=[].concat(...[...S.days.values()].map(d=>d.rows));F=SapExport.inbound.build(rows);F.byId=new Map(F.rec.map(r=>[r.id,r]));
+  const days=[...new Set(F.rec.map(r=>r.date))].filter(Boolean).sort().reverse(),cur=$("day").value,had=$("day").dataset.set;
+  $("day").innerHTML=days.map(d=>'<option value="'+d+'">'+mdy(d)+"</option>").join("")+'<option value="">Every day shown</option>';
+  $("day").value=had&&(days.includes(cur)||cur==="")?cur:(days[0]||"");$("day").dataset.set="1";
+  let nw=null;for(const d of S.days.values())if(!nw||d.at>nw.at)nw=d;
+  $("src").innerHTML=nw?"<b>"+fmt(F.rec.length)+"</b> receipts and <b>"+fmt(F.pal.length)+"</b> pallets in the last "+esc($("range").value)+" days · last load <b>"+esc(nw.file)+"</b> "+esc(new Date(nw.at).toLocaleString("en-US",{month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit"}))+(nw.byName?" by "+esc(nw.byName):"")
+    :"No receipts loaded for these days yet."+(S.canLoad?" Load the SAP warehouse task export with <b>Load SAP export</b>, or on the Data upload page.":" A supervisor loads the SAP warehouse task export.")}
+function txt(r){const t=truck(r);return [r.doc,r.p,r.d,r.by,t.carrier,t.trailer,t.door,t.po,holdOf(r)].concat(r.pal.map(x=>x.hu+" "+x.bin+" "+x.by+" "+x.wo+" "+x.task)).join(" ").toLowerCase()}
+function recs(){const d=$("day").value,q=$("q").value.trim().toLowerCase(),s=S.view==="loads"?$("fState").value:"";
+  return F.rec.filter(r=>(!d||r.date===d)&&(!q||txt(r).includes(q))&&(!s||loadState(r)[2]===s))}
+function pals(){const d=$("day").value,q=$("q").value.trim().toLowerCase(),s=S.view==="pal"?$("fState").value:"";
+  return F.pal.filter(x=>{const r=x.rec&&F.byId.get(x.rec);if(d&&(r?r.date:x.made.slice(0,10))!==d)return false;if(s&&x.status!==s)return false;
+    return !q||[x.hu,x.p,x.d,x.bin,x.by,x.wo,x.task,r?r.doc:""].join(" ").toLowerCase().includes(q)})}
+
+/* ---------- views ---------- */
+function stat(el,a){$(el).innerHTML=a.map(x=>"<div><dt>"+esc(x[0])+"</dt><dd>"+esc(x[1])+"</dd>"+(x[2]?"<small>"+esc(x[2])+"</small>":"")+"</div>").join("")}
+function drawLoads(){const L=recs(),P=L.reduce((a,r)=>a.concat(r.pal),[]),done=P.filter(x=>x.status==="done"),hold=L.filter(holdOf);
+  const dts=done.map(x=>mins(F.byId.get(x.rec).at,x.at)).filter(m=>m!=null).sort((a,b)=>a-b);
+  stat("statsLoads",[["Loads received",fmt(L.length),fmt(L.reduce((s,r)=>s+r.q,0))+" units"],["Pallets made",fmt(P.length),L.filter(r=>!r.n).length+" loads with no putaway task yet"],
+    ["Pallets put away",P.length?fmt(done.length)+" of "+fmt(P.length):"0",P.length?Math.round(done.length/P.length*100)+"% of pallets":""],
+    ["Still to put away",fmt(P.length-done.length),P.filter(x=>x.status==="iqc").length+" at IQC01"],
+    ["Dock to stock",dts.length?dur(dts[Math.floor(dts.length/2)]):"None yet","typical time from receipt to bin"],["Problem inbounds",fmt(hold.length),"loads on hold"]]);
+  $("loads").innerHTML=L.length?L.map(r=>{const s=loadState(r),t=truck(r),n=r.n||1,w=k=>(r[k]/n*100).toFixed(2);
+    const tk=[t.carrier,t.trailer&&"trailer "+t.trailer,t.door&&"door "+t.door].filter(Boolean).join(" · ");
+    return '<button type="button" class="load s-'+s[2]+'" data-id="'+esc(r.id)+'"><span class="top">'+pill(s[0],s[1])+'<span class="tm">'+hm(r.time)+"</span></span>"+
+      '<span class="dl">'+(r.doc?"Delivery "+esc(r.doc):"Receipt "+esc(r.task))+'</span><span><span class="pn">'+esc(r.p||"No part number")+'</span> <span class="ds" style="display:block">'+esc(r.d)+"</span></span>"+
+      '<span class="bar" aria-hidden="true"><i class="b-done" style="width:'+w("done")+'%"></i><i class="b-moving" style="width:'+w("moving")+'%"></i><i class="b-iqc" style="width:'+w("iqc")+'%"></i><i class="b-waiting" style="width:'+w("wait")+'%"></i></span>'+
+      '<span class="meta"><span>'+fmt(r.q)+" received</span><span>"+(r.n?r.done+" of "+r.n+" pallets put away":"no pallets yet")+"</span>"+(r.n&&r.palQ!==r.q?"<span>"+pill("pallets hold "+fmt(r.palQ),"warn")+"</span>":"")+"</span>"+
+      '<span class="meta"><span>'+mdy(r.date)+" · received by "+esc(r.by)+"</span>"+(tk?"<span>"+esc(tk)+"</span>":"")+(holdOf(r)?"<span>"+esc(holdOf(r))+"</span>":"")+"</span></button>"}).join("")
+    :'<div class="empty">'+(F.rec.length?"No loads match. Change the day or clear Find.":"No receipts for these days yet.")+"</div>"}
+function drawPal(){const P=pals(),c=k=>P.filter(x=>x.status===k).length;
+  stat("statsPal",[["Pallets",fmt(P.length)],["Put away",fmt(c("done"))],["Picked up",fmt(c("moving"))],["At IQC01",fmt(c("iqc"))],["Waiting",fmt(c("waiting"))],["No receipt in these days",fmt(P.filter(x=>!x.rec).length),"received before the days shown"]]);
+  const CAP=400;let h="",last=null;
+  for(const x of P.slice(0,CAP)){const r=x.rec&&F.byId.get(x.rec);
+    if(x.rec!==last){last=x.rec;h+='<tr class="grp"><td colspan="11">'+(r?"Delivery "+esc(r.doc||r.task)+" · "+esc(r.p)+" · "+fmt(r.q)+" received "+when(r.at)+" by "+esc(r.by)+" · "+r.n+" pallets":"Putaways with no receipt in the days shown")+"</td></tr>"}
+    const s=PST[x.status];h+='<tr'+(r?' class="click" data-id="'+esc(r.id)+'"':"")+"><td>"+esc(r?r.doc||r.task:"")+'</td><td class="pn">'+esc(x.p)+"</td><td>"+esc(x.hu)+'</td><td class="n">'+fmt(x.q)+"</td><td>"+esc(x.wo)+"</td><td>"+esc(x.task)+"</td><td>"+pill(s[0],s[1])+(x.iqc&&x.status!=="iqc"?" "+pill("via IQC01"):"")+"</td><td>"+esc(x.bin||(x.plan?"to "+x.plan:""))+(x.moved?' <span class="ds" style="display:inline">now '+esc(x.moved)+"</span>":"")+"</td><td>"+esc(x.by)+"</td><td>"+when(x.at)+'</td><td class="n">'+dur(r?mins(r.at,x.at):null)+"</td></tr>"}
+  $("rowsPal").innerHTML=h||'<tr><td colspan="11" class="empty">No pallets match.</td></tr>';$("morePal").textContent=P.length>CAP?"Showing the first "+CAP+" of "+fmt(P.length)+". Use Find or pick a day to narrow it.":""}
+function drawHow(){const ok=F.rec.filter(r=>r.n&&r.palQ===r.q).length,w=F.rec.filter(r=>r.n).length;
+  $("howNums").innerHTML="In the days shown: <b>"+fmt(F.rec.length)+"</b> receipts, <b>"+fmt(F.pal.length)+"</b> pallets with a putaway task, <b>"+fmt(F.pal.length-F.loose.length)+"</b> of them tied to a receipt. On <b>"+ok+" of "+w+"</b> receipts with pallets, the pallet quantities add up exactly to the quantity received. <b>"+(F.rec.length-w)+"</b> receipts have no putaway task yet."}
+function draw(){
+  $("ctLoads").textContent=F.rec.length;$("ctPal").textContent=F.pal.length;
+  document.querySelectorAll(".view").forEach(v=>v.hidden=v.id!=="v-"+S.view);
+  document.querySelectorAll(".tab").forEach(t=>t.setAttribute("aria-selected",String(t.dataset.v===S.view)));
+  $("day").closest(".fld").hidden=S.view==="how";$("q").closest(".fld").hidden=S.view==="how";$("fStateW").hidden=S.view==="how";
+  ({loads:drawLoads,pal:drawPal,how:drawHow})[S.view]()}
+function setView(v){S.view=v;const o=v==="loads"?[["","Every status"],["received","Received, no putaway task yet"],["staged","Staged, putaway not started"],["working","Putaway in progress"],["put","Put away"],["nci","Problem inbound, on hold"]]
+    :[["","Every status"],["waiting","Waiting"],["iqc","At IQC01"],["moving","Picked up"],["done","Put away"]];
+  $("fState").innerHTML=o.map(x=>'<option value="'+x[0]+'">'+x[1]+"</option>").join("");draw()}
+
+/* ---------- one load ---------- */
+function openLoad(id){const r=F.byId.get(id);if(!r)return;S.cur=r;const t=truck(r),s=loadState(r);
+  $("dLoadT").textContent=(r.doc?"Delivery "+r.doc:"Receipt "+r.task)+" · "+r.p;$("dLoadS").textContent=r.d;
+  for(const [i,k] of [["tCarrier","carrier"],["tTrailer","trailer"],["tDoor","door"],["tPo","po"]]){$(i).value=t[k]||"";$(i).disabled=!S.canEdit}
+  $("dLoadN").innerHTML=pill(s[0],s[1])+(holdOf(r)?" "+pill(holdOf(r),"bad"):"")+" <b>"+fmt(r.q)+"</b> received "+when(r.at)+" by <b>"+esc(r.by)+"</b>. "+(r.n?"The "+r.n+" pallets hold <b>"+fmt(r.palQ)+"</b>"+(r.palQ===r.q?", which matches the receipt.":", which is "+fmt(Math.abs(r.q-r.palQ))+(r.palQ<r.q?" less":" more")+" than the receipt."):"No pallet or putaway task has been made for it yet.");
+  $("dLoadR").innerHTML=r.pal.map(x=>{const p=PST[x.status];return "<tr><td>"+esc(x.hu)+'</td><td class="n">'+fmt(x.q)+"</td><td>"+esc(x.wo)+"</td><td>"+esc(x.task)+"</td><td>"+pill(p[0],p[1])+"</td><td>"+esc(x.bin||(x.plan?"to "+x.plan:""))+"</td><td>"+esc(x.by||x.pickBy)+"</td><td>"+when(x.at)+"</td></tr>"}).join("")||'<tr><td colspan="8" class="empty">No pallets yet.</td></tr>';
+  $("dLoadAud").disabled=!r.done;$("dLoadOpen").href="../putaway-audit/?q="+encodeURIComponent(r.doc||r.p);$("dLoadOpen").hidden=!r.done;$("dLoad").showModal()}
+function saveTruck(){const r=S.cur;if(!r||!S.canEdit||!S.fb)return;const t={carrier:str($("tCarrier").value,40),trailer:str($("tTrailer").value,24),door:str($("tDoor").value,12),po:str($("tPo").value,30)},o=truck(r);
+  if(["carrier","trailer","door","po"].every(k=>(o[k]||"")===t[k]))return;
+  const m=S.meta.get(r.date)||{};m[r.id]=t;S.meta.set(r.date,m);const {Fs,fs}=S.fb;
+  Fs.setDoc(Fs.doc(fs,"inbmeta",r.date),{date:r.date,t:{[r.id]:t},by:S.user.uid,byName:S.name,at:Date.now()},{merge:true})
+    .catch(e=>toast(CevaAccess.isQuota(e)?CevaAccess.QUOTA:"The truck details could not be saved. Your user group may not have edit on this tool, or the latest security rules are not published yet."))}
+function nciLink(r){const t=truck(r),u=new URLSearchParams({new:"1",doc:r.doc||"",sku:r.p||"",exp:String(r.q||""),date:r.date||"",carrier:t.carrier||"",trailer:t.trailer||"",po:t.po||"",door:t.door||""});return "../nci-inbound/?"+u.toString()}
+
+/* ---------- events ---------- */
+document.querySelectorAll(".tab").forEach(t=>t.addEventListener("click",()=>setView(t.dataset.v)));
+["day","fState"].forEach(id=>$(id).addEventListener("change",draw));$("q").addEventListener("input",draw);
+$("range").addEventListener("change",()=>{$("day").dataset.set="";fetchAll()});$("refresh").addEventListener("click",fetchAll);
+$("dLoad").addEventListener("click",ev=>{if(ev.target.closest("[data-close]"))$("dLoad").close()});
+$("dLoad").addEventListener("close",()=>{saveTruck();draw()});
+$("loads").addEventListener("click",ev=>{const b=ev.target.closest("[data-id]");if(b)openLoad(b.dataset.id)});
+$("rowsPal").addEventListener("click",ev=>{const b=ev.target.closest("tr[data-id]");if(b)openLoad(b.dataset.id)});
+$("dLoadAud").addEventListener("click",async()=>{const r=S.cur;if(!r||!r.done)return;await InboundDocs.ready();
+  try{InboundDocs.save("CEVA Putaway Audit "+(r.doc||r.task)+".pdf",InboundDocs.auditPages([r],{sub:"Received "+mdy(r.date),truck:id=>(S.meta.get(r.date)||{})[id],hold:()=>holdOf(r)}));toast("Saved the audit sheet. Open it and print at actual size.")}catch(_){toast("The PDF could not be made.")}});
+$("dLoadNci").addEventListener("click",()=>{const r=S.cur;if(!r)return;saveTruck();location.href=nciLink(r)});
+function load(f){if(!f||S.busy)return;if(!S.canLoad){toast("Your user group cannot load an export.");return}
+  const rd=new FileReader();rd.onload=async()=>{S.busy=true;$("msg").hidden=true;toast("Reading the export…",true);
+    try{const r=await SapExport.loadAll({Fs:S.fb.Fs,fs:S.fb.fs,uid:S.user.uid,byName:S.name||S.user.email||""},new Uint8Array(rd.result),f.name,t=>toast(t,true)),x=r.inbound;
+      if(x&&x.error){$("msg").textContent=x.error;$("msg").hidden=false;$("toast").hidden=true;return}
+      toast(SapExport.summary(r),15000);$("day").dataset.set="";await fetchAll()}
+    catch(e){$("msg").textContent=e.message;$("msg").hidden=false;$("toast").hidden=true}
+    finally{S.busy=false}};rd.readAsArrayBuffer(f)}
+$("file").addEventListener("change",e=>{load(e.target.files[0]);e.target.value=""});
+
+/* ---------- sign-in gate: the same accounts and user groups as the other CEVA tools ---------- */
+function showGate(mode,text){const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(text)$("gateWait").textContent=text;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateDenied").hidden=mode!=="denied"}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);err.textContent="Reset link sent to "+email+". Check spam too.";err.hidden=false}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+setView("loads");
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,Fa,Fs;
+  try{[A,Fa,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=Fa.getAuth(app),fs=Fs.getFirestore(app);S.fb={auth,F:Fa,Fs,fs};
+  let unsub=null;
+  Fa.onAuthStateChanged(auth,user=>{
+    if(unsub){unsub();unsub=null}S.ready=false;S.user=user||null;
+    if(!user){showGate("login");return}
+    $("dEmail").textContent=user.email||"";showGate("wait","Checking access…");
+    unsub=CevaAccess.watch(Fs,fs,user.uid,"inflow",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{};
+      if(d.noAccess){S.ready=false;showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!CevaAccess.ROLE_LABEL[d.role]){if(snap.metadata&&snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.ready=false;showGate("denied");return}
+      S.name=str(d.name,40);S.canEdit=d.level==="edit"||d.level==="full";S.canLoad=!!d.canLoad;
+      $("who").textContent=(d.name?d.name+" · ":"")+(d.groupName||"");$("loadBtn").hidden=!S.canLoad;$("dLoadNci").hidden=false;
+      if(!S.ready){S.ready=true;showGate("ready");fetchAll()}
+    },e=>{S.ready=false;if(CevaAccess.isQuota(e))showGate("wait",CevaAccess.QUOTA);else showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

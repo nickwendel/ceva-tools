@@ -5,10 +5,11 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Tool | Path | What it does |
 |---|---|---|
 | Receiving dock board | [`dock-board/`](dock-board/) | Floor TV display of trailers in the drop and today's appointments, with priority, door, pathway owner and status. Supervisors update it from a phone. |
-| NCI/Grief inbound exceptions | [`nci-inbound/`](nci-inbound/) | Shared log of error shipments (shortages, overages, damage, missing ASN…) worked by CEVA and NCI/Grief together. Either company raises an issue, posts updates, hands it to the other side and resolves it. A board shows what is open and who it is waiting on. |
+| Non-conforming inbound (NCI/Grief inbound exceptions) | [`nci-inbound/`](nci-inbound/) | Shared log of error shipments (shortages, overages, damage, missing ASN…) worked by CEVA and NCI/Grief together. Either company raises an issue, posts updates, hands it to the other side and resolves it. A board shows what is open and who it is waiting on. |
 | Inventory action tracker | [`action-tracker/`](action-tracker/) | The Inventory Action Tracker workbook as a shared page: actions and sub-actions with category, owner, frequency, a priority that is worked out from importance, dates and status, percent complete, plus the update log. Exports to the original Excel workbook layout and imports that workbook back. |
 | Inventory differences | [`inventory-differences/`](inventory-differences/) | Pulls the lines with a quantity difference (short and over picks) out of the SAP warehouse task export, keeps them as a running list by bin, product and associate, and tracks status, owner and notes on each one. Exports an action list for the Inventory Action Tracker. |
 | Task release times | [`release-times/`](release-times/) | Shows when work is released and when it is confirmed, by functional area, hour of day, weekday and shift, with open work, release to confirm time and pick waves, so staffing can be checked against when the work drops. Fills in from every load of the SAP warehouse task export. |
+| Inbound flow | [`inbound-flow/`](inbound-flow/) | Shows every inbound delivery received into the GR-ZONE as a load, from the SAP warehouse task export: the pallets made from it, the putaway order and task of each pallet and how far the putaway is. The receipt is carried into the Putaway audit, and a non-conforming inbound can be raised from a load. |
 | Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
 | Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
@@ -101,6 +102,7 @@ One page for both companies. Each login belongs to a company (CEVA or NCI/Grief)
   - **Email** (optional, both companies): admins enter notification addresses per company under **Settings → Companies and emails**. Emails are sent through the Firebase *Trigger Email* extension (setup below). Without the extension, email settings are ignored and browser alerts still work.
 - **History and export:** every update is kept with who posted it, which company and when. **Settings → Export** downloads all issues as CSV.
 - **No connection:** the page shows the last saved list, and changes made offline sync when the network is back.
+- **Hold and paperwork:** each issue is a non-conforming inbound with its own number (`NCI-YYMMDD-xxxx`). The form has a **Hold and paperwork** part: inbound delivery, hold location, decision, packaging condition, supplier, seal, door, driver, photos taken and whether it was noted on the delivery receipt. From an open issue, save the **over, short and damage sheet and hold notice** (letter size PDF) and the **hold label** (4 x 6 PDF for the Zebra ZD421, black on white). The drawing code is shared in [`assets/inbound-docs.js`](assets/inbound-docs.js). These details are kept in one field (`nci`) on the issue, so the rules did not change. An open issue that names an inbound delivery shows that load as on hold in the Inbound flow tool, and **Raise a non-conforming inbound** on a load there opens this form filled in.
 
 ### Setup
 
@@ -295,6 +297,25 @@ Pulls the differences out of the SAP warehouse task export (the same layout used
 **Roles.** Viewers see everything. Supervisors and admins load exports and work differences. Admins set thresholds.
 
 **Data.** `invdays/{YYYY-MM-DD}` holds the differences confirmed on each date, `invact/{task|product|bin}` the action on each one, `invcfg/settings` the thresholds. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
+
+---
+
+## Inbound flow
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/inbound-flow/`
+
+Follows a receipt from the dock to the bin, from the same SAP warehouse task export the other tools use. Load the export here, on the Data upload page or inside any tool that takes it. The Pallet and box labels tool is separate: it reads its own copy of the file in the browser and nothing here changes it.
+
+- **Loads:** each goods receipt posting into the GR-ZONE is a load, named by its inbound delivery, with the part number, quantity, receiver and time, and a bar showing how many of its pallets are put away, on the way, at IQC01 or still waiting. Tiles show loads, pallets, pallets put away, the typical dock to stock time and loads on hold.
+- **Pallets and putaway tasks:** every pallet (handling unit) with its putaway order and task, status, bin, who put it away and when, grouped by inbound delivery.
+- **How a pallet is tied to its receipt:** seconds after the receipt the receiver splits it into pallets, and each pallet gets a putaway task (process type 1010 for the drop, 1012 for the pick-up out of the zone, joined on the handling unit; a sample pallet goes to IQC01 first). A pallet belongs to the latest receipt of the same part number posted before the pallet's task was created. Load the export again later and open tasks become confirmed ones.
+- **Putaway audit:** each putaway saved for the Putaway audit carries the inbound delivery its pallet was received on (when the receipt is in the same file), so the audit list, sheet, search and Excel export show it and can be sorted by it. **Open in the putaway audit** on a load opens that tool on the delivery, and **Save this load's audit sheet** makes a one load sheet as a PDF.
+- **Truck details:** the export has no carrier, trailer, door or purchase order, so they are typed on the load (Edit on the tool).
+- **Problem inbound:** **Raise a non-conforming inbound** on a load opens the Non-conforming inbound tool with the delivery, part number and quantity filled in. While that issue is open the load shows as on hold.
+
+**Roles.** View sees everything. Edit enters truck details. Loading an export follows the Data upload level.
+
+**Data.** `inbdays/{YYYY-MM-DD}` holds the receipt, putaway and move lines created on each date, cut down to the columns used; `inbmeta/{YYYY-MM-DD}` holds the truck details typed that day. The page reads the days shown once per visit and does not listen to them, to keep database reads low. Publish [`firestore.rules`](firestore.rules) after merging, and give each user group a level for the tool on the Access page.
 
 ---
 
