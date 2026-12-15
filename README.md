@@ -210,6 +210,29 @@ Averages are per day worked (a date with at least 50 task events). Shifts are gr
 
 Access follows the `release` level of the person's user group; view is enough to see everything. Loading follows the Data upload level.
 
+## System check
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/system-check/`
+
+For admins. One page that tests the things that are not visible from the repository, and lists what to do next in order. It only reads.
+
+- **Security rules:** `firestore.rules` lets an account read `rulesver/{id}` for one id only, and `RULES_VERSION` in [`assets/access.js`](assets/access.js) holds the same id. If the read is refused, the rules published in Firebase are older than the site. **Change both values together in every pull request that changes the rules.** It also tries one read per tool and names any that the database refuses.
+- **People and user groups:** accounts with no group, accounts in a deleted group, access requests waiting, tools no group can open, and the level of every group on every tool.
+- **Data loaded:** when each source file was last loaded, and the newest day each tool fed by the task export holds.
+- **Size and database load:** how full each single-document data set is, and how many records the pages that read a whole collection bring in on every open.
+- **Pull requests and outside libraries:** open pull requests in both repositories (read from GitHub), and whether this network reaches the libraries the pages load.
+- **Copy the results** puts the whole result on the clipboard as text.
+
+## Keeping database reads low
+
+The Firebase project is on the free plan (50,000 document reads a day), so a page should not read a whole collection when it opens.
+
+- **Putaway audit and Picking audit** open on the latest 31 days that have data, and read the audit results from the oldest of those days on (each result carries the day of its line in `dt`). **All**, or a day older than what is loaded, brings in everything.
+- **Inventory differences** opens on the latest 45 days that have a difference, which covers the 7 and 30 day views. **All** brings in everything.
+- **Inventory dashboard** reads audit results for the chosen range only.
+- **Bin to bin move audit, Empty bin check, Inbound flow, Overtime tracker and Task release times** were built this way from the start (one document per date, or one read per visit).
+- A new page should follow the same pattern: a date range or a newest-N query, and one document per date for results people enter.
+
 ## Data upload
 
 **Live page:** `https://nickwendel.github.io/ceva-tools/data/`

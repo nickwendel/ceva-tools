@@ -300,12 +300,12 @@ dialog::backdrop{background:rgba(5,12,24,.7)}
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
-const PAGE=300,REPEAT=3;
+const PAGE=300,REPEAT=3,RECENT=45;
 const STATUS=[["new","New"],["recount","Recount"],["research","Researching"],["post","Ready to post"],["closed","Closed"]],SL=Object.fromEntries(STATUS);
 const DEF_CFG={q1:500,q2:50};
 const RANGES=[["7","7 days"],["30","30 days"],["all","All"]];
 const GROUPS={bin:["By bin","Bin",r=>r.b||"(blank)"],prod:["By product","Product",r=>r.p||"(blank)"],user:["By associate","Associate",r=>r.by||"(blank)"]};
-const S={rows:null,days:new Map(),acts:new Map(),cfg:{...DEF_CFG},view:"list",range:"30",q:"",pri:"All",st:"open",kind:"All",sort:"pri",dir:1,show:PAGE,showG:PAGE,gsort:"n",gdir:-1,
+const S={rows:null,days:new Map(),acts:new Map(),full:false,more:false,cfg:{...DEF_CFG},view:"list",range:"30",q:"",pri:"All",st:"open",kind:"All",sort:"pri",dir:1,show:PAGE,showG:PAGE,gsort:"n",gdir:-1,
   fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,busy:false,pendingReq:null,unsubs:[],cur:null,dStatus:"new"};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?2:d});
@@ -329,14 +329,20 @@ const kindOf=r=>r.df>0?"Short pick":"Over pick";
    invcfg/settings                  priority thresholds (admins) */
 function startData(){
   const {Fs,fs}=S.fb;
-  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"invdays"),snap=>{
+  /* To keep database reads low the page opens on the latest 45 days that have differences, which covers the 7 and 30 day views.
+     All brings in every day (needFull). */
+  const c=Fs.collection(fs,"invdays");if(S.range==="all")S.full=true;
+  S.unsubs.push(Fs.onSnapshot(S.full?c:Fs.query(c,Fs.orderBy("date","desc"),Fs.limit(RECENT)),snap=>{
     const m=new Map();snap.docs.forEach(x=>{const d=x.data()||{},old=S.days.get(x.id);if(old&&old.at===d.at){m.set(x.id,old);return}
       let rows=[];try{rows=JSON.parse(d.rows||"[]")}catch(_){}m.set(x.id,{at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40),rows})});
-    S.days=m;S.rows=[].concat(...[...m.values()].map(d=>d.rows));render()},()=>{S.rows=S.rows||[];render()}));
+    S.more=!S.full&&snap.docs.length>=RECENT;S.days=m;S.rows=[].concat(...[...m.values()].map(d=>d.rows));render()},()=>{S.rows=S.rows||[];render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"invact"),snap=>{const m=new Map();snap.docs.forEach(x=>{const a=x.data()||{};m.set(str(a.k,600)||decodeURIComponent(x.id),a)});S.acts=m;render()},()=>{}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invcfg","settings"),snap=>{const c=snap.exists()?snap.data():{};S.cfg={};for(const k in DEF_CFG)S.cfg[k]=typeof c[k]==="number"&&c[k]>=0?c[k]:DEF_CFG[k];render()},()=>{}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.rows=null;S.days=new Map();S.acts=new Map();S.cfg={...DEF_CFG}}
+function stopUnsubs(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[]}
+function stopData(){stopUnsubs();S.rows=null;S.days=new Map();S.acts=new Map();S.cfg={...DEF_CFG};S.full=false;S.more=false}
+/* bring in every day instead of the latest ones */
+function needFull(){if(S.full||!S.more||!S.fb)return;S.full=true;stopUnsubs();startData()}
 function load(f){
   if(!f)return;
   if(!S.canLoad){toast("Your user group cannot load an export.");return}
@@ -380,10 +386,11 @@ function cmp(a,b){for(let i=0;i<a.length;i++){if(a[i]<b[i])return -1;if(a[i]>b[i
 let CUR=[];
 function render(){
   if(!S.role)return;
+  if(S.range==="all")needFull();
   const has=!!(S.rows&&S.rows.length);
   $("loadBtn").hidden=!S.canLoad;$("cfgBtn").hidden=!S.isAdmin;
   let newest=null;for(const d of S.days.values())if(!newest||d.at>newest.at)newest=d;
-  const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} differences kept over ${S.days.size} ${S.days.size===1?"day":"days"} · last load <b>${esc(newest.file)}</b> ${esc(new Date(newest.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
+  const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} differences ${S.more?"on the latest "+S.days.size+" days with one":"kept over "+S.days.size+(S.days.size===1?" day":" days")} · last load <b>${esc(newest.file)}</b> ${esc(new Date(newest.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"}))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
   $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${(S.who||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
   $("noData").hidden=has||S.rows===null;
   const hide=()=>["vList","vGroup","vDay"].forEach(id=>$(id).hidden=true);
