@@ -100,10 +100,11 @@
       </div>
     </section>
     <section data-sec id="audits">
-      <h2>Audits <small>putaway and picking accuracy checks</small></h2>
+      <h2>Audits <small>putaway, picking and bin to bin move accuracy checks</small></h2>
       <div class="grid">
         <a class="tool" href="putaway-audit/" data-tags="putaway audit gr-zone goods receipt receiving sap ewm errors associate accuracy print audit sheet bin check"><div class="k">Inbound · SAP EWM</div><b>Putaway audit</b><span class="d">Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, and tracks the errors found by associate.</span><span class="go">Open →</span></a>
         <a class="tool alt" href="picking-audit/" data-tags="picking pick audit outbound stock removal sap ewm errors associate accuracy print audit sheet bin location check"><div class="k">Outbound · SAP EWM</div><b>Picking audit</b><span class="d">Lists every pick out of a storage bin from the SAP warehouse task export, prints an audit sheet, and tracks the errors found by associate.</span><span class="go">Open →</span></a>
+        <a class="tool" href="move-audit/" data-tags="bin to bin move audit internal warehouse movement relocation transfer sap ewm errors associate accuracy print audit sheet bin location check quality"><div class="k">Inventory · SAP EWM</div><b>Bin to bin move audit</b><span class="d">Lists every move from one bin to another from the SAP warehouse task export, prints an audit sheet, and tracks the errors found by associate.</span><span class="go">Open →</span></a>
       </div>
     </section>
     <section data-sec id="reporting">
@@ -120,7 +121,7 @@
     <section data-sec id="admin">
       <h2>Admin <small>load the SAP data, manage sign-in and people</small></h2>
       <div class="grid">
-        <a class="tool" href="data/" data-tags="data upload load sap ewm export warehouse task stock update all tools refresh"><div class="k">Data · SAP EWM</div><b>Data upload</b><span class="d">Load the SAP warehouse task export once and every tool that uses it is updated: warehouse transactions, inventory differences, putaway audit and picking audit. Also takes the SAP stock export for HU consolidation.</span><span class="go">Open →</span></a>
+        <a class="tool" href="data/" data-tags="data upload load sap ewm export warehouse task stock update all tools refresh"><div class="k">Data · SAP EWM</div><b>Data upload</b><span class="d">Load the SAP warehouse task export once and every tool that uses it is updated: warehouse transactions, inventory differences, putaway audit, picking audit and bin to bin move audit. Also takes the SAP stock export for HU consolidation.</span><span class="go">Open →</span></a>
         <a class="tool access" href="access/" data-tags="access sign in login request approve people roles password admin"><div class="k">Access</div><b>Access and people</b><span class="d">Sign in, request access, see which tools your role opens and change your password. Admins approve requests and manage people here.</span><span class="go">Open →</span></a>
       </div>
     </section>

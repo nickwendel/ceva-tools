@@ -263,7 +263,7 @@ a.btn{text-decoration:none}
     <section class="b-panel"><header class="p-head"><h2>What each tool has now</h2><span class="p-page">Updates on its own</span></header>
       <div class="p-body scroll"><table id="tHas"></table></div></section>
   </div>
-  <div class="note">The SAP warehouse task export uses the same layout for every pull. Loading it here, or with the load button inside Warehouse transactions, Inventory differences, Putaway audit or Picking audit, does the same thing: the file is read once and every tool that uses it is updated. Days already loaded are refreshed, not doubled, and the inventory differences, putaway and pick lists only grow. When the export has the Source Handling Unit column (or Dest. Handling Unit), the handling unit is saved with every difference, putaway, pick and open task and shown in each tool, on its print sheets and in its Excel exports; an export without the column still loads and leaves the handling units already saved in place. HU consolidation uses a second file, the SAP stock export (stock by storage bin and handling unit); load it here or on its own page and each load replaces the one before; the same load fills in stock on hand on the Inventory operations dashboard. The dashboard's cycle counts come from a third file, the SAP physical inventory export, loaded here; each load replaces the one before. Cycle count resolution keeps the counts from every load of that file: a count that is already saved is not added again, and one whose status changed in SAP is brought up to date. The inventory view is built from a fourth file, the SAP storage bin export (one line per storage bin), loaded here or on its own page, and it also uses the stock export to show what is in each location. The receiving dock board and inbound exceptions are entered by hand and do not use the export.</div>
+  <div class="note">The SAP warehouse task export uses the same layout for every pull. Loading it here, or with the load button inside Warehouse transactions, Inventory differences, Putaway audit, Picking audit or Bin to bin move audit, does the same thing: the file is read once and every tool that uses it is updated. Days already loaded are refreshed, not doubled, and the inventory differences, putaway and pick lists only grow. When the export has the Source Handling Unit column (or Dest. Handling Unit), the handling unit is saved with every difference, putaway, pick and open task and shown in each tool, on its print sheets and in its Excel exports; an export without the column still loads and leaves the handling units already saved in place. HU consolidation uses a second file, the SAP stock export (stock by storage bin and handling unit); load it here or on its own page and each load replaces the one before; the same load fills in stock on hand on the Inventory operations dashboard. The dashboard's cycle counts come from a third file, the SAP physical inventory export, loaded here; each load replaces the one before. Cycle count resolution keeps the counts from every load of that file: a count that is already saved is not added again, and one whose status changed in SAP is brought up to date. The inventory view is built from a fourth file, the SAP storage bin export (one line per storage bin), loaded here or on its own page, and it also uses the stock export to show what is in each location. The receiving dock board and inbound exceptions are entered by hand and do not use the export.</div>
 </div>
 <div class="toast" id="toast" role="status" hidden></div>
 
@@ -288,7 +288,7 @@ let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=fa
 function startData(){
   const {Fs,fs}=S.fb,newest=(col,set)=>S.unsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs,col),Fs.orderBy("date","desc"),Fs.limit(1)),
     snap=>{set(snap.docs.length?snap.docs[0].data()||{}:null);render()},()=>{set(null);render()}));
-  newest("wtdays",x=>S.wt=x);newest("reldays",x=>S.rel=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);newest("pickdays",x=>S.pick=x);
+  newest("wtdays",x=>S.wt=x);newest("reldays",x=>S.rel=x);newest("invdays",x=>S.inv=x);newest("putdays",x=>S.put=x);newest("pickdays",x=>S.pick=x);newest("movedays",x=>S.mov=x);
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"hucons","current"),snap=>{S.hu=snap.exists()?snap.data():null;render()},()=>{S.hu=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"ccount","current"),snap=>{S.cc=snap.exists()?snap.data():null;render()},()=>{S.cc=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cchist","current"),snap=>{S.cch=snap.exists()?snap.data():null;render()},()=>{S.cch=null;render()}));
@@ -298,7 +298,7 @@ function startData(){
   if(S.canCost)S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"cost","current"),snap=>{S.cost=snap.exists()?snap.data():null;render()},()=>{S.cost=null;render()}));
   S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"wt","open"),snap=>{S.open=snap.exists()?snap.data():null;render()},()=>{S.open=null;render()}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.wt=S.open=S.inv=S.put=S.pick=S.hu=S.cc=S.ivb=S.ivs=undefined;S.last=null}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.wt=S.open=S.inv=S.put=S.pick=S.mov=S.hu=S.cc=S.ivb=S.ivs=undefined;S.last=null}
 function load(f){
   if(!f)return;
   if(!S.canLoad){toast("Your user group cannot load an export.");return}
@@ -320,7 +320,7 @@ function render(){
   if(!S.role)return;
   $("status").innerHTML=`<span>Signed in as <b>${esc(S.myName||S.authUser.email||"")}</b></span><span>${(S.who||ROLE_LABEL[S.role])}</span>`;
   $("loadBtn").hidden=!S.canLoad;
-  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences, Putaway audit and Picking audit together. The SAP stock export (for HU consolidation and the dashboard's stock on hand), the SAP physical inventory export (for the dashboard's cycle counts) and the SAP storage bin export (for the inventory view) go here too, and so does the cost file (Material Number and Unit Cost, which puts unit cost and value in every inventory tool): the page tells the files apart by their columns."
+  $("dzText").textContent=S.canLoad?"Choose the SAP warehouse task export (.xlsx) or drag it onto this page. It is read once and saved for Warehouse transactions, Inventory differences, Putaway audit, Picking audit and Bin to bin move audit together. The SAP stock export (for HU consolidation and the dashboard's stock on hand), the SAP physical inventory export (for the dashboard's cycle counts) and the SAP storage bin export (for the inventory view) go here too, and so does the cost file (Material Number and Unit Cost, which puts unit cost and value in every inventory tool): the page tells the files apart by their columns."
     :"Someone with edit access loads the SAP warehouse task export here. Every tool updates on its own when they do.";
   $("pRes").hidden=!S.last;
   if(S.last){$("resFile").textContent=S.last.file;
@@ -334,6 +334,7 @@ function render(){
     +`<tr><td><a href="../inventory-differences/">Inventory differences</a></td>${cells(S.inv,S.inv?mdy(S.inv.date)+", "+nf(S.inv.n)+(+S.inv.n===1?" difference":" differences")+" that day":"")}</tr>`
     +`<tr><td><a href="../putaway-audit/">Putaway audit</a></td>${cells(S.put,S.put?mdy(S.put.date)+", "+nf(S.put.n)+(+S.put.n===1?" putaway":" putaways")+" that day":"")}</tr>`
     +`<tr><td><a href="../picking-audit/">Picking audit</a></td>${cells(S.pick,S.pick?mdy(S.pick.date)+", "+nf(S.pick.n)+(+S.pick.n===1?" pick":" picks")+" that day":"")}</tr>`
+    +`<tr><td><a href="../move-audit/">Bin to bin move audit</a></td>${cells(S.mov,S.mov?mdy(S.mov.date)+", "+nf(S.mov.n)+(+S.mov.n===1?" move":" moves")+" that day":"")}</tr>`
     +`<tr><td><a href="../consolidation/">HU consolidation</a>, from the stock export</td>${cells(S.hu,S.hu?S.hu.free==null?"Saved by location; load it again":nf(S.hu.n)+(+S.hu.n===1?" SKU":" SKUs")+" to consolidate, "+nf(S.hu.free)+" of "+nf(S.hu.hus)+" HUs can be freed":"")}</tr>`
     +`<tr><td><a href="../dashboard/">Inventory dashboard</a>, stock on hand from the stock export</td>${cells(S.hu,S.hu?S.hu.snap?nf(S.hu.lines)+" stock lines in "+nf(S.hu.bins)+" bins":"Load the stock export again to fill this in":"")}</tr>`
     +`<tr><td><a href="../dashboard/">Inventory dashboard</a>, cycle counts from the physical inventory export</td>${cells(S.cc,S.cc?nf(S.cc.n)+(+S.cc.n===1?" item":" items")+" counted, "+nf(S.cc.ok)+" with no variance, "+nf(S.cc.open)+" open":"")}</tr>`

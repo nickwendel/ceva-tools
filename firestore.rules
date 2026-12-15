@@ -20,7 +20,7 @@ rules_version = '2';
 //   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
-// Tool keys: dock, inbound, transactions, release, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
+// Tool keys: dock, inbound, transactions, release, differences, putaway, picking, moves, consolidation, invview, cyclecount, countreq, parts, tracker,
 // training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
@@ -268,6 +268,36 @@ service cloud.firestore {
         && request.resource.data.note is string && request.resource.data.note.size() <= 500
         && request.resource.data.size() <= 14;
       allow delete: if canFull('picking');
+    }
+
+    // ───────── Bin to bin move audit ─────────
+
+    // movedays/{YYYY-MM-DD} holds the moves from one bin to another confirmed on that date, as JSON
+    // text. Loading an export adds to a day. Groups with view on the tool read; loading follows the
+    // Data upload level; full can remove a day.
+    match /movedays/{day} {
+      allow read: if canView('moves') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 10;
+      allow delete: if canFull('moves');
+    }
+
+    // moveaud/{YYYY-MM-DD} is the audit of one date in a single document: e holds the errors
+    // entered (one entry per move, keyed task|source bin) and co says who closed the audit out.
+    // A move with no entry counts as correct. Groups with edit on the tool write it.
+    match /moveaud/{day} {
+      allow read: if canView('moves');
+      allow create, update: if canEdit('moves')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['date', 'by', 'byName', 'at', 'e', 'co'])
+        && (!('e' in request.resource.data) || request.resource.data.e is map)
+        && (!('co' in request.resource.data) || request.resource.data.co is map);
+      allow delete: if canFull('moves');
     }
 
     // ───────── HU consolidation ─────────
