@@ -439,11 +439,29 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 - **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number in large type beside it, part description, received date, quantity and box count.
 - **Microsoft part number:** on every label when the part number has one. It comes from the customer part number report saved by the Part number lookup tool, the same report the Pick task labels use. A CUSTOMER_PN_REPORT file loaded with the exports is used for that visit instead and is not saved. Reading the saved report needs the published security rules (view on `labels` may read `partsmeta` and `partsdata`).
 - **Part description:** on every label. It is read from the task export when that has a description column (any heading with "Description" other than the process category), and from the stock export otherwise.
+- **Kitting station and color:** on every label when the part number has one, as a black band that reads KITTING STATION 2 GREEN (the Zebra prints in black, so the color is spelled out). See [Kitting station color codes](#kitting-station-color-codes).
+
 - **Printing:** **Print** opens the browser's print window with one page per label at the label's real size. Pick the ZD421, the matching paper size, margins none and scale 100. **Save a PDF instead** gives the same labels as a PDF to print at actual size. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
 
-**Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The files are read in the browser and nothing is saved, so there are no security rules for it.
+**Access.** Tool key `labels`. Any level (view, edit or full) opens the tool. The exports are read in the browser and nothing from them is saved. Edit or full also saves a kitting parts list loaded here.
 
 **Source.** The page is built from the template kept with the test version (`build.js hosted`), so the test page and this one stay the same.
+
+## Kitting station color codes
+
+The kitting area has five CEVA delivery stations and each has one color, the same for Compute, Storage and Utility:
+
+| Station | Color | Material delivered there |
+|---|---|---|
+| 1 | Blue | Heatsinks, motherboards, memory, processors, LGA carriers and clips, DC-SCM |
+| 2 | Green | Cables |
+| 3 | Yellow | Latches, card pop, ECAT |
+| 4 | Red | Mechanical assemblies, brackets, covers and dummies |
+| 5 | Orange | Power supplies, power boards, riser cards, chassis and fans |
+
+Which station a part number goes to comes from the kitting parts list: a workbook with one line per stock line, a `Product` column and an `Assigned Color` column whose cells are filled with the station's color. Load it with **Load SAP exports** in Pallet and box labels or **Load files** in Pick task labels. The fill color is read by its hue (blue, green, yellow, red, orange); a color name or station number typed in the cell also counts. A part number with no fill has no station and its labels print as before.
+
+An account with edit on either label tool saves the list for everyone in one document, `kitzones/current`, which each label page reads once per visit. Other accounts can still load the list and use it until the page is closed. Loading a newer list replaces the saved one. The code is in `assets/kit-zones.js`. Publish `firestore.rules` after merging so the saved list can be read.
 
 ## Pick task labels
 
@@ -464,6 +482,8 @@ With both files loaded the list shows the pick lines of the pulls in the Pulls e
 **The label.** What the picker needs first is biggest and on top: the Lenovo part number with a full width barcode and the description in bold 13 point type (made smaller only when it would not fit the width), then the handling unit with its barcode, then the location with the total units beside it. Under those: Microsoft part number, warehouse order and pull ID with small barcodes (the document number when a line has no pull ID) and the warehouse task. At the bottom are two boxes to write in, **CEVA QC initials** and **Lenovo QC initials**, for sign off. The header has the CEVA logo, the created date and time and page n of N for the warehouse order. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
 
 **Printing.** Every line not printed yet is ticked. **Print** opens the browser's print window with one page per label at real size: pick the ZD421, paper size 4 x 6 in, margins none, scale 100. **Save a PDF instead** gives the same labels as a PDF. Printed pick tasks are remembered in the browser and left out next time (Show: Not printed yet; **Clear the printed list** starts over). Filters: pull, created date, open or confirmed tasks, and a search.
+
+**Kitting station and color.** When the part number has a kitting station, a black band under the header reads KITTING STATION 1 BLUE, so the delivery goes to the right station. See [Kitting station color codes](#kitting-station-color-codes).
 
 **Access.** Tool key `picklabels`. Any level (view, edit or full) opens the tool. The pull and task files are read in the browser and nothing from them is saved. The rules let view on `picklabels` read `partsmeta` and `partsdata`; publish `firestore.rules` after merging.
 

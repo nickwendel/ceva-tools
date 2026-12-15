@@ -125,7 +125,7 @@ td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
   <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the day's Pulls export together with the SAP warehouse task export. The Pulls export says which pulls to label. The task export has the pick lines: warehouse order, location, handling unit, part number and units.</span> The pull and task files are read in this browser only and are not saved.</p>
     <label class="btn primary" for="file">Load files<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
-  <div class="panel pnbar" id="pnbar"><span id="pnNote">Reading the saved customer part numbers…</span></div>
+  <div class="panel pnbar" id="pnbar"><span id="pnNote">Reading the saved customer part numbers…</span><br><span id="kitNote"></span></div>
 
   <section class="panel ctl" aria-label="Filters">
     <div class="fld"><label for="scope">Label</label><select class="inp" id="scope"><option value="pulls">Pulls in the Pulls export</option><option value="all">Every pick in the task export</option></select></div>
@@ -172,6 +172,7 @@ td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="../assets/kit-zones.js"></script>
 <script>
 (function(){
 "use strict";
@@ -191,6 +192,9 @@ let tt;const toast=(m,keep)=>{const t=$("toast");t.textContent=m;t.hidden=false;
    CPN    Lenovo part number to customer (Microsoft) part number, from the report the Part number lookup tool keeps in the
           shared database (partsmeta/current + partsdata). Nothing else here is saved to the database. */
 let LINES=[],PULLS=new Map(),CPN=new Map(),PNSTATE="wait",PNMETA=null,PNLOCAL="";
+/* Kitting station and color by part number (assets/kit-zones.js), from the saved list (kitzones/current) or from the
+   kitting parts list loaded here. The station tells the delivery where in kitting the pick goes. */
+let KIT={state:"wait"};
 const E=new Map();let ACTIVE=null,SHOWN=[];const NOTE={pulls:"",lines:""};
 /* Kept in this browser only: the PDF choice and which pick tasks have been printed. */
 const LS={get(k,d){try{const v=JSON.parse(localStorage.getItem("cevaPickLabels."+k));return v==null?d:v}catch(_){return d}},set(k,v){try{localStorage.setItem("cevaPickLabels."+k,JSON.stringify(v))}catch(_){}}};
@@ -233,6 +237,7 @@ function parse(buf){
     const rg=XLSX.utils.decode_range(ws["!ref"]);
     const h0=(XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:"",range:{s:{r:rg.s.r,c:rg.s.c},e:{r:rg.s.r,c:rg.e.c}}})[0]||[]).map(v=>String(v).trim());
     const low=h0.map(x=>x.toLowerCase().replace(/\s+/g," "));
+    if(KitZones.isList(h0))return {kind:"kit"};                                               // the kitting parts list: read again with its fill colors
     if(low.includes("lpart number")||low.includes("customer pn")||(!h0.includes("Product")&&!h0.includes("Pull ID"))){const rows=reportRows(ws);if(rows&&rows.length)return {kind:"pn",rows:rows};if(low.includes("lpart number"))continue}
     const c=k=>h0.indexOf(k);
     if(c("Product")<0&&c("Pull ID")>=0&&c("Document")>=0){                                    // the Pulls export: one line per pull
@@ -304,7 +309,7 @@ function pickLabel(g,w){
   o.push({t:"s",x:W-M,y:.46,s:"CREATED ON "+(g.cd?mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):""):"-"),pt:8,b:true,a:"r",mw:2.1});
   o.push({t:"s",x:W-M,y:.6,s:"PAGE "+g.page+" OF "+g.pages,pt:7.5,a:"r"});
   o.push({t:"r",x:M,y:.68,w:W-2*M,h:.035});
-  cap(M,.85,"LENOVO PART NUMBER");
+  if(!KitZones.band(o,g.p,M,.68,W-2*M,.25,15))cap(M,.85,"LENOVO PART NUMBER");            // kitting station and color: where the pick is delivered
   o.push({t:"s",x:M,y:1.26,s:g.p||"-",pt:30,b:true,mw:W-2*M});
   if(g.p)o.push({t:"b",x:.25,y:1.34,w:W-.5,h:.56,v:g.p});
   o.push({t:"s",x:M,y:2.1,s:String(g.d||"").slice(0,60),pt:13,b:true,mw:W-2*M});
@@ -349,7 +354,7 @@ function svg(L,pr){
     else if(o.t==="i")h+=pr?'<use href="#plogo" transform="translate('+o.x+" "+o.y+") scale("+o.w+" "+o.h+')"/>':'<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
     else if(o.t==="l")h+='<line x1="'+o.x1+'" y1="'+o.y1+'" x2="'+o.x2+'" y2="'+o.y2+'" stroke="#000" stroke-width=".012"/>';
     else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;let p="";for(const r of runs(d))p+="M"+(B.x+r[0]*m).toFixed(4)+" "+o.y+"h"+(r[1]*m).toFixed(4)+"v"+o.h+"h-"+(r[1]*m).toFixed(4)+"z";h+='<path d="'+p+'"/>'}}
-    else if(o.t==="s"&&o.s){const pt=fitPt(o,wSvg);h+='<text x="'+o.x+'" y="'+o.y+'" font-family="Arial, Helvetica, sans-serif" font-size="'+(pt/72).toFixed(4)+'"'+(o.b?' font-weight="700"':"")+(o.a==="r"?' text-anchor="end"':o.a==="c"?' text-anchor="middle"':"")+">"+esc(o.s)+"</text>"}
+    else if(o.t==="s"&&o.s){const pt=fitPt(o,wSvg);h+='<text x="'+o.x+'" y="'+o.y+'" font-family="Arial, Helvetica, sans-serif" font-size="'+(pt/72).toFixed(4)+'"'+(o.b?' font-weight="700"':"")+(o.c?' fill="#fff"':"")+(o.a==="r"?' text-anchor="end"':o.a==="c"?' text-anchor="middle"':"")+">"+esc(o.s)+"</text>"}
   }
   return h+"</svg>";
 }
@@ -363,7 +368,7 @@ function pdfPage(doc,L){
     else if(o.t==="i")doc.addImage(LOGO,"PNG",o.x,o.y,o.w,o.h,"logo","FAST");
     else if(o.t==="l")doc.line(o.x1,o.y1,o.x2,o.y2);
     else if(o.t==="b"){const d=bits(o.v);if(d){const B=bar(o,d),m=B.m;for(const r of runs(d))doc.rect(B.x+r[0]*m,o.y,r[1]*m,o.h,"F")}}
-    else if(o.t==="s"&&o.s){const pt=fitPt(o,w);doc.setFont("helvetica",o.b?"bold":"normal");doc.setFontSize(pt);doc.setTextColor(0);doc.text(String(o.s),o.x,o.y,{align:o.a==="r"?"right":o.a==="c"?"center":"left"})}
+    else if(o.t==="s"&&o.s){const pt=fitPt(o,w);doc.setFont("helvetica",o.b?"bold":"normal");doc.setFontSize(pt);doc.setTextColor(o.c?255:0);doc.text(String(o.s),o.x,o.y,{align:o.a==="r"?"right":o.a==="c"?"center":"left"})}
   }
 }
 function makePdf(labs){
@@ -408,7 +413,7 @@ function draw(){
   $("stats").innerHTML=[["Pulls shown",fmt(new Set(SHOWN.map(g=>g.grp)).size)],["Pick labels shown",fmt(SHOWN.length)],["Ticked to print",fmt(sel.length)],["Units on ticked labels",fmt(sel.reduce((a,g)=>a+g.q,0))],["No Microsoft part number",fmt(noC)]]
     .map(x=>"<div><dt>"+x[0]+"</dt><dd>"+x[1]+"</dd></div>").join("");
   $("rows").innerHTML=SHOWN.slice(0,CAP).map(g=>{const x=DONE[g.k];
-    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print the label for '+esc(g.p)+" at "+esc(g.bin)+'"'+(g.e.sel?" checked":"")+'></td><td class="nw"><div class="pn">'+esc(g.pull||g.doc||"")+'</div><div class="ds">'+esc(g.type||(g.pull?g.doc:""))+"</div></td><td><div class=\"pn\">"+esc(g.p)+'</div><div class="ds">'+esc(g.d)+"</div>"+(x?' <span class="pill ok">'+(JUST.has(g.k)&&!usePdf()?"Sent to print":"Printed "+mdy(x.d).slice(0,5))+"</span>":"")+'</td><td class="nw">'+(g.cpn?esc(g.cpn):'<span class="pill warn">Not in the report</span>')+'</td><td class="nw">'+esc(g.bin)+'</td><td class="nw">'+(g.hu?esc(g.hu):'<span class="pill">None</span>')+'</td><td class="n">'+fmt(g.q)+'</td><td class="nw">'+esc(g.wo)+(isOpen(g)?' <span class="pill info">Open</span>':"")+'<div class="ds">'+(g.task?"Task "+esc(g.task):"")+'</div></td><td class="nw">'+mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):"")+"</td></tr>"}).join("")
+    return '<tr data-k="'+esc(g.k)+'"'+(g.k===ACTIVE?' class="on"':"")+'><td><input type="checkbox" data-f="sel" aria-label="Print the label for '+esc(g.p)+" at "+esc(g.bin)+'"'+(g.e.sel?" checked":"")+'></td><td class="nw"><div class="pn">'+esc(g.pull||g.doc||"")+'</div><div class="ds">'+esc(g.type||(g.pull?g.doc:""))+"</div></td><td><div class=\"pn\">"+esc(g.p)+'</div><div class="ds">'+esc(g.d)+"</div>"+(KitZones.of(g.p)?" "+KitZones.chip(g.p):"")+(x?' <span class="pill ok">'+(JUST.has(g.k)&&!usePdf()?"Sent to print":"Printed "+mdy(x.d).slice(0,5))+"</span>":"")+'</td><td class="nw">'+(g.cpn?esc(g.cpn):'<span class="pill warn">Not in the report</span>')+'</td><td class="nw">'+esc(g.bin)+'</td><td class="nw">'+(g.hu?esc(g.hu):'<span class="pill">None</span>')+'</td><td class="n">'+fmt(g.q)+'</td><td class="nw">'+esc(g.wo)+(isOpen(g)?' <span class="pill info">Open</span>':"")+'<div class="ds">'+(g.task?"Task "+esc(g.task):"")+'</div></td><td class="nw">'+mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):"")+"</td></tr>"}).join("")
     ||'<tr><td colspan="9" style="color:var(--muted);padding:1.4rem .6rem">'+(LINES.length?"Nothing to show with these filters.":PULLS.size?"The Pulls export is loaded. Now load the SAP warehouse task export for the same day. It has the pick lines that go on the labels.":"Nothing to show yet. Load the day's Pulls export and the SAP warehouse task export.")+"</td></tr>";
   $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
   const pdf=usePdf();
@@ -424,6 +429,8 @@ function draw(){
   $("need").hidden=!notes.length;$("need").innerHTML=notes.join("<br>");
   const nd=Object.keys(DONE).length;$("done").hidden=!nd;$("doneTxt").textContent=plural(nd,"pick task is","pick tasks are")+" marked printed in this browser and left out of Not printed yet.";
   $("pnNote").innerHTML=pnText();
+  const noK=KitZones.size()?SHOWN.filter(g=>!KitZones.of(g.p)).length:0;
+  $("kitNote").innerHTML=KitZones.note(KIT,true)+(noK?" "+plural(noK,"label shown has","labels shown have")+" a part number with no station in the list and "+(noK===1?"prints":"print")+" without one.":"");
   $("how").innerHTML=["Load the day's Pulls export and the SAP warehouse task export together, in one go.","The Microsoft part number is filled in from the saved customer part number report. It only needs loading again when Lenovo sends a newer one.","Press <b>"+(pdf?"Save":"Print")+"</b>."+(pdf?" Each label is one page of a PDF at the label's real size. Print it at actual size.":" Pick the ZD421, paper size 4 x 6 in, margins none, scale 100.")+" Printed pick tasks are left out next time."].map(x=>"<li>"+x+"</li>").join("");
   preview();
 }
@@ -462,18 +469,23 @@ $("print").addEventListener("click",save);
 $("forget").addEventListener("click",()=>{for(const k in DONE)delete DONE[k];JUST.clear();LS.set("printed",DONE);toast("The printed list is cleared.");draw()});
 
 /* The Pulls export, the task export and the customer part number report can be loaded together or one at a time. */
-$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.target.value="";if(!fl.length)return;let ok=0,bad="",pn=null;
+$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.target.value="";if(!fl.length)return;let ok=0,bad="",pn=null,kit=null;
   toast("Reading "+plural(fl.length,"file","files")+"…",true);await new Promise(r=>setTimeout(r,30));
-  for(const f of fl){let r=null;
-    try{r=parse(new Uint8Array(await f.arrayBuffer()))}catch(_){bad=f.name+" could not be read. Save it as .xlsx and try again.";continue}
-    if(!r){bad=f.name+" is not a Pulls export, a warehouse task export or the customer part number report.";continue}
+  for(const f of fl){let r=null,u8=null;
+    try{u8=new Uint8Array(await f.arrayBuffer());r=parse(u8)}catch(_){bad=f.name+" could not be read. Save it as .xlsx and try again.";continue}
+    if(r&&r.kind==="kit"){let k=null;try{k=KitZones.fromWorkbook(XLSX,u8)}catch(_){}
+      if(!k||!k.parts){bad=f.name+" has an Assigned Color column, but no part number in it has a station color filled in.";continue}
+      kit={k:k,name:f.name};continue}
+    if(!r){bad=f.name+" is not a Pulls export, a warehouse task export, the customer part number report or the kitting parts list.";continue}
     ok++;
     if(r.kind==="pn")pn={rows:r.rows,name:f.name};
     else if(r.kind==="pulls"){PULLS=r.pulls;BYID=new Map();for(const P of PULLS.values())if(P.pull)BYID.set(P.pull.toUpperCase(),P);NOTE.pulls=f.name+": "+plural(PULLS.size,"pull","pulls")+"."}
     else if(!r.lines.length){ok--;bad=f.name+" is a warehouse task export, but it has no pick tasks in it (stock removal lines with a product and a source bin). Pull it from SAP with the pick tasks included.";continue}
     else{LINES=r.lines;NOTE.lines=f.name+": "+plural(LINES.length,"pick line","pick lines")+"."+(r.hasHU?"":" This layout has no Source Handling Unit column, so the handling unit prints as a dash.")}
   }
-  $("toast").hidden=true;if(bad)toast(bad);if(!ok)return;
+  $("toast").hidden=true;if(bad)toast(bad);
+  if(kit)await takeKit(kit.k,kit.name);
+  if(!ok)return;
   E.clear();ACTIVE=null;JUST.clear();
   if(PULLS.size)$("scope").value=LINES.length&&!LINES.some(pullOf)?"all":"pulls";
   if(NOTE.pulls||NOTE.lines)$("src").textContent="Showing "+[NOTE.pulls,NOTE.lines].filter(Boolean).join(" ")+(PULLS.size&&!LINES.length?" Load the warehouse task export too: it has the pick lines.":"");
@@ -490,6 +502,15 @@ async function takeReport(rows,name){
   else{setCpn(rows);PNLOCAL=name;if(denied)PNSTATE="denied";toast("Using "+name+" on this computer. It could not be saved for everyone.")}
   fillPulls();draw();
 }
+/* A kitting parts list loaded here is saved for everyone when this account may change it. If not, it is used until the page is closed. */
+async function takeKit(k,name){
+  KitZones.set(k.map);KIT={state:KIT.state==="ok"?"ok":"none",local:name};
+  const said=fmt(k.parts)+" part numbers have a kitting station in "+name+(k.none?", "+fmt(k.none)+" have none":"")+".";
+  try{if(!window.__pickKitStore)throw new Error("offline");const meta=await window.__pickKitStore.save(k.map,name);KIT={state:"ok",meta:meta};toast(said+" Saved for everyone.")}
+  catch(e){KIT={state:e&&e.code==="permission-denied"?"denied":KIT.state,local:name};toast(said+" Used on this computer. It could not be saved for everyone.")}
+  draw();
+}
+window.__pickKit=function(st){KIT=st;draw()};
 /* Called by the sign-in code below when the saved report arrives or cannot be read. */
 window.__pickParts=function(state,rows,meta){PNSTATE=state;PNMETA=meta||null;if(state==="ok"){setCpn(rows);PNLOCAL=""}else if(!PNLOCAL)setCpn([]);fillPulls();draw()};
 window.__pick={makePdf:makePdf,parse:parse,pickLabel:pickLabel};
@@ -532,9 +553,12 @@ async function fetchParts(Fs,fs,m){
   if(m.z)u8=await pipe(u8,DecompressionStream);
   return JSON.parse(new TextDecoder().decode(u8))}
 let unP=null,meta=null;
-function stopParts(){if(unP){try{unP()}catch(_){}}unP=null;meta=null;window.__pickStore=null}
+function stopParts(){if(unP){try{unP()}catch(_){}}unP=null;meta=null;window.__pickStore=null;window.__pickKitStore=null}
 function startParts(Fs,fs,user,name){
   if(unP)return;
+  /* The kitting station list: one document, read once per visit. */
+  KitZones.read(Fs,fs).then(st=>window.__pickKit(st));
+  window.__pickKitStore={save:(map,file)=>KitZones.save(Fs,fs,user,name,map,file)};
   unP=Fs.onSnapshot(Fs.doc(fs,"partsmeta","current"),async snap=>{
     if(!snap.exists()){meta=null;window.__pickParts("none");return}
     const d=snap.data()||{},m={gen:str(d.gen,40),n:+d.n||0,z:!!d.z,rows:+d.rows||0,file:str(d.file,120),at:+d.at||0,byName:str(d.byName,60)};

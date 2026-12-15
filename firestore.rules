@@ -21,7 +21,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, release, differences, putaway, picking, moves, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report; both label tools share kitzones), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -439,6 +439,25 @@ service cloud.firestore {
         && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
         && request.resource.data.size() <= 4;
       allow delete: if canEdit('parts');
+    }
+
+    // ───────── Kitting station color codes (label tools) ─────────
+
+    // kitzones/current is the kitting station list: d is JSON text, part number to station number
+    // (1 to 5), read from the fill colors of the kitting parts list. The label tools print the
+    // station and color on every label, so view on either label tool reads it, and edit on either
+    // one loads a newer list. One document, read once per visit.
+    match /kitzones/{docId} {
+      allow read: if canView('labels') || canView('picklabels');
+      allow create, update: if (canEdit('labels') || canEdit('picklabels'))
+        && docId == 'current'
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['d', 'n', 'file', 'at', 'by', 'byName'])
+        && request.resource.data.d is string && request.resource.data.d.size() <= 600000
+        && request.resource.data.n is int && request.resource.data.n >= 0
+        && request.resource.data.file is string && request.resource.data.file.size() <= 120
+        && request.resource.data.byName is string && request.resource.data.byName.size() <= 60;
+      allow delete: if canFull('labels') || canFull('picklabels');
     }
 
     // ───────── Inventory operations dashboard ─────────
