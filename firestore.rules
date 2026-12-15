@@ -393,6 +393,20 @@ service cloud.firestore {
       allow delete: if canFull('invview');
     }
 
+    // emptychk/{YYYY-MM-DD} is the Empty bin check of one date in a single document: r holds an
+    // entry per bin checked (found empty, or stock found and what). A bin with no entry has not
+    // been checked. Groups with view on the Inventory view read it; groups with edit record it.
+    match /emptychk/{day} {
+      allow read: if canView('invview');
+      allow create, update: if canEdit('invview')
+        && day.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.keys().hasOnly(['date', 'by', 'byName', 'at', 'r'])
+        && (!('r' in request.resource.data) || request.resource.data.r is map);
+      allow delete: if canFull('invview');
+    }
+
     // ───────── Part number lookup ─────────
 
     // partsmeta/current says which part number report is loaded: file name, when, who, how many

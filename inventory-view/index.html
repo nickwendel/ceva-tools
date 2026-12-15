@@ -220,6 +220,36 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 .kv dt{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
 .kv dd{margin:.3em 0 0;font-weight:700}
 @media print{body{background:#fff;color:#000}.controls,.bar,.navrow{display:none}}
+/* empty bin check */
+.pill.ok{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.5)}
+.mini{background:var(--row);color:var(--fg);border:1px solid var(--line-light);border-radius:6px;min-height:2rem;padding:0 .65rem;font:600 12.5px/1 var(--f);cursor:pointer;white-space:nowrap}
+.mini:hover{border-color:var(--info)}.mini.on{background:var(--good);border-color:transparent;color:#04121f}.mini.bad.on{background:var(--bad);color:#fff}
+td.act{white-space:nowrap;text-align:right}td.act .mini{margin-left:.35em}
+.banner{border:1px solid rgba(232,163,61,.5);color:var(--warn);border-radius:8px;padding:.7em .9em;margin-bottom:.9em;line-height:1.5}
+/* printed empty bin check sheet: CEVA document style on white. Only shown while that sheet prints (body.ps). */
+#sheet{display:none}
+@media print{
+  body.ps{background:#fff!important;color:#000;padding:0;min-height:0}
+  body.ps #gate,body.ps #app,body.ps dialog,body.ps .toast,body.ps .tip{display:none!important}
+  body.ps #sheet{display:block;font:9.5pt/1.3 Arial,Helvetica,sans-serif;color:#021D49}
+  .sh-head{display:flex;justify-content:space-between;align-items:flex-start;gap:8mm}
+  .sh-head h1{margin:0;font:700 17pt/1.1 Arial,Helvetica,sans-serif;color:#FF0000;letter-spacing:.3px}
+  .sh-head p{margin:2mm 0 0;font-size:9.5pt;color:#021D49}
+  .sh-head img{width:19%;height:auto}
+  .sh-band{display:flex;width:60mm;height:1.6mm;margin-top:1.5mm}.sh-band i{flex:2;background:#FF0000!important}.sh-band b{flex:1;background:#021D49!important}.sh-band i,.sh-band b{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sh-sign{display:flex;align-items:flex-end;gap:2mm;margin:4mm 0 2mm;font-weight:700}
+  .sh-sign i{display:block;width:55mm;border-bottom:.3mm solid #021D49;height:5mm;margin-right:5mm}.sh-sign i.sm{width:26mm}
+  .sh-how{margin:0 0 3mm;font-size:8.5pt;color:#333}
+  .sh-a{margin:3.5mm 0 1.2mm;padding:1.1mm 1.8mm;background:#021D49!important;color:#fff!important;font:700 9pt/1.2 Arial,Helvetica,sans-serif;letter-spacing:.2px;text-transform:uppercase;break-after:avoid;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  .sh-g{columns:5;column-gap:4mm;font-variant-numeric:tabular-nums}
+  .sh-g div{break-inside:avoid;padding:.75mm 0;white-space:nowrap;color:#000;font-size:9.5pt}
+  .sh-g div.dn{color:#666}
+  #sheet .box{display:inline-block;width:3.6mm;height:3.6mm;border:.3mm solid #021D49;vertical-align:-0.6mm;margin-right:1.6mm;text-align:center;font:700 8pt/3.4mm Arial,Helvetica,sans-serif}
+  #sheet table{width:100%;border-collapse:collapse;margin-top:1.5mm;break-inside:avoid}
+  #sheet th{background:#021D49!important;color:#fff!important;font:700 8pt/1.2 Arial,Helvetica,sans-serif;text-transform:uppercase;text-align:left;padding:1.6mm 1.8mm;border:.2mm solid #021D49;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #sheet td{border:.2mm solid #666;height:8mm;padding:1mm 1.8mm;color:#000}
+  .sh-foot{margin:3mm 0 0;font-size:8pt;color:#666}
+}
 </style>
 </head>
 <body>
@@ -292,6 +322,7 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 <div class="tip" id="tip" hidden></div>
 <dialog id="dlg" aria-labelledby="dlgT"><div class="dl-h"><h2 id="dlgT"></h2><button type="button" class="btn" id="dlgX">Close</button></div><div class="dl-b" id="dlgB"></div></dialog>
 <div class="toast" id="toast" role="status" hidden></div>
+<div id="sheet" aria-hidden="true"></div>
 
 <script src="firebase-config.js"></script>
 <script src="../assets/access.js"></script>
@@ -301,12 +332,12 @@ dialog::backdrop{background:rgba(3,9,18,.7)}
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
-const TABS=[["over","Overview"],["map","Warehouse map"],["opp","Opportunities"],["heat","Pick heat map"],["com","Commodity and velocity"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
+const TABS=[["over","Overview"],["emp","Empty bin check"],["map","Warehouse map"],["opp","Opportunities"],["heat","Pick heat map"],["com","Commodity and velocity"],["skc","SKU consolidation"],["lab","Clear an aisle"],["loc","Locations"]];
 /* A rack location is named aisle-bay-level and position, such as 06-08-E1 or HVP1-02-A2. Anything else is a floor, staging or work location. */
 const RACK=/^(.+)-(\d+)-([A-Z])(\d)$/;
 const IDLE=[[7,"0 to 7 days"],[30,"8 to 30 days"],[60,"31 to 60 days"],[90,"61 to 90 days"],[Infinity,"Over 90 days"]];
 const PAGE=200;
-const S={hw:"90",easy:"",com:"",skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
+const S={emp:{date:"",aisle:"",st:"",res:"",q:""},canMark:false,hw:"90",easy:"",com:"",skq:"",skTol:.25,labA:"",tab:"over",mapBy:"fill",mapQ:"",mapSt:"",idle:90,open:"",f:{q:"",st:"",aisle:"",stat:""},sort:["b",1],show:PAGE,D:{},unsubs:[],fb:null,authUser:null,role:null,myName:"",who:"",canLoad:false,pendingReq:null,busy:false};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?0:d});
 const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
@@ -343,7 +374,7 @@ async function loadCom(){const {Fs,fs}=S.fb;
     const by={};for(const r of JSON.parse(new TextDecoder().decode(u8))){const p=String(r[0]||"").trim(),k=String(r[5]||"").trim();if(p&&k)(by[k]=by[k]||[]).push(p)}
     S.D.com={at:+m.at||1,rows:JSON.stringify({by})};draw()}
   catch(_){S.D.com=false}}
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D={};M=null;MK=""}
+function stopData(){empStop();S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.D={};M=null;MK=""}
 
 /* ---------- the picture of the warehouse ----------
    One object per storage bin. A bin has stock when SAP does not mark it empty. Days since the last movement and since the
@@ -698,6 +729,101 @@ function drawLab(m){
     +panel("Locations with no home",p.stuck.length?"These stay in the aisle under this rule.":"",p.stuck.length?table(["Location","Storage type","Handling units","Why"],p.stuck.map(x=>({i:x[0].i,c:[x[0].b,x[0].st,x[0].hu,x[1]]})),PAGE):'<div class="quiet">Every location found a home.</div>')
     +panel("Move list","From the aisle being cleared to its new location. Select a line for what is in the location.",table(["From","To","Storage type","Level","Handling units"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),p.moves.map(x=>({i:x[0].i,c:[x[0].b,x[1].b,x[0].st,x[0].lv===x[1].lv?"Same":x[0].lv+" to "+x[1].lv,x[0].hu].concat(has?[x[0].prod,x[0].qty].concat(CevaCost.on?[x[0].val]:[]):[])})),PAGE),true)+"</div>"}
 
+
+/* ---------- empty bin check ----------
+   Every bin SAP marks empty in the newest storage bin export, to be walked and checked each day. The results of one day are ONE
+   document, emptychk/{YYYY-MM-DD}: r holds an entry per bin checked, {s:"ok" (found empty) or "found" (stock in it), n: what was found,
+   w: who, at: when}. A bin with no entry has not been checked. Only the chosen day is listened to, and only once this view is opened. */
+const E={sub:"",unsub:null,doc:undefined};
+const todayStr=()=>{const t=new Date();return t.getFullYear()+"-"+p2(t.getMonth()+1)+"-"+p2(t.getDate())};
+const dateDay=d=>{const m=/^(\d{4})-(\d\d)-(\d\d)$/.exec(d);return m?Math.round(Date.UTC(+m[1],+m[2]-1,+m[3])/864e5):-1};
+const saveErr=e=>CevaAccess.isQuota&&CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+function empStop(){if(E.unsub){try{E.unsub()}catch(_){}}E.unsub=null;E.sub="";E.doc=undefined}
+function empWatch(){const d=S.emp.date||(S.emp.date=todayStr());if(E.sub===d)return;empStop();E.sub=d;const {Fs,fs}=S.fb;
+  E.unsub=Fs.onSnapshot(Fs.doc(fs,"emptychk",d),s=>{E.doc=s.exists()?(s.data()||{}):false;if(S.tab==="emp")draw()},()=>{E.doc=null;if(S.tab==="emp")draw()})}
+/* Walk order: aisle, bay, level, position; floor, staging and work locations after the racks. */
+const empKey=o=>o.rack?"0|"+(/^\d+$/.test(o.aisle)?o.aisle.padStart(6,"0"):"~"+o.aisle)+"|"+o.bay.padStart(4,"0")+"|"+o.lv+o.pos:"1|"+o.b;
+const empRes=r=>r.x?(r.x.s==="found"?"found":"ok"):"";
+/* One row per empty bin, plus any bin with a result that day that is no longer on the empty list (a newer export was loaded since). */
+function empAll(m){const r=E.doc&&E.doc.r&&typeof E.doc.r==="object"?E.doc.r:{},seen=new Set(),L=[];
+  for(const o of m.bins)if(o.e){seen.add(o.b);L.push({o,b:o.b,k:empKey(o),x:r[o.b]||null})}
+  const at=new Map(m.bins.map(o=>[o.b,o]));
+  for(const b in r)if(!seen.has(b)&&r[b]){const o=at.get(b)||{b,st:"",rack:false,aisle:"",lm:-1,idle:null,blk:false,i:null,gone:1};L.push({o,b,k:empKey(o),x:r[b],off:1})}
+  return L.sort((x,y)=>x.k<y.k?-1:x.k>y.k?1:0)}
+function empRows(all){const f=S.emp,q=f.q.trim().toLowerCase();
+  return all.filter(r=>(!q||r.b.toLowerCase().includes(q)||(r.x&&String(r.x.n||"").toLowerCase().includes(q)))&&(!f.st||r.o.st===f.st)
+    &&(!f.aisle||(f.aisle==="-"?!r.o.rack:r.o.rack&&r.o.aisle===f.aisle))&&(!f.res||(f.res==="todo"?!r.x:empRes(r)===f.res)))}
+const empCnt=a=>{let ok=0,fd=0;for(const r of a){const s=empRes(r);if(s==="ok")ok++;else if(s==="found")fd++}return {n:a.length,ok,fd,left:a.length-ok-fd}};
+const empDateText=()=>mdyDay(dateDay(S.emp.date));
+function drawEmp(m){
+  empWatch();const f=S.emp,can=S.canMark,all=empAll(m),L=empRows(all),T=empCnt(all),today=f.date===todayStr(),d=E.doc;
+  const opt=(v,t,cur)=>`<option value="${esc(v)}"${v===cur?" selected":""}>${esc(t)}</option>`;
+  const ban=[];
+  if(d===null)ban.push("The check results could not be read. The latest security rules may not have been published yet, so nothing can be recorded here until they are. The list and the printed sheet still work.");
+  if(m.day!==dateDay(f.date))ban.push(`The empty bins listed are from the storage bin export loaded ${mdyDay(m.day)}. `+(today?"Load today’s export before the walk so the list matches what SAP shows as empty now.":`The results shown are the ones recorded on ${empDateText()}.`));
+  const tiles=[["Empty bins in SAP",nf(T.n),""],["Checked",nf(T.ok+T.fd)+" · "+pct(T.ok+T.fd,T.n),T.left?"":"ok"],["Confirmed empty",nf(T.ok),"ok"],["Stock found",nf(T.fd),T.fd?"p1":"ok"],["Left to check",nf(T.left),T.left?"p2":"ok"]];
+  const ga=new Map();for(const r of all){const k=r.o.rack?r.o.aisle:"-";let g=ga.get(k);if(!g){g={k,rows:[]};ga.set(k,g)}g.rows.push(r)}
+  const prog=[...ga.values()].map(g=>{const c=empCnt(g.rows);return {l:g.k==="-"?"Not in a rack":rackName(g.k),seg:[[c.ok/c.n*100,"--good"],[c.fd/c.n*100,"--bad"]],tip:`${nf(c.ok)} confirmed empty, ${nf(c.fd)} with stock found, ${nf(c.left)} left`,r:`<b>${nf(c.ok+c.fd)}</b> of ${nf(c.n)}`+(c.fd?` · <b style="color:#ff6b61">${nf(c.fd)} found</b>`:"")}});
+  const todo=L.filter(r=>!r.x).length;
+  const cols=["Location","Storage type","Last movement","Days empty","Result","What was found","Checked by"];
+  const row=r=>{const s=empRes(r),x=r.x||{};
+    return `<tr${r.o.i!=null?` class="click" data-i="${r.o.i}"`:""}><td class="t n">${esc(r.b)}</td><td class="t">${esc(r.o.st)}${r.o.blk?' <span class="pill p2">Blocked</span>':""}</td><td class="t">${mdyDay(r.o.lm)}</td><td>${r.o.idle==null?"":nf(r.o.idle)}</td>`
+      +`<td class="t">${s==="ok"?'<span class="pill ok">Confirmed empty</span>':s==="found"?'<span class="pill p1">Stock found</span>':'<span class="pill">To check</span>'}${r.off?' <span class="pill p2">Not on the empty list now</span>':""}</td>`
+      +`<td class="t w">${esc(x.n||"")}</td><td class="t">${x.w||x.at?esc(str(x.w,40))+(x.at?" · "+esc(stamp(+x.at)):""):""}</td>`
+      +(can?`<td class="act"><button type="button" class="mini${s==="ok"?" on":""}" data-ek="ok" data-b="${esc(r.b)}">Empty</button><button type="button" class="mini bad${s==="found"?" on":""}" data-ek="found" data-b="${esc(r.b)}">Stock found</button></td>`:"")+"</tr>"};
+  $("view").innerHTML=ban.map(t=>`<div class="banner">${esc(t)}</div>`).join("")
+    +`<div class="p-sub">Every location SAP shows as empty, in walk order. Print the sheet, walk the locations, then record what was seen: each one is either confirmed empty or has stock in it that SAP does not know about. One check is kept per day.</div>`
+    +`<div class="ag">${tiles.map(t=>`<div class="${t[2]}"><div class="k">${t[0]}</div><div class="v">${t[1]}</div></div>`).join("")}</div>`
+    +`<div class="bar"><label class="quiet" style="padding:0">Check date <input type="date" class="dayinp" id="empDate" value="${esc(f.date)}" max="${todayStr()}" style="margin-left:.4em"></label>
+      <select class="inp" id="empA" aria-label="Aisle">${opt("","All aisles",f.aisle)}${m.aisles.map(a=>opt(a.k,rackName(a.k),f.aisle)).join("")}${opt("-","Not in a rack",f.aisle)}</select>
+      <select class="inp" id="empSt" aria-label="Storage type">${opt("","All storage types",f.st)}${m.types.map(t=>opt(t.k,t.k,f.st)).join("")}</select>
+      <select class="inp" id="empRes" aria-label="Result">${[["","All results"],["todo","To check"],["ok","Confirmed empty"],["found","Stock found"]].map(x=>opt(x[0],x[1],f.res)).join("")}</select>
+      <input class="inp s" id="empQ" type="search" placeholder="Search location or what was found" value="${esc(f.q)}" aria-label="Search">
+      <span class="quiet">${pl(L.length,"location")}</span>
+      <span style="margin-left:auto;display:flex;gap:.6em;flex-wrap:wrap">${can&&todo?`<button type="button" class="btn" id="empAllBtn">Mark the ${nf(todo)} shown as empty</button>`:""}<button type="button" class="btn primary" id="empPrint">Print check sheet</button></span></div>`
+    +`<section class="b-panel"><div class="scroll"><table><thead><tr>${cols.map((c,i)=>`<th${i===3?"":' class="t"'}>${c}</th>`).join("")}${can?"<th></th>":""}</tr></thead><tbody>`
+    +(L.length?L.slice(0,S.show).map(row).join(""):`<tr><td class="t" colspan="${cols.length+1}" style="color:var(--muted)">${all.length?"No location matches.":"SAP shows no empty location in the storage bin export."}</td></tr>`)
+    +`</tbody></table></div>${L.length>S.show?`<div style="margin-top:.8em"><button type="button" class="btn" id="more">Show ${nf(Math.min(PAGE,L.length-S.show))} more</button> <span class="quiet">Showing ${nf(S.show)} of ${nf(L.length)}</span></div>`:""}</section>`
+    +`<div style="margin-top:1em">${panel("Progress by aisle","Green is confirmed empty, red is stock found.",prog.length?`<div style="columns:2 22em;column-gap:2.5em">${hb(prog).replace('class="hb"','class="hb" style="break-inside:auto"')}</div>`:'<div class="quiet">Nothing to check.</div>',true)}</div>`}
+/* map: bin -> entry, or null to clear the result. One write however many bins. */
+async function empSave(map){
+  if(!S.canMark)return;const {Fs,fs}=S.fb,date=S.emp.date,r={};for(const b in map)r[b]=map[b]||Fs.deleteField();
+  try{await Fs.setDoc(Fs.doc(fs,"emptychk",date),{date,by:S.authUser.uid,byName:S.myName||"",at:Date.now(),r},{merge:true})}catch(e){toast(saveErr(e),9000)}}
+const empEntry=(s,n)=>Object.assign({s,w:S.myName||(S.authUser&&S.authUser.email)||"",at:Date.now()},n?{n:str(n,200)}:{});
+const empCur=b=>{const r=E.doc&&E.doc.r;return r&&r[b]||null};
+function empFound(b){const x=empCur(b)||{};
+  $("dlgT").textContent=b;
+  $("dlgB").innerHTML=`<p class="p-sub" style="margin-top:0">SAP shows this location as empty. Record what is in it so inventory control can correct it.</p>
+    <div class="fld"><label for="empNote">What was found (handling unit, product, quantity)</label><input class="inp" id="empNote" maxlength="200" autocomplete="off" value="${esc(x.s==="found"?x.n||"":"")}"></div>
+    <div style="display:flex;gap:.6em;flex-wrap:wrap;margin-top:1em"><button type="button" class="btn primary" data-ek="savefound" data-b="${esc(b)}">Save as stock found</button><button type="button" class="btn" data-ek="ok" data-b="${esc(b)}">It is empty</button>${empCur(b)?`<button type="button" class="btn ghost" data-ek="clear" data-b="${esc(b)}">Clear the result</button>`:""}</div>`;
+  $("dlg").showModal();setTimeout(()=>{const e=$("empNote");if(e)e.focus()},30)}
+function empAllAsk(){const m=model();if(!m)return;const L=empRows(empAll(m)).filter(r=>!r.x);if(!L.length)return;
+  $("dlgT").textContent="Mark as confirmed empty";
+  $("dlgB").innerHTML=`<p class="p-sub" style="margin-top:0">This records that <b>${pl(L.length,"location")}</b> in the list ${L.length===1?"was":"were"} walked on <b>${empDateText()}</b> and found empty. Enter the locations with stock first, so only the ones that really are empty are left.</p>
+    <div style="display:flex;gap:.6em;flex-wrap:wrap"><button type="button" class="btn primary" data-ek="allok">Mark ${nf(L.length)} as empty</button><button type="button" class="btn" data-ek="cancel">Cancel</button></div>`;
+  $("dlg").showModal()}
+function empAct(k,b){
+  if(k==="cancel"){$("dlg").close();return}
+  if(k==="found"){empFound(b);return}
+  if(!S.canMark)return;
+  if(k==="allok"){const m=model(),map={};if(m)for(const r of empRows(empAll(m)))if(!r.x)map[r.b]=empEntry("ok");$("dlg").close();empSave(map);return}
+  if(k==="ok"){const c=empCur(b);empSave({[b]:c&&c.s==="ok"&&!$("dlg").open?null:empEntry("ok")})}
+  else if(k==="savefound")empSave({[b]:empEntry("found",$("empNote").value)});
+  else if(k==="clear")empSave({[b]:null});
+  if($("dlg").open)$("dlg").close()}
+function empSheet(){const m=model();if(!m)return 0;const f=S.emp,L=empRows(empAll(m)).filter(r=>!r.off);if(!L.length)return 0;
+  const groups=[];for(const r of L){const k=r.o.rack?rackName(r.o.aisle):"Floor, staging and work locations";let g=groups[groups.length-1];if(!g||g.k!==k){g={k,rows:[]};groups.push(g)}g.rows.push(r)}
+  const flt=[f.aisle?(f.aisle==="-"?"not in a rack":rackName(f.aisle)):"All aisles",f.st?"storage type "+f.st:"",f.res?({todo:"to check only",ok:"confirmed empty only",found:"stock found only"})[f.res]:"",f.q?"search “"+f.q+"”":""].filter(Boolean).join(" · ");
+  $("sheet").innerHTML=`<div class="sh-head"><div><h1>EMPTY BIN CHECK SHEET</h1><div class="sh-band"><i></i><b></b></div><p>${esc(empDateText())} · ${esc(flt)} · ${pl(L.length,"location")} SAP shows as empty (storage bin export of ${mdyDay(m.day)})</p></div><img src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
+    <div class="sh-sign"><span>Checked by</span><i></i><span>Date</span><i class="sm"></i><span>Shift</span><i class="sm"></i></div>
+    <p class="sh-how">Walk each location. Tick the box when it is empty. When there is stock in it, circle the location and write what is there in the table at the end.</p>`
+    +groups.map(g=>`<div class="sh-a">${esc(g.k)} · ${nf(g.rows.length)}</div><div class="sh-g">${g.rows.map(r=>{const s=empRes(r);return `<div${s?' class="dn"':""}><span class="box">${s==="ok"?"✓":s==="found"?"✗":""}</span>${esc(r.b)}</div>`}).join("")}</div>`).join("")
+    +`<table><thead><tr><th style="width:18%">Location with stock</th><th style="width:22%">Handling unit</th><th style="width:22%">Product</th><th style="width:10%">Quantity</th><th>Notes</th></tr></thead><tbody>${L.filter(r=>empRes(r)==="found").map(r=>`<tr><td><b>${esc(r.b)}</b></td><td colspan="4">${esc(r.x.n||"")}</td></tr>`).join("")}${"<tr><td></td><td></td><td></td><td></td><td></td></tr>".repeat(8)}</tbody></table>
+    <p class="sh-foot">Enter the results in Inventory view, Empty bin check: Stock found for each location written above, then mark the rest as empty.</p>`;
+  return L.length}
+window.addEventListener("afterprint",()=>document.body.classList.remove("ps"));
+const empXls=m=>empAll(m).map(r=>{const s=empRes(r),x=r.x||{};return [r.b,r.o.st,r.o.rack?r.o.aisle:"",mdyDay(r.o.lm),r.o.idle==null?"":r.o.idle,r.o.blk?"Yes":"",s==="ok"?"Confirmed empty":s==="found"?"Stock found":"To check",x.n||"",x.w||"",x.at?stamp(+x.at):""]});
+
 function draw(){
   if(!S.role)return;
   const b=S.D.bins,s=S.D.stock,m=model();
@@ -721,7 +847,7 @@ function draw(){
   if(m.stock)T.push(["","Products in stock",nf(m.stock.prods),nf(m.stock.units)+" units on "+nf(m.stock.lines)+" stock lines","loc",""]);
   if(m.stock&&CevaCost.on)T.push(["","Stock value",CevaCost.big(m.stock.value),m.stock.noCost?nf(m.stock.noCost)+" of "+nf(m.stock.lines)+" stock lines have no cost on file":"Every stock line has a cost","loc",""]);
   $("hero").innerHTML=T.map(t=>`<button type="button" class="${t[0]}" data-tab="${t[4]}" data-open="${t[5]}"><div class="k">${t[1]}</div><div class="v">${t[2]}</div><div class="s">${esc(t[3])}</div></button>`).join("");
-  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab,heat:drawHeat,com:drawCom})[S.tab](m);
+  ({over:drawOver,map:drawMap,opp:drawOpp,loc:drawLoc,skc:drawSkuCon,lab:drawLab,heat:drawHeat,com:drawCom,emp:drawEmp})[S.tab](m);
   $("note").hidden=false;
   $("note").innerHTML=`This view shows stock on hand only, not transactions. It is built from the SAP storage bin export: a location has stock when SAP does not mark it empty, and days are counted to ${mdyDay(m.day)}, the day that file was loaded. `
     +(m.stock?"What is in each location comes from the SAP stock export, the same file HU consolidation uses. ":"Load the SAP stock export as well (the file HU consolidation uses) to see the products and quantities in each location. ")
@@ -742,10 +868,14 @@ function openBin(i){
   $("dlg").showModal()}
 $("dlgX").addEventListener("click",()=>$("dlg").close());
 $("dlg").addEventListener("click",e=>{if(e.target===$("dlg"))$("dlg").close()});
+$("dlg").addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.id==="empNote"){e.preventDefault();const b=$("dlgB").querySelector('[data-ek="savefound"]');if(b)b.click()}});
 
 /* ---------- actions ---------- */
 function go(tab,open){S.tab=tab;if(open)S.open=open;S.show=PAGE;draw();if(open){const e=document.querySelector(`[data-opp="${open}"]`);if(e)e.scrollIntoView({block:"start"})}}
 document.addEventListener("click",e=>{
+  const ek=e.target.closest("[data-ek]");if(ek){empAct(ek.dataset.ek,ek.dataset.b||"");return}
+  if(e.target.id==="empAllBtn"){empAllAsk();return}
+  if(e.target.id==="empPrint"){if(!empSheet()){toast("There are no locations in the list to print.");return}document.body.classList.add("ps");window.print();return}
   const t=e.target.closest("[data-tab]");if(t){go(t.dataset.tab,t.dataset.open||"");return}
   const g=e.target.closest("[data-go]");if(g){S.goAisle=g.dataset.go;S.mapQ="";S.mapSt="";go("map");return}
   const by=e.target.closest("[data-by]");if(by){S.mapBy=by.dataset.by;draw();return}
@@ -755,9 +885,11 @@ document.addEventListener("click",e=>{
   const c=e.target.closest("[data-i]");if(c&&!$("dlg").contains(c))openBin(+c.dataset.i)});
 let typeT;
 document.addEventListener("input",e=>{const id=e.target.id,v=e.target.value;
-  if(id==="mapQ"||id==="locQ"){clearTimeout(typeT);typeT=setTimeout(()=>{if(id==="mapQ")S.mapQ=v;else{S.f.q=v;S.show=PAGE}draw();const el=$(id);if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
+  if(id==="mapQ"||id==="locQ"||id==="empQ"){clearTimeout(typeT);typeT=setTimeout(()=>{if(id==="mapQ")S.mapQ=v;else if(id==="empQ"){S.emp.q=v;S.show=PAGE}else{S.f.q=v;S.show=PAGE}draw();const el=$(id);if(el){el.focus();el.setSelectionRange(v.length,v.length)}},250)}});
 document.addEventListener("change",e=>{const id=e.target.id,v=e.target.value;
-  if(id==="labA"){S.labA=v;draw()}else if(id==="mapSt"){S.mapSt=v;draw()}else if(id==="idleSel"){S.idle=+v;draw()}
+  if(id==="empDate"){if(dateDay(v)>=0&&v<=todayStr()){S.emp.date=v;S.show=PAGE;draw()}}
+  else if(id==="empA"||id==="empSt"||id==="empRes"){S.emp[id==="empA"?"aisle":id==="empSt"?"st":"res"]=v;S.show=PAGE;draw()}
+  else if(id==="labA"){S.labA=v;draw()}else if(id==="mapSt"){S.mapSt=v;draw()}else if(id==="idleSel"){S.idle=+v;draw()}
   else if(id==="locStat"||id==="locSt"||id==="locA"){S.f[id==="locStat"?"stat":id==="locSt"?"st":"aisle"]=v;S.show=PAGE;draw()}});
 const tip=$("tip");
 $("view").addEventListener("mouseover",e=>{const c=e.target.closest("i.c[data-i]"),m=M;if(!c||!m){tip.hidden=true;return}const o=m.bins[+c.dataset.i];
@@ -797,6 +929,7 @@ $("xlsBtn").addEventListener("click",()=>{
   for(const o of opps(m))if(o.rows.length)sheet(o.title.replace("Rack locations","Locations").replace("Locations with stock but no handling unit","Stock with no handling unit"),o.head,o.rows.map(r=>r.c.map(v=>v==null?"":v)));
   sheet("Locations",["Location","Storage type","Status","Aisle","Bay","Level","Handling units","Last movement","Days since","First putaway","Weight used (kg)"].concat(has?["Products","Quantity"].concat(CevaCost.on?["Value ($)"]:[]):[]),
     m.bins.map(o=>[o.b,o.st,statusOf(o),o.aisle,o.bay,o.lv+o.pos,o.hu,mdyDay(o.lm),o.idle==null?"":o.idle,mdyDay(o.fp),o.w].concat(has?[o.L.map(x=>x.p).filter((v,i,a)=>a.indexOf(v)===i).join(", "),o.qty==null?"":o.qty].concat(CevaCost.on?[o.val==null?"":o.val]:[]):[])));
+  if(E.doc!==undefined)sheet("Empty bin check "+S.emp.date,["Location","Storage type","Aisle","Last movement","Days empty","Blocked","Result","What was found","Checked by","Checked on"],empXls(m));
   {const cd=comData(m);if(cd){sheet("Commodities",comHead,cd.list.map(comRow));sheet("Part numbers by commodity",comPartHead,comParts(cd,""))}}
   {const hd=heatData(m);if(hd){const a=heatFast(hd,has),b=heatSlow(hd,has);if(a[1].length)sheet("Fast above easy reach",a[0],a[1].map(r=>r.c.map(v=>v==null?"":v)));if(b[1].length)sheet("Easy reach, no picks",b[0],b[1].map(r=>r.c.map(v=>v==null?"":v)))}}
   {const sp=skuPlan(m);if(sp&&sp.moves.length){sheet("SKU consolidation moves",skMoveHead,sp.moves.map(skMoveRow));sheet("SKUs in several locations",skSkuHead,sp.multi.map(skSkuRow))}}
@@ -863,7 +996,7 @@ $("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click
       if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
       if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
       const first=!S.role;
-      S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      S.role=role;S.myName=str(d.name,40);S.canLoad=!!d.canLoad;S.canMark=d.level==="edit"||d.level==="full";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
       if(first){startData();showGate("ready")}
       CevaCost.start(Fs,fs,d,draw);
       draw();
