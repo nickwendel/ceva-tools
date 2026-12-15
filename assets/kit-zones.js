@@ -2,8 +2,8 @@
 
    The kitting area has five delivery stations and each one has a color: one station, one color, the same for Compute,
    Storage and Utility. The parts list workbook says which station a part number is delivered to by the fill color of
-   its "Assigned Color" cell. The labels print in black on the Zebra, so the code goes on the label as words in a black
-   band: KITTING STATION 1 BLUE.
+   its "Assigned Color" cell. The code goes at the bottom of every label as a band with the words KITTING STATION 1 BLUE:
+   black with white words on the Zebra, or filled with the station's color in the color version.
 
    The list is read in the browser and kept in one database document, kitzones/current: {d, n, file, at, by, byName},
    where d is JSON text {"PART NUMBER": station number}. One read per visit. Part numbers stay out of this public
@@ -11,13 +11,13 @@
 (function(){
 "use strict";
 const STATIONS=[null,
-  {n:1,color:"Blue",hex:"#407EC9",ink:"#fff",what:"Heatsinks, motherboards, memory, processors, LGA carriers and clips, DC-SCM"},
+  {n:1,color:"Blue",hex:"#1F6FD0",ink:"#fff",what:"Heatsinks, motherboards, memory, processors, LGA carriers and clips, DC-SCM"},
   {n:2,color:"Green",hex:"#11AB4B",ink:"#fff",what:"Cables"},
   {n:3,color:"Yellow",hex:"#FFD400",ink:"#000",what:"Latches, card pop, ECAT"},
   {n:4,color:"Red",hex:"#FF0000",ink:"#fff",what:"Mechanical assemblies, brackets, covers and dummies"},
   {n:5,color:"Orange",hex:"#E97132",ink:"#000",what:"Power supplies, power boards, riser cards, chassis and fans"}];
 const key=p=>String(p==null?"":p).trim().toUpperCase();
-let MAP=new Map();
+let MAP=new Map(),COLOR=false;
 
 /* The station a fill color stands for, by its hue. 0 when the cell has no fill, or a white, grey or other color. */
 function stationOfRgb(rgb){
@@ -55,12 +55,13 @@ function fromWorkbook(XLSX,buf){
 function set(map){MAP=new Map();for(const p in map||{}){const s=+map[p];if(s>=1&&s<=5)MAP.set(key(p),s)}}
 const of=p=>STATIONS[MAP.get(key(p))||0]||null;
 const text=s=>s?"KITTING STATION "+s.n+"  "+s.color.toUpperCase():"";
-/* Adds the station to a label: a black band with the station and color in white. o is the label's list of marks,
-   in inches. Nothing is added when the part number has no station. */
+/* Adds the station to a label: a band with the station and color in words. Black with white words for the Zebra, or
+   filled with the station's color when the color version is on (a color printer). o is the label's list of marks, in
+   inches. Nothing is added when the part number has no station. */
 function band(o,p,x,y,w,h,pt,short){
   const s=of(p);if(!s)return false;
-  o.push({t:"r",x:x,y:y,w:w,h:h});
-  o.push({t:"s",x:x+w/2,y:y+h/2+pt*.36/72,s:short?"STATION "+s.n+"  "+s.color.toUpperCase():text(s),pt:pt,b:true,c:1,a:"c",mw:w-.14});
+  o.push(COLOR?{t:"r",x:x,y:y,w:w,h:h,f:s.hex}:{t:"r",x:x,y:y,w:w,h:h});
+  o.push({t:"s",x:x+w/2,y:y+h/2+pt*.36/72,s:short?"STATION "+s.n+"  "+s.color.toUpperCase():text(s),pt:pt,b:true,c:COLOR&&s.ink==="#000"?0:1,a:"c",mw:w-.14});
   return true;
 }
 /* The station as a colored chip for the list on the screen. */
@@ -94,5 +95,5 @@ function note(st,canSave){
 const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const legend=()=>STATIONS.slice(1).map(s=>'<span class="pill" style="background:'+s.hex+";color:"+s.ink+';border-color:transparent;font-weight:700">Station '+s.n+" "+s.color+"</span> "+esc(s.what)).join(" &nbsp; ");
 
-window.KitZones={STATIONS:STATIONS,stationOfRgb:stationOfRgb,isList:isList,fromWorkbook:fromWorkbook,set:set,of:of,text:text,band:band,chip:chip,read:read,save:save,note:note,legend:legend,size:()=>MAP.size};
+window.KitZones={STATIONS:STATIONS,stationOfRgb:stationOfRgb,isList:isList,fromWorkbook:fromWorkbook,set:set,of:of,text:text,band:band,has:p=>!!of(p),setColor:v=>{COLOR=!!v},rgb:h=>[1,3,5].map(i=>parseInt(String(h).slice(i,i+2),16)),chip:chip,read:read,save:save,note:note,legend:legend,size:()=>MAP.size};
 })();

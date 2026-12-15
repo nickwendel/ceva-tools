@@ -140,6 +140,7 @@ ol.how{margin:.4rem 0 0;padding-left:1.2rem;color:var(--muted);font-size:.9rem}o
         <button type="button" class="btn" id="selAll">Tick all shown</button>
         <button type="button" class="btn" id="selNone">Untick all</button>
         <label class="chk" id="asPdfL"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
+        <label class="chk"><input type="checkbox" id="kitColor"> Station band in color (color printer)</label>
       </div>
       <p class="note" id="need" style="margin:-.2rem 0 .8rem" hidden></p>
       <p class="note" id="pn" style="margin:-.2rem 0 .8rem"></p>
@@ -322,18 +323,19 @@ const LOGO="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA4QAAAEPCAAAAAA/zVXVAA
 function boxLabelSmall(g,i,w){
   const W=4,H=2,M=.16,o=[],e=g.e,q=boxQty(g,i);
   o.push({t:"i",x:M,y:.07,w:.23*LR,h:.23});
-  const kit=KitZones.band(o,g.p,1.02,.06,1.5,.25,10,true);                            // kitting station and color, between the logo and the box count
-  o.push({t:"s",x:W-M,y:.26,s:"BOX "+i+" OF "+e.boxes,pt:12,b:true,a:"r",mw:kit?1.2:2.2});
+  const kit=KitZones.has(g.p),bh=kit?.44:.6,dy=kit?1.67:1.86;                         // with a kitting station the HU barcode is shorter and the station band takes the foot
+  o.push({t:"s",x:W-M,y:.26,s:"BOX "+i+" OF "+e.boxes,pt:12,b:true,a:"r",mw:2.2});
   o.push({t:"r",x:M,y:.35,w:W-2*M,h:.02});
   if(g.p)o.push({t:"s",x:M,y:.57,s:g.p,pt:14,b:true,mw:2.3});else o.push({t:"l",x1:M,y1:.57,x2:2.4,y2:.57});
   o.push({t:"s",x:W-M,y:.57,s:"QTY "+(q!=null?fmt(q)+(g.u?" "+g.u:""):"______"),pt:13,b:true,a:"r",mw:1.3});
   o.push({t:"b",x:.3,y:.63,w:W-.6,h:.22,v:g.p});
   o.push({t:"s",x:M,y:1.03,s:e.keep?"HU "+e.keep:"No HU yet, write it in the box",pt:11,b:true,mw:2.2});
   o.push({t:"s",x:W-M,y:1.03,s:(g.dcap==="PUT AWAY"?"Put away ":"Received ")+mdy(g.rd||g.gr),pt:7.5,a:"r",mw:1.5});
-  if(e.keep)o.push({t:"b",x:.3,y:1.09,w:W-.6,h:.6,v:e.keep});else o.push({t:"o",x:M,y:1.09,w:W-2*M,h:.6});
+  if(e.keep)o.push({t:"b",x:.3,y:1.09,w:W-.6,h:bh,v:e.keep});else o.push({t:"o",x:M,y:1.09,w:W-2*M,h:bh});
   const ms=cpn(g);
-  o.push({t:"s",x:M,y:1.86,s:wrap(g.d,7,ms?2.05:W-2*M,1,w)[0]||"",pt:7,mw:ms?2.05:W-2*M});
-  if(ms)o.push({t:"s",x:W-M,y:1.86,s:"Microsoft PN "+ms,pt:8,b:true,a:"r",mw:1.55});
+  o.push({t:"s",x:M,y:dy,s:wrap(g.d,7,ms?2.05:W-2*M,1,w)[0]||"",pt:7,mw:ms?2.05:W-2*M});
+  if(ms)o.push({t:"s",x:W-M,y:dy,s:"Microsoft PN "+ms,pt:8,b:true,a:"r",mw:1.55});
+  KitZones.band(o,g.p,M,1.72,W-2*M,.22,11);
   return {W:W,H:H,o:o};
 }
 function boxLabel(g,i,w){
@@ -367,17 +369,18 @@ function boxLabel(g,i,w){
 function palletLabel(g,H,w){
   const W=4,M=.16,o=[],s=H/2,f=Math.min(s,1.4),e=g.e,hu=e.keep,n=g.huList.length;
   o.push({t:"i",x:M,y:.09*s,w:.24*f*LR,h:.24*f});
-  const x0=M+.24*f*LR+.08,kit=KitZones.band(o,g.p,x0,.07*s,W-M-.74*f-x0,.27*s,11*f,true);   // kitting station and color, between the logo and the title
-  o.push({t:"s",x:W-M,y:.2*s+.05*f,s:"PALLET HU",pt:(kit?8:13)*f,b:true,a:"r"});
+  const kit=KitZones.has(g.p),bh=kit?.5:.7,dy=kit?1.5:1.7,ry=kit?1.65:1.87;          // with a kitting station the barcode is shorter and the station band takes the foot
+  o.push({t:"s",x:W-M,y:.2*s+.05*f,s:"PALLET HU",pt:13*f,b:true,a:"r"});
   o.push({t:"r",x:M,y:.38*s,w:W-2*M,h:.025});
   o.push({t:"s",x:W-M,y:.51*s,s:"PART NUMBER",pt:6.5*f,b:true,a:"r"});
   if(g.p)o.push({t:"s",x:W-M,y:.75*s,s:g.p,pt:16*f,b:true,a:"r",mw:1.7});else o.push({t:"l",x1:W-M-1.6,y1:.75*s,x2:W-M,y2:.75*s});
-  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:.7*s,v:hu})}
-  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:.7*s})}
+  if(hu){o.push({t:"s",x:M,y:.75*s,s:hu,pt:23*f,b:true,mw:1.9});o.push({t:"b",x:.3,y:.86*s,w:W-.6,h:bh*s,v:hu})}
+  else{o.push({t:"s",x:M,y:.62*s,s:"No HU yet",pt:15*f,b:true,mw:1.9});o.push({t:"s",x:M,y:.77*s,s:"Write the HU in the box",pt:7*f,mw:1.9});o.push({t:"o",x:M,y:.86*s,w:W-2*M,h:bh*s})}
   const ms=cpn(g);
-  o.push({t:"s",x:M,y:1.7*s,s:wrap(g.d,7*f,ms?2.05:W-2*M,1,w)[0]||"",pt:7*f,mw:ms?2.05:W-2*M});
-  if(ms)o.push({t:"s",x:W-M,y:1.7*s,s:"Microsoft PN "+ms,pt:8*f,b:true,a:"r",mw:1.55});
-  const y=1.87*s;
+  o.push({t:"s",x:M,y:dy*s,s:wrap(g.d,7*f,ms?2.05:W-2*M,1,w)[0]||"",pt:7*f,mw:ms?2.05:W-2*M});
+  if(ms)o.push({t:"s",x:W-M,y:dy*s,s:"Microsoft PN "+ms,pt:8*f,b:true,a:"r",mw:1.55});
+  KitZones.band(o,g.p,M,1.72*s,W-2*M,.23*s,11*f);
+  const y=ry*s;
   o.push({t:"s",x:M,y:y,s:"Received "+mdy(g.rd||g.gr),pt:8*f,b:true,mw:1.35});
   o.push({t:"s",x:1.58,y:y,s:fmt(g.q)+(g.u?" "+g.u:"")+(e.boxes>0?" in "+e.boxes+(e.boxes===1?" box":" boxes"):""),pt:8*f,b:true,mw:1.25});
   o.push({t:"s",x:W-M,y:y,s:n>1?n+" HUs into 1":g.doc?"Del. "+g.doc:"",pt:8*f,a:"r",mw:.95});
@@ -398,7 +401,7 @@ function fitPt(o,w){let pt=o.pt;if(o.mw)while(pt>5&&w(o.s,pt,o.b)>o.mw)pt-=.5;re
 function svg(L,pr){
   let h='<svg class="lab" viewBox="0 0 '+L.W+" "+L.H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Label preview"><rect width="'+L.W+'" height="'+L.H+'" fill="#fff"/>';
   for(const o of L.o){
-    if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"/>';
+    if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"'+(o.f?' fill="'+o.f+'"':"")+"/>";
     else if(o.t==="o")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" fill="none" stroke="#000" stroke-width=".012"/>';
     else if(o.t==="i")h+=pr?'<use href="#plogo" transform="translate('+o.x+" "+o.y+") scale("+o.w+" "+o.h+')"/>':'<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
     else if(o.t==="l")h+='<line x1="'+o.x1+'" y1="'+o.y1+'" x2="'+o.x2+'" y2="'+o.y2+'" stroke="#000" stroke-width=".012"/>';
@@ -412,7 +415,7 @@ function pdfPage(doc,L){
   doc.setDrawColor(0);doc.setLineWidth(.012);
   for(const o of L.o){
     doc.setFillColor(0);
-    if(o.t==="r")doc.rect(o.x,o.y,o.w,o.h,"F");
+    if(o.t==="r"){if(o.f)doc.setFillColor.apply(doc,KitZones.rgb(o.f));doc.rect(o.x,o.y,o.w,o.h,"F")}
     else if(o.t==="o")doc.rect(o.x,o.y,o.w,o.h,"S");
     else if(o.t==="i")doc.addImage(LOGO,"PNG",o.x,o.y,o.w,o.h,"logo","FAST");
     else if(o.t==="l")doc.line(o.x1,o.y1,o.x2,o.y2);
@@ -521,8 +524,9 @@ $("rows").addEventListener("change",ev=>{const tr=ev.target.closest("tr[data-k]"
   else if(f==="per"){e.per=Math.max(0,Math.floor(Number(ev.target.value)||0));if(e.per)e.boxes=Math.ceil(g.q/e.per);e.sel=!!g.p;e.mem=true}
   if((f==="boxes"||f==="per")&&g.p){if(e.per>0)PER[g.p]=e.per;else delete PER[g.p];LS.set("perbox",PER)}
   draw()});
-["scope","bin","from","q","mode","bsize","boxsize","show","asPdf"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope"){setFrom();fillBins()}if(id==="mode")E.clear();
-  if(id==="bsize"||id==="boxsize"||id==="asPdf"){CFG.bsize=$("bsize").value;CFG.boxsize=$("boxsize").value;CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}draw()}));
+["scope","bin","from","q","mode","bsize","boxsize","show","asPdf","kitColor"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope"){setFrom();fillBins()}if(id==="mode")E.clear();
+  if(id==="bsize"||id==="boxsize"||id==="asPdf"){CFG.bsize=$("bsize").value;CFG.boxsize=$("boxsize").value;CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}
+  if(id==="kitColor"){CFG.kitColor=$("kitColor").checked;LS.set("cfg",CFG);KitZones.setColor(CFG.kitColor)}draw()}));
 $("selAll").addEventListener("click",()=>{SHOWN.forEach(g=>g.e.sel=!!g.p);draw()});
 $("saveAll").addEventListener("click",()=>save("all"));
 $("forget").addEventListener("click",()=>{for(const k in DONE)delete DONE[k];JUST.clear();LS.set("printed",DONE);toast("The printed list is cleared.");draw()});
@@ -563,7 +567,7 @@ async function takeKit(k,name){
   catch(e){KIT={state:e&&e.code==="permission-denied"?"denied":KIT.state,local:name};toast(said+" Used on this computer. It could not be saved for everyone.")}
   draw();
 }
-if(CFG.bsize)$("bsize").value=CFG.bsize;if(CFG.boxsize)$("boxsize").value=CFG.boxsize;$("asPdf").checked=!!CFG.asPdf;
+if(CFG.bsize)$("bsize").value=CFG.bsize;if(CFG.boxsize)$("boxsize").value=CFG.boxsize;$("asPdf").checked=!!CFG.asPdf;$("kitColor").checked=!!CFG.kitColor;KitZones.setColor(CFG.kitColor);
 if(!PUT.length)$("scope").value="all";setFrom();fillBins();draw();
 })();
 </script>

@@ -439,7 +439,7 @@ Runs a full physical inventory of the building. The tool stands alone on purpose
 - **Pallet HU label, 4 x 2 or 4 x 3:** CEVA logo, handling unit with barcode, part number in large type beside it, part description, received date, quantity and box count.
 - **Microsoft part number:** on every label when the part number has one. It comes from the customer part number report saved by the Part number lookup tool, the same report the Pick task labels use. A CUSTOMER_PN_REPORT file loaded with the exports is used for that visit instead and is not saved. Reading the saved report needs the published security rules (view on `labels` may read `partsmeta` and `partsdata`).
 - **Part description:** on every label. It is read from the task export when that has a description column (any heading with "Description" other than the process category), and from the stock export otherwise.
-- **Kitting station and color:** on every label when the part number has one, as a black band that reads KITTING STATION 2 GREEN (the Zebra prints in black, so the color is spelled out). See [Kitting station color codes](#kitting-station-color-codes).
+- **Kitting station and color:** at the bottom of every label when the part number has one, as a band that reads KITTING STATION 2 GREEN. It is black with white words for the Zebra; tick **Station band in color** to fill it with the station's color for a color printer. On the 4 x 2 labels the handling unit barcode is a little shorter to make room. See [Kitting station color codes](#kitting-station-color-codes).
 
 - **Printing:** **Print** opens the browser's print window with one page per label at the label's real size. Pick the ZD421, the matching paper size, margins none and scale 100. **Save a PDF instead** gives the same labels as a PDF to print at actual size. Barcodes are Code 128, with bars sized in whole printer dots at 203 dpi.
 
@@ -483,7 +483,7 @@ With both files loaded the list shows the pick lines of the pulls in the Pulls e
 
 **Printing.** Every line not printed yet is ticked. **Print** opens the browser's print window with one page per label at real size: pick the ZD421, paper size 4 x 6 in, margins none, scale 100. **Save a PDF instead** gives the same labels as a PDF. Printed pick tasks are remembered in the browser and left out next time (Show: Not printed yet; **Clear the printed list** starts over). Filters: pull, created date, open or confirmed tasks, and a search.
 
-**Kitting station and color.** When the part number has a kitting station, a black band under the header reads KITTING STATION 1 BLUE, so the delivery goes to the right station. See [Kitting station color codes](#kitting-station-color-codes).
+**Kitting station and color.** When the part number has a kitting station, a band across the bottom reads KITTING STATION 1 BLUE, so the delivery goes to the right station. It is black with white words for the Zebra; tick **Station band in color** to fill it with the station's color for a color printer. The two QC initials boxes are shorter on those labels to make room. See [Kitting station color codes](#kitting-station-color-codes).
 
 **Access.** Tool key `picklabels`. Any level (view, edit or full) opens the tool. The pull and task files are read in the browser and nothing from them is saved. The rules let view on `picklabels` read `partsmeta` and `partsdata`; publish `firestore.rules` after merging.
 

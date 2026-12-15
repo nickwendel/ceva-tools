@@ -145,6 +145,7 @@ td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
         <button type="button" class="btn" id="selAll">Tick all shown</button>
         <button type="button" class="btn" id="selNone">Untick all</button>
         <label class="chk"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
+        <label class="chk"><input type="checkbox" id="kitColor"> Station band in color (color printer)</label>
       </div>
       <p class="note" id="need" style="margin:-.2rem 0 .8rem" hidden></p>
       <div class="tw"><table>
@@ -309,7 +310,7 @@ function pickLabel(g,w){
   o.push({t:"s",x:W-M,y:.46,s:"CREATED ON "+(g.cd?mdy(g.cd)+(g.ct?" "+g.ct.slice(0,5):""):"-"),pt:8,b:true,a:"r",mw:2.1});
   o.push({t:"s",x:W-M,y:.6,s:"PAGE "+g.page+" OF "+g.pages,pt:7.5,a:"r"});
   o.push({t:"r",x:M,y:.68,w:W-2*M,h:.035});
-  if(!KitZones.band(o,g.p,M,.68,W-2*M,.25,15))cap(M,.85,"LENOVO PART NUMBER");            // kitting station and color: where the pick is delivered
+  cap(M,.85,"LENOVO PART NUMBER");
   o.push({t:"s",x:M,y:1.26,s:g.p||"-",pt:30,b:true,mw:W-2*M});
   if(g.p)o.push({t:"b",x:.25,y:1.34,w:W-.5,h:.56,v:g.p});
   o.push({t:"s",x:M,y:2.1,s:String(g.d||"").slice(0,60),pt:13,b:true,mw:W-2*M});
@@ -329,7 +330,8 @@ function pickLabel(g,w){
   small(M,"WAREHOUSE ORDER",g.wo);
   small(W/2,g.pull||!g.doc?"PULL ID":"DOCUMENT",g.pull||g.doc);
   rule(5.1);
-  const sign=(x,name)=>{o.push({t:"o",x:x,y:5.2,w:1.75,h:.62});cap(x+.07,5.33,name)};
+  const kit=KitZones.band(o,g.p,M,5.62,W-2*M,.3,16);                                    // kitting station and color across the foot: where the pick is delivered
+  const sign=(x,name)=>{o.push({t:"o",x:x,y:5.2,w:1.75,h:kit?.36:.62});cap(x+.07,5.33,name)};
   sign(M,"CEVA QC INITIALS");sign(W-M-1.75,"LENOVO QC INITIALS");
   return {W:W,H:H,o:o};
 }
@@ -349,7 +351,7 @@ function fitPt(o,w){let pt=o.pt;if(o.mw)while(pt>5&&w(o.s,pt,o.b)>o.mw)pt-=.5;re
 function svg(L,pr){
   let h='<svg class="lab" viewBox="0 0 '+L.W+" "+L.H+'" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Label preview"><rect width="'+L.W+'" height="'+L.H+'" fill="#fff"/>';
   for(const o of L.o){
-    if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"/>';
+    if(o.t==="r")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'"'+(o.f?' fill="'+o.f+'"':"")+"/>";
     else if(o.t==="o")h+='<rect x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" fill="none" stroke="#000" stroke-width=".012"/>';
     else if(o.t==="i")h+=pr?'<use href="#plogo" transform="translate('+o.x+" "+o.y+") scale("+o.w+" "+o.h+')"/>':'<image href="'+LOGO+'" x="'+o.x+'" y="'+o.y+'" width="'+o.w+'" height="'+o.h+'" preserveAspectRatio="none"/>';
     else if(o.t==="l")h+='<line x1="'+o.x1+'" y1="'+o.y1+'" x2="'+o.x2+'" y2="'+o.y2+'" stroke="#000" stroke-width=".012"/>';
@@ -363,7 +365,7 @@ function pdfPage(doc,L){
   doc.setDrawColor(0);doc.setLineWidth(.012);
   for(const o of L.o){
     doc.setFillColor(0);
-    if(o.t==="r")doc.rect(o.x,o.y,o.w,o.h,"F");
+    if(o.t==="r"){if(o.f)doc.setFillColor.apply(doc,KitZones.rgb(o.f));doc.rect(o.x,o.y,o.w,o.h,"F")}
     else if(o.t==="o")doc.rect(o.x,o.y,o.w,o.h,"S");
     else if(o.t==="i")doc.addImage(LOGO,"PNG",o.x,o.y,o.w,o.h,"logo","FAST");
     else if(o.t==="l")doc.line(o.x1,o.y1,o.x2,o.y2);
@@ -462,7 +464,7 @@ $("rows").addEventListener("click",ev=>{const tr=ev.target.closest("tr[data-k]")
   ACTIVE=tr.dataset.k;draw()});
 $("rows").addEventListener("change",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr||ev.target.dataset.f!=="sel")return;
   const g=SHOWN.find(x=>x.k===tr.dataset.k);if(!g)return;g.e.sel=ev.target.checked;ACTIVE=g.k;draw()});
-["scope","pull","from","stat","q","show","asPdf"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope")fillPulls();if(id==="asPdf"){CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}draw()}));
+["scope","pull","from","stat","q","show","asPdf","kitColor"].forEach(id=>$(id).addEventListener(id==="q"?"input":"change",()=>{if(id==="scope")fillPulls();if(id==="asPdf"){CFG.asPdf=$("asPdf").checked;LS.set("cfg",CFG)}if(id==="kitColor"){CFG.kitColor=$("kitColor").checked;LS.set("cfg",CFG);KitZones.setColor(CFG.kitColor)}draw()}));
 $("selAll").addEventListener("click",()=>{SHOWN.forEach(g=>g.e.sel=true);draw()});
 $("selNone").addEventListener("click",()=>{E.forEach(e=>e.sel=false);draw()});
 $("print").addEventListener("click",save);
@@ -515,7 +517,7 @@ window.__pickKit=function(st){KIT=st;draw()};
 window.__pickParts=function(state,rows,meta){PNSTATE=state;PNMETA=meta||null;if(state==="ok"){setCpn(rows);PNLOCAL=""}else if(!PNLOCAL)setCpn([]);fillPulls();draw()};
 window.__pick={makePdf:makePdf,parse:parse,pickLabel:pickLabel};
 
-$("asPdf").checked=!!CFG.asPdf;
+$("asPdf").checked=!!CFG.asPdf;$("kitColor").checked=!!CFG.kitColor;KitZones.setColor(CFG.kitColor);
 setFrom();fillPulls();draw();
 })();
 </script>
