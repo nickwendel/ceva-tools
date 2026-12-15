@@ -21,7 +21,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, release, differences, putaway, picking, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -208,6 +208,34 @@ service cloud.firestore {
     match /invcfg/{docId} {
       allow read: if canView('differences');
       allow write: if canFull('differences') && request.resource.data.size() <= 10;
+    }
+
+    // ───────── Inbound flow ─────────
+
+    // inbdays/{YYYY-MM-DD} holds the goods receipts into the GR-ZONE and the pallet and putaway task
+    // lines created on that date, as JSON text. Loading an export adds to a day and brings its lines
+    // up to date. The Inbound flow page and the Data upload page read it; whoever loads exports writes.
+    match /inbdays/{day} {
+      allow read: if canView('inflow') || canEdit('data');
+      allow create, update: if canEdit('data')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.rows is string
+        && request.resource.data.rows.size() < 1000000
+        && request.resource.data.size() <= 10;
+      allow delete: if canFull('inflow');
+    }
+
+    // inbmeta/{YYYY-MM-DD} holds what was typed on the loads received that date: the carrier, trailer,
+    // door and purchase order of each load, in one map (t).
+    match /inbmeta/{day} {
+      allow read: if canView('inflow');
+      allow create, update: if canEdit('inflow')
+        && request.resource.data.date == day
+        && request.resource.data.by == request.auth.uid
+        && request.resource.data.t is map
+        && request.resource.data.size() <= 6;
+      allow delete: if canFull('inflow');
     }
 
     // ───────── Putaway audit ─────────
