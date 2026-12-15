@@ -821,6 +821,14 @@ service cloud.firestore {
         && request.resource.data.size() <= 20;
     }
 
+    // The version of this file. Only the id below can be read, so the System check page can tell whether the
+    // published rules are the ones in the repository: a refused read means an older file is published.
+    // Change the id here and RULES_VERSION in assets/access.js together, every time this file changes.
+    match /rulesver/{ver} {
+      allow get: if known() && ver == 'r2026-12-15a';
+      allow list, write: if false;
+    }
+
     // Who can use the tools. Each person can read their own document. `group` places the account in a
     // user group; `role` is the old way and only counts while `group` is empty.
     match /roles/{uid} {

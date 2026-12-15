@@ -341,11 +341,11 @@ select.sel{max-width:15rem;min-height:2.4rem;padding:.3rem .6rem;font-size:13.5p
 <script type="module">
 const FB='https://www.gstatic.com/firebasejs/10.14.1/';
 const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
-const PAGE=300;
+const PAGE=300,RECENT=31;
 const TYPES=[["bin","Wrong bin"],["qty","Wrong quantity"],["prod","Wrong product"],["missing","Bin count off"],["label","Label or handling unit"],["damage","Damaged"],["other","Other"]],TL=Object.fromEntries(TYPES),VL=Object.assign({short:"Short pick",over:"Over pick"},TL);
 const RES=[["ok","Correct"],["error","Variance"]],RL=Object.fromEntries(RES);
 const RANGES=[["day","One day"],["7","7 days"],["30","30 days"],["all","All"]];
-const S={rows:null,days:new Map(),auds:new Map(),view:"list",range:"day",day:null,q:"",who:"",res:"all",sort:"b",dir:1,show:PAGE,usort:"err",udir:-1,
+const S={rows:null,days:new Map(),auds:new Map(),full:false,more:false,view:"list",range:"day",day:null,q:"",who:"",res:"all",sort:"b",dir:1,show:PAGE,usort:"err",udir:-1,
   fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,busy:false,pendingReq:null,unsubs:[],cur:null,dRes:"none",dType:"",coKeys:[],closing:false};
 const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
 const nf=(n,d)=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:d==null?2:d});
@@ -368,14 +368,30 @@ const docId=k=>encodeURIComponent(k).slice(0,1400)||"_";
                            day and refreshes the lines it already holds; nothing is removed.
    pickaud/{task|bin}       the audit result on one pick: correct or error, what was wrong, notes, and the associate it belongs to */
 function startData(){
-  const {Fs,fs}=S.fb;
-  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"pickdays"),snap=>{
+  /* To keep database reads low the page opens on the latest 31 days with picks and the audit results from those days on.
+     All, or a day older than that, brings in everything (needFull). */
+  const {Fs,fs}=S.fb,c=Fs.collection(fs,"pickdays");
+  if(S.range==="all")S.full=true;
+  S.unsubs.push(Fs.onSnapshot(S.full?c:Fs.query(c,Fs.orderBy("date","desc"),Fs.limit(RECENT)),snap=>{
     const m=new Map();snap.docs.forEach(x=>{const d=x.data()||{},old=S.days.get(x.id);if(old&&old.at===d.at){m.set(x.id,old);return}
       let rows=[];try{rows=JSON.parse(d.rows||"[]")}catch(_){}m.set(x.id,{at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40),rows})});
-    S.days=m;S.rows=[].concat(...[...m.values()].map(d=>d.rows));render()},()=>{S.rows=S.rows||[];render()}));
-  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"pickaud"),snap=>{const m=new Map();snap.docs.forEach(x=>{const a=x.data()||{};m.set(str(a.k,600)||decodeURIComponent(x.id),a)});S.auds=m;render()},()=>{}));
+    S.more=!S.full&&snap.docs.length>=RECENT;S.days=m;S.rows=[].concat(...[...m.values()].map(d=>d.rows));watchAuds();render()},()=>{S.rows=S.rows||[];render()}));
 }
-function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.rows=null;S.days=new Map();S.auds=new Map()}
+/* The audit results for the days on the page: all of them when every day is loaded, otherwise from the oldest loaded day on. */
+let audUn=null,audFrom=null;
+function stopAuds(){if(audUn){try{audUn()}catch(_){}}audUn=null;audFrom=null}
+function watchAuds(){
+  const {Fs,fs}=S.fb,from=!S.rows.length?null:S.more?oldestDay():-1;
+  if(from===null){stopAuds();S.auds=new Map();return}
+  if(audUn&&audFrom===from)return;
+  stopAuds();audFrom=from;const c=Fs.collection(fs,"pickaud");
+  audUn=Fs.onSnapshot(from<0?c:Fs.query(c,Fs.where("dt",">=",from)),snap=>{const m=new Map();snap.docs.forEach(x=>{const a=x.data()||{};m.set(str(a.k,600)||decodeURIComponent(x.id),a)});S.auds=m;render()},()=>{})}
+function stopUnsubs(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];stopAuds()}
+function stopData(){stopUnsubs();S.rows=null;S.days=new Map();S.auds=new Map();S.full=false;S.more=false}
+function oldestDay(){let m=Infinity;for(const r of S.rows)if(r.dt<m)m=r.dt;return m}
+/* bring in every day instead of the latest ones */
+function needFull(){if(S.full||!S.more||!S.fb)return;S.full=true;stopUnsubs();startData()}
+function syncFull(){if(!S.more||S.full||!S.rows)return;if(S.range==="all"||(S.range==="day"&&S.day!=null&&S.day<oldestDay()))needFull()}
 function load(f){
   if(!f)return;
   if(!S.canLoad){toast("Your user group cannot load an export.");return}
@@ -418,10 +434,11 @@ function sorted(R,all){const rows=listRows(R,all),f=SORTS[S.sort]||SORTS.dt;retu
 let CUR=[],LIST=[];
 function render(){
   if(!S.role)return;
+  syncFull();
   const has=!!(S.rows&&S.rows.length);
   $("loadBtn").hidden=!S.canLoad;
   let newest=null;for(const d of S.days.values())if(!newest||d.at>newest.at)newest=d;
-  const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} picks kept over ${S.days.size} ${S.days.size===1?"day":"days"} · last load <b>${esc(newest.file)}</b> ${esc(stamp(newest.at))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
+  const live=S.rows===null?"Loading…":newest?`${nf(S.rows.length,0)} picks ${S.more?"on the latest "+S.days.size+" days":"kept over "+S.days.size+(S.days.size===1?" day":" days")} · last load <b>${esc(newest.file)}</b> ${esc(stamp(newest.at))}${newest.byName?" by "+esc(newest.byName):""}`:"No export loaded yet";
   $("status").innerHTML=`<span><span class="dot ok"></span>${esc(S.myName||"")}${S.myName?" · ":""}${esc(S.grp||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
   $("noData").hidden=has||S.rows===null;
   if(!has){$("noData").innerHTML=S.rows===null?"":`<strong>No picks loaded</strong><span>${S.canLoad?"Load the SAP warehouse task export with <b>Load SAP export</b>, on the <a href=\"../data/\" style=\"color:var(--info)\">Data upload</a> page, or drag the file onto this page. The page pulls out the picks from storage bins and keeps them.":"A supervisor loads the SAP warehouse task export. Once it is loaded, everyone signed in sees the picks."}</span>`;

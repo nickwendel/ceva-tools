@@ -54,6 +54,10 @@ const TOOLS=[
   {key:"cost",name:"Inventory cost",href:"data/",view:"See unit cost and value in the inventory tools",edit:"See cost, and load the cost file",full:"See cost, load and remove the cost file"},
   {key:"data",name:"Data upload",href:"data/",view:"See what is loaded",edit:"Load SAP exports for every tool",full:"Load SAP exports for every tool"}
 ];
+/* The version of firestore.rules this site expects. The rules let an account read rulesver/{this value} and no other id there,
+   so the System check page can tell whether the rules published in Firebase are the ones in the repository.
+   Change it here and in firestore.rules (match /rulesver) in the same pull request, every time the rules change. */
+const RULES_VERSION="r2026-12-15a";
 const LEVELS=["none","view","edit","full"];
 const LEVEL_LABEL={none:"No access",view:"View",edit:"Edit",full:"Full"};
 const ADMIN="admin",ADMIN_NAME="Admin";
@@ -135,5 +139,5 @@ function linkLogos(){
 }
 if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",linkLogos);else linkLogos();
 
-window.CevaAccess={TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,QUOTA,isQuota,closedTo,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
+window.CevaAccess={RULES_VERSION,TOOLS,LEVELS,LEVEL_LABEL,ADMIN,ADMIN_NAME,ROLE_LABEL,DEFAULT_GROUPS,NO_ACCESS,QUOTA,isQuota,closedTo,levelOf,legacyLevel,hasAccount,isAdmin,roleFor,canDo,groupLabel,watch};
 })();

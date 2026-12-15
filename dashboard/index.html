@@ -286,8 +286,6 @@ function startData(){
     else S.D[key]=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));draw()},()=>{S.D[key]=null;draw()}));
   const one=(col,id,key)=>S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,col,id),snap=>{S.D[key]=snap.exists()?(snap.data()||{}):false;draw()},()=>{S.D[key]=null;draw()}));
   if(can("differences")){coll("invact","invact",true);one("invcfg","settings","invcfg")}
-  if(can("picking"))coll("pickaud","pickaud",true);
-  if(can("putaway"))coll("putaud","putaud",true);
   if(can("consolidation")){one("hucons","current","hu");coll("huconsst","husts",true)}
   if(can("tracker"))coll("atrk","atrk");
   if(can("transactions"))one("wt","open","open");
@@ -304,6 +302,11 @@ function startDays(){
   if(can("picking"))days("pickdays","pick",rowsOf);
   if(can("putaway"))days("putdays","put",rowsOf);
   if(can("transactions"))days("wtdays","wt",cubeOf);
+  /* audit results only for the days shown: each carries the day of its pick or putaway (dt), so nothing older is read */
+  const auds=col=>{S.D[col]=undefined;S.dayUnsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs,col),Fs.where("dt",">=",dayNow()-(+S.range-1))),
+    snap=>{const m=new Map();snap.docs.forEach(x=>{const a=x.data()||{};m.set(str(a.k,600)||decodeURIComponent(x.id),a)});S.D[col]=m;draw()},()=>{S.D[col]=null;draw()}))};
+  if(can("picking"))auds("pickaud");
+  if(can("putaway"))auds("putaud");
   draw()}
 function stopData(){S.unsubs.concat(S.dayUnsubs).forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.dayUnsubs=[];S.D={}}
 
