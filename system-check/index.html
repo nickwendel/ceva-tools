@@ -1,0 +1,412 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<title>System Check</title>
+<style>
+/* Same visual system as the hosted CEVA tools (dark navy, card panels, CEVA red accent, system type). Dark only.
+   Layout: sign-in gate, header, totals, the list of steps to do, then one panel per group of checks. */
+:root{--bg:#0a1626;--card:#122A47;--row:#0e2038;--line:#1f3d61;--line-light:#2a4a73;--fg:#e7eef7;--muted:#93a8c4;--faint:#6f87a6;
+  --accent:#e2231a;--good:#2fbf71;--warn:#e8a33d;--info:#3d9fe8;--radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0}[hidden]{display:none!important}
+body{color:var(--fg);font-family:var(--f);font-size:14.5px;line-height:1.5;-webkit-font-smoothing:antialiased;background:var(--bg)}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:1.4rem 3rem;display:flex;flex-direction:column;gap:1.1rem}
+a{color:var(--info)}:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+header{display:flex;flex-wrap:wrap;gap:1rem 1.2rem;align-items:center;justify-content:space-between;padding-bottom:1.1rem;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:1rem;min-width:0}.brand img{height:2.5rem;width:auto;flex:none}
+h1{margin:0;font:700 1.4rem/1.15 var(--f);text-wrap:balance}.sub{color:var(--muted);font-size:.9rem;margin-top:.25rem}
+h2{margin:0;font:700 1.05rem/1.2 var(--f)}h3{margin:0;font:700 .95rem/1.2 var(--f)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:2.6rem;padding:0 1rem;border-radius:8px;border:1px solid var(--line-light);background:var(--card);color:var(--fg);font:600 13px/1 var(--f);text-decoration:none;white-space:nowrap;cursor:pointer;position:relative}
+.btn:hover{border-color:var(--accent)}.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.sm{min-height:2.1rem;padding:0 .7rem;font-size:12px}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn input[type=file]{position:absolute;width:1px;height:1px;opacity:0}
+.devbar{border:1px dashed rgba(232,163,61,.55);border-radius:8px;padding:.7rem 1rem;color:var(--muted);display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center}
+.devbar b{color:var(--warn)}.devbar p{margin:0;flex:1 1 24em;min-width:0}
+.tabs{display:flex;flex-wrap:wrap;gap:.4rem;border-bottom:1px solid var(--line);padding-bottom:.6rem}
+.tab{min-height:2.5rem;padding:0 1rem;border-radius:8px;border:1px solid transparent;background:none;color:var(--muted);font:600 13.5px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}.tab[aria-selected=true]{background:var(--card);border-color:var(--line-light);color:var(--fg);box-shadow:inset 0 -2px 0 var(--accent)}
+.tab .ct{display:inline-block;margin-left:.4em;padding:.15em .45em;border-radius:5px;background:var(--row);font-size:.78em;color:var(--muted)}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1rem 1.1rem}
+.ctl{display:flex;flex-wrap:wrap;gap:.8rem 1rem;align-items:end}
+.fld{display:flex;flex-direction:column;gap:.25rem;min-width:0}
+.fld label,.cap{font:700 .7rem/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.inp{min-height:2.5rem;padding:0 .7rem;border-radius:8px;border:1px solid var(--line-light);background:var(--row);color:var(--fg);font:500 14px/1.3 var(--f);max-width:100%;width:100%}
+textarea.inp{padding:.55rem .7rem;min-height:5.2rem;resize:vertical}
+.ctl .inp{width:auto}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem;margin:0}
+.stats div{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.7rem .9rem;min-width:0}
+.stats dt{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.stats dd{margin:.3rem 0 0;font:700 1.5rem/1 var(--f);font-variant-numeric:tabular-nums}
+.stats small{display:block;margin-top:.3rem;color:var(--muted);font-size:.78rem;font-weight:500}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th{font:700 .7rem/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:left;padding:.5rem .6rem;border-bottom:1px solid var(--line-light);white-space:nowrap}
+td{padding:.5rem .6rem;border-bottom:1px solid var(--line);vertical-align:middle;white-space:nowrap}
+td.wrapc{white-space:normal;min-width:14ch}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}
+tbody tr.click{cursor:pointer}tbody tr.click:hover{background:rgba(61,159,232,.07)}
+tr.grp td{background:var(--row);font-weight:700;border-bottom:1px solid var(--line-light)}
+.pn{font-weight:700}.ds{color:var(--muted);font-size:.85em;max-width:34ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pill{display:inline-block;padding:.28em .55em;border-radius:5px;font:700 .7rem/1 var(--f);letter-spacing:.3px;border:1px solid var(--line-light);color:var(--muted);background:var(--row);white-space:nowrap}
+.pill.warn{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.info{background:rgba(61,159,232,.14);color:var(--info);border-color:rgba(61,159,232,.45)}
+.pill.ok{background:rgba(46,196,128,.14);color:#4fd39a;border-color:rgba(46,196,128,.45)}
+.pill.bad{background:rgba(226,35,26,.18);color:#ff8a84;border-color:rgba(226,35,26,.6)}
+.note{color:var(--muted);font-size:.88rem;margin:0}.note b{color:var(--fg)}
+.acts{display:flex;flex-wrap:wrap;gap:.7rem;align-items:center}
+.loads{display:grid;grid-template-columns:repeat(auto-fill,minmax(290px,1fr));gap:.9rem}
+.load{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--line-light);border-radius:var(--radius);padding:.85rem 1rem;display:flex;flex-direction:column;gap:.45rem;text-align:left;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.load:hover{border-color:var(--info)}
+.load.s-received{border-left-color:var(--warn)}.load.s-staged{border-left-color:var(--info)}.load.s-working{border-left-color:var(--info)}.load.s-put{border-left-color:var(--good)}.load.s-nci{border-left-color:var(--accent)}
+.load .top{display:flex;justify-content:space-between;gap:.6rem;align-items:center}
+.load .tm{font:700 1.05rem/1 var(--f);font-variant-numeric:tabular-nums}
+.load .dl{font:700 1.02rem/1.2 var(--f)}
+.load .meta{color:var(--muted);font-size:.84rem;display:flex;flex-wrap:wrap;gap:.2rem .9rem}
+.bar{display:flex;height:.55rem;border-radius:4px;overflow:hidden;background:var(--row);border:1px solid var(--line)}
+.bar i{display:block;height:100%}.bar .b-done{background:var(--good)}.bar .b-moving{background:var(--info)}.bar .b-iqc{background:#a78bfa}.bar .b-waiting{background:var(--warn)}
+.key{display:flex;flex-wrap:wrap;gap:.3rem 1rem;color:var(--muted);font-size:.82rem}
+.key span::before{content:"";display:inline-block;width:.7em;height:.7em;border-radius:2px;margin-right:.4em;background:var(--c)}
+dialog{border:1px solid var(--line-light);border-radius:12px;background:var(--bg);color:var(--fg);padding:0;width:min(1040px,calc(100vw - 24px));max-height:calc(100vh - 24px)}
+dialog::backdrop{background:rgba(3,8,16,.72)}
+.dh{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;padding:1rem 1.2rem;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.db{padding:1rem 1.2rem;display:flex;flex-direction:column;gap:1rem}
+.df{display:flex;flex-wrap:wrap;gap:.7rem;justify-content:flex-end;padding:.9rem 1.2rem;border-top:1px solid var(--line);position:sticky;bottom:0;background:var(--bg)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:.8rem}
+.grid .w2{grid-column:span 2}.grid .w4{grid-column:1/-1}
+@media (max-width:560px){.grid .w2{grid-column:auto}}
+fieldset{border:1px solid var(--line);border-radius:8px;padding:.8rem .9rem;margin:0;min-width:0}
+legend{font:700 .72rem/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);padding:0 .4rem}
+.chks{display:flex;flex-wrap:wrap;gap:.5rem .9rem}
+.chk{display:inline-flex;gap:.4rem;align-items:center;font-size:.9rem}
+input[type=checkbox],input[type=radio]{width:1.1rem;height:1.1rem;accent-color:var(--accent)}
+.docs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:1rem;align-items:start}
+.docs figure{margin:0;display:flex;flex-direction:column;gap:.5rem}
+.docs figcaption{display:flex;justify-content:space-between;gap:.6rem;align-items:center}
+.lab{background:#fff;border-radius:6px;display:block;width:100%;height:auto;box-shadow:0 6px 18px rgba(0,0,0,.45)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:.7rem;counter-reset:s}
+.steps div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7rem .8rem;font-size:.86rem;color:var(--muted)}
+.steps div b{display:block;color:var(--fg);margin-bottom:.2rem}
+.steps div::before{counter-increment:s;content:counter(s);display:inline-flex;width:1.5rem;height:1.5rem;border-radius:50%;background:var(--accent);color:#fff;font:700 .8rem/1 var(--f);align-items:center;justify-content:center;margin-bottom:.4rem}
+.toast{position:fixed;left:50%;bottom:1.4rem;transform:translateX(-50%);background:#06101d;border:1px solid var(--line-light);padding:.7rem 1rem;border-radius:8px;max-width:calc(100% - 32px);z-index:50}
+.empty{padding:2rem 1rem;text-align:center;color:var(--muted)}
+.linerow{display:grid;grid-template-columns:minmax(120px,1.1fr) minmax(140px,1.6fr) 6rem 6rem minmax(120px,1.4fr) auto;gap:.5rem;align-items:center;margin-bottom:.5rem}
+@media (max-width:820px){.linerow{grid-template-columns:1fr 1fr}}
+
+.status{display:flex;flex-wrap:wrap;gap:.6rem 1.2rem;align-items:center;color:var(--muted);font-size:.9rem}
+.status b{color:var(--fg)}.status .sp{flex:1}
+.msg{border:1px solid rgba(226,35,26,.6);background:rgba(226,35,26,.12);border-radius:8px;padding:.7rem 1rem}
+[hidden]{display:none!important}
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:2rem 16px}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px;background:transparent;color:var(--muted)}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+.err{color:#ff8a82;font-size:12.5px}
+.who{color:var(--muted);font-size:.85rem}
+.todo{margin:0;padding-left:1.4rem;display:flex;flex-direction:column;gap:.55rem}.todo li{padding-left:.2rem;max-width:110ch}.todo li.none{list-style:none;margin-left:-1.4rem;color:var(--muted)}
+.todo li::marker{color:var(--accent);font-weight:700}
+#secs{display:flex;flex-direction:column;gap:1.1rem}
+.sec td{white-space:normal;vertical-align:top}.sec td:first-child{width:6.5rem;white-space:nowrap}.sec td.nm{width:17rem;font-weight:600}
+.sec details{margin-top:.8rem}.sec summary{cursor:pointer;color:var(--info);font-weight:600}.sec details td,.sec details th{white-space:nowrap}
+.dim{color:var(--faint)}
+</style>
+</head>
+<body>
+<section id="gate" class="gate" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">System check</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>system-check/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><a class="btn" href="../access/">New here? Request access</a></div>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access on the access page and an admin will approve it.</p>
+        <a class="btn primary" href="../access/" style="margin-top:.7rem">Open the access page</a>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+<div class="wrap" id="app" hidden>
+  <header>
+    <div class="brand"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics">
+      <div><h1>System check</h1><div class="sub">Tests the rules, access, data and size behind every tool, and lists what to do next, in order</div></div></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
+  </header>
+
+  <div class="status"><span id="src">Not run yet</span><span class="sp"></span>
+    <button type="button" class="btn" id="copy" disabled>Copy the results</button>
+    <button type="button" class="btn primary" id="run">Run the check again</button></div>
+  <div class="msg" id="msg" hidden role="alert"></div>
+
+  <dl class="stats" id="sum"></dl>
+
+  <section class="panel" aria-labelledby="todoT">
+    <h2 id="todoT">What to do next</h2>
+    <p class="note" style="margin:.3rem 0 .8rem">Work down the list. Each line goes away when its check passes on the next run.</p>
+    <ol class="todo" id="todo"><li class="none">Running the check…</li></ol>
+    <div class="acts" id="rulesActs" hidden style="margin-top:1rem;padding-top:1rem;border-top:1px solid var(--line)">
+      <button type="button" class="btn primary" id="copyRules">1. Copy the current rules</button>
+      <a class="btn" id="openRules" target="_blank" rel="noopener" href="#">2. Open the Firebase rules page</a>
+      <span class="note">3. Select everything there, paste, and select Publish. Then run the check again.</span></div>
+  </section>
+
+  <div id="secs"></div>
+  <p class="note">This page only reads. It changes nothing in the database. One run costs about 100 database reads.</p>
+</div>
+
+<div class="toast" id="toast" hidden role="status"></div>
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script type="module">
+/* System check (admins only). Reads a little from every tool's data to answer five questions:
+   1 are the security rules published in Firebase the ones in this repository (rulesver/{RULES_VERSION} is only readable when they are),
+     and does each tool's collection answer;
+   2 is every account in a user group, and can at least one group open each tool;
+   3 when was each source file last loaded;
+   4 how full are the single-document data sets, and how many records do the pages that read whole collections bring in;
+   5 are there open pull requests, and do the outside libraries load on this network.
+   Nothing is written. Reads are single documents, newest-one queries and counts. */
+const FB='https://www.gstatic.com/firebasejs/10.14.1/',$=id=>document.getElementById(id);
+const esc=s=>String(s==null?"":s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt=n=>Number(n||0).toLocaleString("en-US"),p2=n=>String(n).padStart(2,"0"),str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+let tt;const toast=m=>{const t=$("toast");t.textContent=m;t.hidden=false;clearTimeout(tt);tt=setTimeout(()=>t.hidden=true,5000)};
+const S={fb:null,user:null,ready:false,busy:false,seq:0,out:null};
+const HOUR=3600000,DAY=24*HOUR,LIMIT=900000;
+const pill=(t,c)=>'<span class="pill '+(c||"")+'">'+esc(t)+"</span>";
+const ST={ok:["Pass","ok"],bad:["Fix","bad"],warn:["Look","warn"],info:["Info","info"],skip:["Not checked",""]};
+const when=t=>{const d=new Date(t);return p2(d.getMonth()+1)+"/"+p2(d.getDate())+"/"+d.getFullYear()+" "+p2(d.getHours())+":"+p2(d.getMinutes())};
+const ago=ms=>{const h=Math.floor(ms/HOUR);return h<1?"under an hour ago":h<48?h+(h===1?" hour ago":" hours ago"):Math.floor(h/24)+" days ago"};
+const mdy=iso=>iso?iso.slice(5,7)+"/"+iso.slice(8,10)+"/"+iso.slice(0,4):"";
+const denied=e=>!!e&&e.code==="permission-denied";
+
+/* One read per rule block, in the order the tools were built. An admin may read all of them, so a refusal means the block is
+   not in the published rules. `q` reads the newest document of a collection instead of one document. */
+const PROBES=[
+  ["Receiving dock board","board","settings"],["Non-conforming inbound","issues",null],
+  ["Warehouse transactions","wtdays",null],["Warehouse transactions, open tasks","wt","open"],
+  ["Inventory differences","invdays",null],["Putaway audit","putdays",null],["Picking audit","pickdays",null],
+  ["Inventory action tracker","atrkcfg","settings"],["Training documents","tdoccfg","settings"],
+  ["HU consolidation","hucons","current"],["User groups","groups",null],["Rewards board","rewcfg","settings"],
+  ["Inventory dashboard, cycle counts","ccount","current"],["Part number lookup","partsmeta","current"],
+  ["Inventory view","invview","bins"],["Cycle count resolution","cchist","current"],["Cycle count requests","ccreqcfg","settings"],
+  ["Overtime tracker","otcfg","settings"],["Wall to wall inventory","w2w",null],["Inventory cost","cost","current"],
+  ["Task release times","reldays",null],["Inbound flow","inbdays",null],["Inbound flow, truck details","inbmeta",null],
+  ["Bin to bin move audit","movedays",null],["Bin to bin move audit, results","moveaud",null],["Empty bin check","emptychk","2000-01-01"]
+];
+/* The source files: the document that carries when each was last loaded, and how old is too old. */
+const FILES=[
+  {name:"SAP warehouse task export",doc:["wt","open"],max:DAY,feeds:"Warehouse transactions, Task release times, Inventory differences, the three audits, Inbound flow, picks in the Inventory view"},
+  {name:"SAP stock export",doc:["invview","stock"],max:DAY,feeds:"HU consolidation, stock on hand on the dashboard, Inventory view, Cycle count requests"},
+  {name:"SAP storage bin export",doc:["invview","bins"],max:DAY,feeds:"Inventory view, Empty bin check, Cycle count requests"},
+  {name:"SAP physical inventory export",doc:["cchist","current"],max:DAY,feeds:"Cycle count resolution, Cycle count requests, cycle counts on the dashboard"},
+  {name:"Cost file",doc:["cost","current"],max:31*DAY,feeds:"Cost and value in every inventory tool"},
+  {name:"Lenovo part number report",doc:["partsmeta","current"],max:31*DAY,feeds:"Part number lookup, Microsoft part number on both label tools, commodity in the Inventory view"}
+];
+/* Day collections the task export builds: the newest day in each shows whether the last load reached that tool. */
+const DAYS=[["Warehouse transactions","wtdays"],["Task release times","reldays"],["Inventory differences","invdays"],["Putaway audit","putdays"],
+  ["Picking audit","pickdays"],["Bin to bin move audit","movedays"],["Inbound flow","inbdays"]];
+/* Data sets kept in one document: the text field and what holds it. A document stops at about 900,000 characters. */
+const SIZES=[["Inventory view, every stock line","invview","stock"],["Inventory view, storage bins","invview","bins"],["Inventory view, picks by location","invview","picks"],
+  ["HU consolidation plan","hucons","current"],["Unit costs","cost","current"],["Dashboard cycle counts","ccount","current"]];
+/* Pages that bring in a whole collection each time they open: how many records that is. */
+const LOADS=[["Picking audit","pickaud","one per audited pick"],["Putaway audit","putaud","one per audited putaway"],["Inventory differences","invact","one per difference worked"],
+  ["Picking audit, days","pickdays","one per day"],["Putaway audit, days","putdays","one per day"],["Inventory differences, days","invdays","one per day"],
+  ["HU consolidation","huconsst","one per SKU status"],["Action tracker","atrk","one per action"],["Action tracker, log","atrklog","one per update"],
+  ["Rewards board","rewlog","one per entry"],["Training documents","tdocs","one per document"],["Dock board","loads","one per truck"],["Non-conforming inbound","issues","one per issue"]];
+const REPOS=[["ceva-tools","nickwendel/ceva-tools"],["CEVA Ops","nickwendel/CEVA_Opps"]];
+const LIBS=[["Excel reading (cdnjs)","https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"],
+  ["PowerPoint export (jsDelivr)","https://cdn.jsdelivr.net/npm/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"]];
+
+/* ---------- the checks: each returns {title, lead, rows:[{st, name, text}], todo:[text]} ---------- */
+async function checkRules(Fs,fs){
+  const rows=[],todo=[],ver=CevaAccess.RULES_VERSION;let current=null;
+  try{await Fs.getDoc(Fs.doc(fs,"rulesver",ver));current=true}catch(e){if(CevaAccess.isQuota(e))throw e;current=denied(e)?false:null}
+  rows.push(current===true?{st:"ok",name:"Published rules",text:"The rules in Firebase are the current ones (version "+ver+")."}
+    :current===false?{st:"bad",name:"Published rules",text:"The rules in Firebase are older than this site (it expects version "+ver+"). Tools added or changed since the last publish can show empty lists or refuse saves."}
+    :{st:"skip",name:"Published rules",text:"The version could not be read. Check the connection and run again."});
+  if(current===false)todo.push("Publish the rules. Use the two buttons under this list: the first copies the current rules, the second opens the rules page in the Firebase console. Paste over what is there and select Publish.");
+  const res=await Promise.all(PROBES.map(async([name,col,id])=>{
+    try{if(id)await Fs.getDoc(Fs.doc(fs,col,id));else await Fs.getDocs(Fs.query(Fs.collection(fs,col),Fs.limit(1)));return {st:"ok",name,text:"Answers."}}
+    catch(e){if(CevaAccess.isQuota(e))throw e;return denied(e)?{st:"bad",name,text:"Refused. This tool’s rules are not published."}:{st:"skip",name,text:"Could not be read ("+esc(e&&e.code||"error")+")."}}}));
+  const miss=res.filter(r=>r.st==="bad");
+  if(miss.length&&current!==false)todo.push("Publish the rules with the two buttons under this list: "+miss.length+" tools are refused by the database ("+miss.map(r=>r.name).join(", ")+").");
+  return {needRules:current===false||miss.length>0,title:"Security rules",lead:"Whether the rules published in Firebase match this site, and whether each tool’s data answers.",rows:rows.concat(miss.length?res:[{st:"ok",name:"Every tool",text:"All "+res.length+" rule blocks answer."}]),todo}}
+
+async function checkPeople(Fs,fs){
+  const rows=[],todo=[],T=CevaAccess.TOOLS;
+  const [rs,gs,qs]=await Promise.all([Fs.getDocs(Fs.collection(fs,"roles")),Fs.getDocs(Fs.collection(fs,"groups")),Fs.getDocs(Fs.collection(fs,"requests")).catch(()=>null)]);
+  const people=rs.docs.map(d=>d.data()||{}),groups=gs.docs.map(d=>Object.assign({id:d.id},d.data()||{})).sort((a,b)=>(+a.order||0)-(+b.order||0));
+  const noGroup=people.filter(p=>!p.group),ids=new Set(groups.map(g=>g.id)),lost=people.filter(p=>p.group&&p.group!==CevaAccess.ADMIN&&!ids.has(p.group));
+  rows.push({st:"info",name:"Accounts",text:fmt(people.length)+" accounts in "+fmt(groups.length)+" user groups, plus Admin."});
+  if(noGroup.length){rows.push({st:"warn",name:"Accounts with no group",text:fmt(noGroup.length)+" still work from their old role: "+noGroup.map(p=>str(p.name,40)||"(no name)").slice(0,12).join(", ")+(noGroup.length>12?" and more":"")+"."});
+    todo.push("Place "+fmt(noGroup.length)+(noGroup.length===1?" account":" accounts")+" in a user group on the Access page ("+noGroup.map(p=>str(p.name,40)||"no name").slice(0,6).join(", ")+(noGroup.length>6?", …":"")+").")}
+  else rows.push({st:"ok",name:"Accounts with no group",text:"Every account is in a group."});
+  if(lost.length){rows.push({st:"bad",name:"Accounts in a group that no longer exists",text:lost.map(p=>(str(p.name,40)||"(no name)")+" ("+str(p.group,40)+")").join(", ")+". They have no access."});
+    todo.push("Move "+fmt(lost.length)+(lost.length===1?" account":" accounts")+" out of a deleted group on the Access page.")}
+  const pend=qs?qs.docs.length:0;
+  if(pend){rows.push({st:"warn",name:"Access requests",text:fmt(pend)+" waiting for an answer."});todo.push("Answer "+fmt(pend)+(pend===1?" access request":" access requests")+" on the Access page.")}
+  /* a tool nobody but Admin can open is most likely one whose level was never set */
+  const lv=(g,k)=>{const l=g.tools&&g.tools[k];return CevaAccess.closedTo(k,g.id)?"none":CevaAccess.LEVELS.includes(l)?l:"none"};
+  const shut=T.filter(t=>groups.length&&groups.every(g=>lv(g,t.key)==="none"));
+  if(shut.length){rows.push({st:"warn",name:"Tools only Admin can open",text:shut.map(t=>t.name).join(", ")+"."});
+    todo.push("Set a level for these on the Access page, under User groups, or leave them if only admins should use them: "+shut.map(t=>t.name).join(", ")+".")}
+  else if(groups.length)rows.push({st:"ok",name:"Tools only Admin can open",text:"Every tool is open to at least one group."});
+  for(const id of ["lenovo","ceva-white","ceva-blue"])if(!ids.has(id))rows.push({st:"warn",name:"Group “"+id+"” is missing",text:"The count request ticks and the Overtime tracker look for this group by its id. Without it those rights fall to Admin only."});
+  const head="<tr><th>Tool</th>"+groups.map(g=>"<th>"+esc(str(g.name,40)||g.id)+"</th>").join("")+"</tr>";
+  const body=T.map(t=>"<tr><td>"+esc(t.name)+"</td>"+groups.map(g=>{const l=lv(g,t.key);return "<td>"+(l==="none"?'<span class="dim">No access</span>':esc(CevaAccess.LEVEL_LABEL[l]))+"</td>"}).join("")+"</tr>").join("");
+  return {title:"People and user groups",lead:"Who is in which group, and which tools each group opens.",rows,todo,
+    extra:groups.length?'<details><summary>Level of every group on every tool</summary><div class="tw"><table><thead>'+head+"</thead><tbody>"+body+"</tbody></table></div></details>":"",
+    text:groups.map(g=>(str(g.name,40)||g.id)+": "+T.filter(t=>lv(g,t.key)!=="none").map(t=>t.key+"="+lv(g,t.key)).join(" ")).join("\n")}}
+
+async function checkData(Fs,fs){
+  const rows=[],todo=[],now=Date.now(),old=[];
+  const metas=await Promise.all(FILES.map(f=>Fs.getDoc(Fs.doc(fs,f.doc[0],f.doc[1])).then(s=>s.exists()?s.data()||{}:null,e=>{if(CevaAccess.isQuota(e))throw e;return undefined})));
+  FILES.forEach((f,i)=>{const m=metas[i];
+    if(m===undefined)rows.push({st:"skip",name:f.name,text:"Could not be read."});
+    else if(!m||!(+m.at>0)){rows.push({st:"bad",name:f.name,text:"Not loaded yet. Feeds: "+f.feeds+"."});old.push(f.name)}
+    else{const age=now-m.at,late=age>f.max;if(late)old.push(f.name);
+      rows.push({st:late?"warn":"ok",name:f.name,text:"Loaded "+ago(age)+" ("+when(+m.at)+(m.byName?", "+esc(str(m.byName,40)):"")+")"+(m.file?", file "+esc(str(m.file,80)):"")+"."+(late?" Older than "+(f.max>DAY?Math.round(f.max/DAY)+" days":"24 hours")+".":"")})}});
+  if(old.length)todo.push("Load a new copy on the Data upload page (the part number report loads in Part number lookup): "+old.join(", ")+".");
+  const ds=await Promise.all(DAYS.map(([,col])=>Fs.getDocs(Fs.query(Fs.collection(fs,col),Fs.orderBy("date","desc"),Fs.limit(1))).then(s=>s.docs.length?str((s.docs[0].data()||{}).date,10)||s.docs[0].id:"",e=>{if(CevaAccess.isQuota(e))throw e;return null})));
+  const top=ds.filter(Boolean).sort().pop()||"",behind=[];
+  DAYS.forEach(([name],i)=>{const d=ds[i];
+    if(d===null)rows.push({st:"skip",name:name+", newest day",text:"Could not be read."});
+    else if(!d){rows.push({st:"warn",name:name+", newest day",text:"No days saved yet."});behind.push(name)}
+    else{const lag=top&&d<top;if(lag&&(new Date(top)-new Date(d))>3*DAY)behind.push(name);rows.push({st:lag&&(new Date(top)-new Date(d))>3*DAY?"warn":"ok",name:name+", newest day",text:mdy(d)+(lag?" (the newest anywhere is "+mdy(top)+")":"")+"."})}});
+  if(behind.length&&top)todo.push("These tools are behind the newest task export load: "+behind.join(", ")+". Their rules or the export layout may have stopped the save. Load the task export again on the Data upload page and read the result line for each.");
+  let ot=null;try{const s=await Fs.getDocs(Fs.query(Fs.collection(fs,"otweeks"),Fs.orderBy("start","desc"),Fs.limit(1)));ot=s.docs.length?s.docs[0].id:""}catch(e){if(CevaAccess.isQuota(e))throw e}
+  if(ot!==null)rows.push(ot?{st:(now-new Date(ot).getTime())>21*DAY?"warn":"ok",name:"Kronos overtime, newest week",text:"Week starting "+mdy(ot)+"."}:{st:"info",name:"Kronos overtime, newest week",text:"No weeks loaded yet."});
+  return {title:"Data loaded",lead:"When each source file was last loaded, and the newest day each tool holds.",rows,todo}}
+
+async function checkSize(Fs,fs){
+  const rows=[],todo=[];
+  const docs=await Promise.all(SIZES.map(([,c,id])=>Fs.getDoc(Fs.doc(fs,c,id)).then(s=>s.exists()?s.data()||{}:null,e=>{if(CevaAccess.isQuota(e))throw e;return undefined})));
+  SIZES.forEach(([name],i)=>{const d=docs[i];if(d===undefined){rows.push({st:"skip",name,text:"Could not be read."});return}if(!d){rows.push({st:"info",name,text:"Nothing saved."});return}
+    const n=Object.values(d).reduce((t,v)=>t+(typeof v==="string"?v.length:0),0),pct=Math.round(n/LIMIT*100);
+    rows.push({st:pct>=85?"bad":pct>=65?"warn":"ok",name,text:pct+"% of one document used ("+fmt(n)+" of "+fmt(LIMIT)+" characters)."});
+    if(pct>=65)todo.push(name+" is at "+pct+"% of the size one document can hold. Ask for it to be split into pieces before it stops saving.")});
+  try{const s=await Fs.getDoc(Fs.doc(fs,"cchist","current"));if(s.exists()){const m=s.data()||{},pct=Math.round((+m.sz||0)/(700000*8)*100);
+    rows.push({st:pct>=65?"warn":"ok",name:"Saved cycle count lines",text:pct+"% used ("+fmt(m.lines)+" lines in "+fmt(m.n)+" of 8 pieces)."})}}catch(e){if(CevaAccess.isQuota(e))throw e}
+  const cs=await Promise.all(LOADS.map(([,c])=>Fs.getCountFromServer(Fs.collection(fs,c)).then(s=>s.data().count,e=>{if(CevaAccess.isQuota(e))throw e;return null})));
+  let heavy=[];
+  LOADS.forEach(([name,,what],i)=>{const n=cs[i];if(n===null){rows.push({st:"skip",name:name+", records read on open",text:"Could not be counted."});return}
+    const st=n>=10000?"bad":n>=3000?"warn":"ok";if(st!=="ok")heavy.push(name+" ("+fmt(n)+")");
+    rows.push({st,name:name+", records read on open",text:fmt(n)+" ("+what+")."})});
+  if(heavy.length)todo.push("These pages read a large number of records every time they open, against a free limit of 50,000 a day: "+heavy.join(", ")+". Ask for the lighter read rework, or move the database to the paid plan.");
+  return {title:"Size and database load",lead:"How full the single-document data sets are, and how much each whole-collection page reads when it opens.",rows,todo}}
+
+async function checkOutside(){
+  const rows=[],todo=[];
+  await Promise.all(REPOS.map(async([name,repo])=>{
+    try{const r=await fetch("https://api.github.com/repos/"+repo+"/pulls?state=open&per_page=30",{headers:{Accept:"application/vnd.github+json"}});if(!r.ok)throw 0;
+      const l=await r.json();
+      if(!l.length)rows.push({st:"ok",name:name+", open pull requests",text:"None."});
+      else{rows.push({st:"warn",name:name+", open pull requests",text:l.map(p=>'<a href="'+esc(p.html_url)+'" target="_blank" rel="noopener">#'+p.number+"</a> "+esc(str(p.title,90))).join("; ")+"."});
+        todo.push(name+" has "+l.length+" open pull "+(l.length===1?"request":"requests")+" ("+l.map(p=>"#"+p.number).join(", ")+"). Merge the ones that go into main and are wanted. Close any that go from main into a claude/ branch.")}}
+    catch(_){rows.push({st:"skip",name:name+", open pull requests",text:"GitHub could not be reached from this network."})}}));
+  await Promise.all(LIBS.map(async([name,url])=>{
+    try{await fetch(url,{method:"HEAD",mode:"no-cors",cache:"no-store"});rows.push({st:"ok",name,text:"Reachable."})}
+    catch(_){rows.push({st:"bad",name,text:"Blocked on this network. Loading files, labels and exports will fail here."});todo.push("Ask IT to allow "+new URL(url).host+" on this network, or ask for the libraries to be kept inside the site.")}}));
+  return {title:"Pull requests and outside libraries",lead:"Work waiting on GitHub, and whether this network lets the pages load what they need.",rows,todo}}
+
+/* ---------- run and draw ---------- */
+const CHECKS=[checkRules,checkPeople,checkData,checkSize,checkOutside];
+async function run(){
+  if(!S.fb||!S.ready||S.busy)return;S.busy=true;const seq=++S.seq,{Fs,fs}=S.fb;
+  $("run").disabled=true;$("copy").disabled=true;$("msg").hidden=true;$("src").textContent="Checking…";
+  const out=[];let quota=false;
+  for(const c of CHECKS){
+    try{out.push(await c(Fs,fs))}
+    catch(e){if(CevaAccess.isQuota(e)){quota=true;break}out.push({title:c.name.replace(/^check/,""),lead:"",rows:[{st:"skip",name:"This part",text:"Could not be run ("+esc(e&&(e.code||e.message)||"error")+")."}],todo:[]})}
+    if(seq!==S.seq){S.busy=false;return}draw(out,false)}
+  S.busy=false;$("run").disabled=false;
+  if(quota){$("msg").textContent=CevaAccess.QUOTA;$("msg").hidden=false;$("src").textContent="Stopped: the database is over its free limit";
+    out.unshift({title:"Database",lead:"",rows:[{st:"bad",name:"Free usage limit",text:"The database is refusing reads until the daily limit resets at midnight Pacific time."}],todo:["Wait for the reset (midnight Pacific), or move the Firebase project to the paid plan so the tools do not stop."]})}
+  else $("src").textContent="Checked "+when(Date.now());
+  S.out=out;draw(out,true);$("copy").disabled=false}
+function draw(out,done){
+  const all=[].concat(...out.map(o=>o.rows)),n=k=>all.filter(r=>r.st===k).length,todo=[].concat(...out.map(o=>o.todo));
+  $("sum").innerHTML=[["Pass",n("ok"),"checks"],["Fix",n("bad"),"stop a tool from working"],["Look",n("warn"),"worth a look"],["Steps for you",todo.length,done?"in the list below":"so far"]]
+    .map(([a,b,c])=>"<div><dt>"+a+"</dt><dd>"+fmt(b)+"</dd><small>"+c+"</small></div>").join("");
+  $("todo").innerHTML=todo.length?todo.map(t=>"<li>"+esc(t)+"</li>").join(""):'<li class="none">'+(done?"Nothing to do. Every check passes.":"Running the check…")+"</li>";
+  $("rulesActs").hidden=!out.some(o=>o.needRules);
+  $("secs").innerHTML=out.map(o=>'<section class="panel sec"><h2>'+esc(o.title)+'</h2><p class="note" style="margin:.3rem 0 .7rem">'+esc(o.lead)+'</p><div class="tw"><table><tbody>'
+    +o.rows.map(r=>"<tr><td>"+pill(ST[r.st][0],ST[r.st][1])+'</td><td class="nm">'+esc(r.name)+'</td><td class="wrapc">'+r.text+"</td></tr>").join("")+"</tbody></table></div>"+(o.extra||"")+"</section>").join("")}
+function asText(out){
+  const plain=h=>{const d=document.createElement("div");d.innerHTML=h;return d.textContent};
+  return ["CEVA tools system check, "+when(Date.now()),"","TO DO"].concat([].concat(...out.map(o=>o.todo)).map((t,i)=>(i+1)+". "+t),
+    ...out.map(o=>["",o.title.toUpperCase()].concat(o.rows.map(r=>"["+ST[r.st][0]+"] "+r.name+": "+plain(r.text)),o.text?[o.text]:[]))).join("\n")}
+$("run").addEventListener("click",run);
+/* The rules file is served with the site, so it can be copied here without opening GitHub. */
+$("openRules").href="https://console.firebase.google.com/project/"+encodeURIComponent((window.FIREBASE_CONFIG||{}).projectId||"")+"/firestore/rules";
+$("copyRules").addEventListener("click",async()=>{
+  try{const r=await fetch("../firestore.rules",{cache:"no-store"});if(!r.ok)throw 0;const t=await r.text();
+    if(!t.includes("rulesver")||!t.includes(CevaAccess.RULES_VERSION))throw 1;
+    await navigator.clipboard.writeText(t);toast("Rules copied ("+fmt(t.split("\n").length)+" lines). Now open the Firebase rules page and paste.")}
+  catch(e){toast(e===1?"The rules file on the site is not the current one yet. Wait a minute for the site to update, reload, and try again.":"The rules could not be copied here. Open firestore.rules in the ceva-tools repository on GitHub and copy it there.")}});
+$("copy").addEventListener("click",async()=>{if(!S.out)return;try{await navigator.clipboard.writeText(asText(S.out));toast("Copied. Paste it into a message.")}catch(_){toast("Copying is blocked in this browser. Select the page text instead.")}});
+
+/* ---------- sign-in ---------- */
+function showGate(mode,text){const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  ["gateWait","gateSetup","gateLogin","gateDenied"].forEach(id=>$(id).hidden=true);
+  if(ready)return;const el=$({wait:"gateWait",setup:"gateSetup",login:"gateLogin",denied:"gateDenied"}[mode]);el.hidden=false;if(mode==="wait"&&text)el.textContent=text}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);err.textContent="Reset link sent to "+email+". Check spam too.";err.hidden=false}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,Fa,Fs;
+  try{[A,Fa,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=Fa.getAuth(app),fs=Fs.getFirestore(app);S.fb={auth,F:Fa,Fs,fs};
+  let unsub=null;
+  Fa.onAuthStateChanged(auth,user=>{
+    if(unsub){unsub();unsub=null}S.ready=false;S.user=user||null;
+    if(!user){showGate("login");return}
+    $("dEmail").textContent=user.email||"";showGate("wait","Checking access…");
+    unsub=CevaAccess.watch(Fs,fs,user.uid,"data",snap=>{
+      const d=snap.exists()?(snap.data()||{}):null;
+      if(!d){if(snap.metadata&&snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.ready=false;showGate("denied");return}
+      if(!d.isAdmin){S.ready=false;showGate("wait","The system check is for admins only. Ask an admin to run it.");return}
+      $("who").textContent=(d.name?d.name+" · ":"")+(d.groupName||"");
+      if(!S.ready){S.ready=true;showGate("ready");run()}
+    },e=>{S.ready=false;if(CevaAccess.isQuota(e))showGate("wait",CevaAccess.QUOTA);else showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

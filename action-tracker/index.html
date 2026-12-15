@@ -1,0 +1,808 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Inventory Action Tracker</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, KPI tiles, section tabs, filters, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+/* action tracker */
+.tools{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0 .8em}
+.tools .inp{max-width:20rem;min-height:2.4rem}
+.tools select.inp{max-width:13rem;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+select.inp{appearance:auto}
+#tAct td,#tLog td{white-space:normal;text-align:left;vertical-align:top}
+#tAct th,#tLog th{text-align:left}
+#tAct td.c,#tAct th.c,#tLog td.c,#tLog th.c{text-align:center;white-space:nowrap}
+#tAct td.item{min-width:15em;max-width:26em}
+#tAct td.item b{display:block;font-weight:700}
+#tAct td.item span{display:block;color:var(--muted);font-size:.9em;margin-top:.2em;white-space:pre-line;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+#tAct td.own{white-space:pre-line;min-width:9em}
+#tAct td.notes{min-width:14em;max-width:24em;color:var(--muted);white-space:pre-line}
+#tLog td.upd{white-space:pre-line;min-width:18em}
+tr.done td{opacity:.55}tr.done td.item b{text-decoration:line-through}
+td.late{color:#ff6b61;font-weight:700}td.soon{color:var(--warn);font-weight:700}
+.pill.st-ns{color:var(--fg)}
+.pill.st-ip{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.st-co{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.45)}
+.pill.st-oh{background:rgba(167,139,250,.16);color:var(--purple);border-color:rgba(167,139,250,.5)}
+.pill.st-bl{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.st-ca{color:var(--faint)}
+.pill.pr-Critical{background:var(--accent);color:#fff;border-color:transparent}
+.pill.pr-High{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.pr-Medium{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.pr-Low{color:var(--faint)}
+#tAct tr.sub td.item{padding-left:2.1em;position:relative}
+#tAct tr.sub td.item::before{content:"↳";position:absolute;left:.8em;top:.5em;color:var(--faint);font-weight:700}
+#tAct td.ord{white-space:nowrap}#tAct td.ord b{display:inline-block;min-width:1.4em;font-size:1.05em}
+.ob{background:var(--row);border:1px solid var(--line-light);color:var(--muted);border-radius:6px;min-width:1.9em;min-height:1.9em;padding:0 .4em;font:700 .8em/1 var(--f);cursor:pointer;margin-left:.2em}
+.ob:hover:not(:disabled){color:var(--fg);border-color:var(--accent)}.ob:disabled{opacity:.3;cursor:default}
+#tAct td.item em{font-style:normal;font-weight:600;font-size:.82em;color:var(--faint);margin-left:.5em}
+.dlg .prinow{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.6em .8em;font-size:.92em;color:var(--muted);line-height:1.5}
+.dlg .prinow b{color:var(--fg)}
+.dlg .kids{display:flex;flex-direction:column;gap:.35em}
+.dlg .kids button.kid{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.5em .7em;text-align:left;cursor:pointer;display:flex;gap:.7em;align-items:center;font-size:.92em}
+.dlg .kids button.kid:hover{border-color:var(--line-light)}
+.dlg .kids button.kid .pill{flex:none}.dlg .kids button.kid b{min-width:2.4em}.dlg .kids button.kid span{flex:1;min-width:0}
+.gsug{border:1px solid var(--line);border-radius:10px;padding:.7em .8em;display:flex;flex-direction:column;gap:.35em;background:var(--row)}
+.gsug .gh{display:flex;gap:.6em;align-items:baseline;justify-content:space-between;font-weight:700}
+.gsug .gh small{font-weight:600;color:var(--faint)}
+.gsug .gr{display:grid;grid-template-columns:5.2em 5.2em 1fr;gap:.5em;align-items:start;padding:.3em 0;border-top:1px solid var(--line)}
+.gsug .gr label{display:inline-flex;gap:.35em;align-items:center;font-size:.85em;color:var(--muted);white-space:nowrap}
+.gsug .gr div b{margin-right:.5em}.gsug .gr div span{display:block;color:var(--faint);font-size:.88em}
+#gList{display:flex;flex-direction:column;gap:.7em;max-height:60vh;overflow:auto}
+.pct{display:inline-flex;align-items:center;gap:.5em;min-width:6.5em}
+.pct i{flex:1;height:.45em;background:var(--line);border-radius:3px;overflow:hidden;display:block}
+.pct i u{display:block;height:100%;background:var(--info)}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(760px,calc(100% - 32px));max-height:calc(100% - 32px);box-shadow:0 12px 48px rgba(0,0,0,.6)}
+dialog.sm{width:min(520px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(5,12,24,.7)}
+.dlg{padding:1.4rem 1.5rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}
+.dlg h2{margin:0;font:700 1.15em/1.25 var(--f)}
+.dlg textarea.inp{min-height:4.6rem;resize:vertical;font-family:var(--f)}
+.dlg .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.8em}
+.dlg .row{display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap}
+.dlg .segm{flex-wrap:wrap}
+.dlg .who{font-size:.85em;color:var(--faint)}
+.dlg .hist{border-top:1px solid var(--line);padding-top:.7em;display:flex;flex-direction:column;gap:.45em;max-height:11em;overflow:auto}
+.dlg .hist div{font-size:.92em;white-space:pre-line}.dlg .hist b{color:var(--muted);font-weight:600;margin-right:.5em}
+.dlg ul{margin:0;padding-left:1.2em;color:var(--muted);line-height:1.6}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Inventory action tracker</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>action-tracker/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Inventory action tracker</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <button type="button" class="btn" id="siteBtn" hidden>Site name</button>
+      <button type="button" class="btn" id="grpBtn" hidden>Group similar</button>
+      <label class="btn" id="impBtn" hidden>Import Excel<input type="file" id="file" accept=".xlsx,.xlsm,.xls"></label>
+      <button type="button" class="btn" id="xlsBtn">Export Excel</button>
+      <button type="button" class="btn primary" id="newBtn" hidden>New action</button>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <dl class="b-stats" id="stats"></dl>
+  <div class="navrow"><div class="views" role="tablist" aria-label="Sections" id="views"></div></div>
+  <div class="msg" id="msg" hidden></div>
+
+  <!-- Actions -->
+  <div id="vAct" hidden>
+    <div class="tools">
+      <input class="inp" id="q" type="search" placeholder="Search action, details, owner, notes" aria-label="Search">
+      <div class="chips" id="stChips" role="group" aria-label="Status"></div>
+      <select class="inp" id="fCat" aria-label="Category"></select>
+      <select class="inp" id="fOwn" aria-label="Owner"></select>
+    </div>
+    <section class="b-panel"><header class="p-head"><h2>Actions</h2><span class="p-count" id="cAct"></span><span class="p-page" id="actHint"></span></header>
+      <div class="p-body scroll"><table id="tAct"></table><div id="noAct" class="empty" hidden></div></div></section>
+  </div>
+
+  <!-- Update log -->
+  <div id="vLog" hidden>
+    <div class="tools"><button type="button" class="btn primary" id="logBtn" hidden>Add update</button></div>
+    <section class="b-panel"><header class="p-head"><h2>Action update log</h2><span class="p-count" id="cLog"></span><span class="p-page">Newest first</span></header>
+      <div class="p-body scroll"><table id="tLog"></table><div id="noLog" class="empty" hidden></div></div></section>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dTitle"><form method="dialog" class="dlg" id="dForm">
+  <h2 id="dTitle"></h2>
+  <div class="fld"><label for="aItem">Action item</label><input class="inp" id="aItem" maxlength="200" autocomplete="off"></div>
+  <div class="fld"><label for="aDet">Details / scope</label><textarea class="inp" id="aDet" maxlength="2000"></textarea></div>
+  <div class="g">
+    <div class="fld"><label for="aCat">Category</label><input class="inp" id="aCat" maxlength="60" list="catList" autocomplete="off"><datalist id="catList"></datalist></div>
+    <div class="fld"><label for="aOwn">Owner (one per line)</label><textarea class="inp" id="aOwn" maxlength="300" style="min-height:2.6rem" rows="1"></textarea></div>
+    <div class="fld"><label for="aFreq">Frequency</label><select class="inp" id="aFreq"></select></div>
+    <div class="fld"><label for="aPri">Importance</label><select class="inp" id="aPri"></select></div>
+    <div class="fld"><label for="aStart">Start date</label><input class="inp" id="aStart" type="date"></div>
+    <div class="fld"><label for="aDue">Due date</label><input class="inp" id="aDue" type="date"></div>
+    <div class="fld"><label for="aPct">% complete</label><input class="inp" id="aPct" type="number" min="0" max="100" step="5" inputmode="numeric"></div>
+    <div class="fld"><label for="aPar">Sub-action of</label><select class="inp" id="aPar"></select></div>
+    <div class="fld"><label for="aRank">Order to complete (1 = first)</label><input class="inp" id="aRank" type="number" min="1" step="1" inputmode="numeric" placeholder="Not ranked"></div>
+  </div>
+  <div class="prinow" id="aPriNow"></div>
+  <div class="fld"><label>Status</label><div class="segm" id="aStatus" role="group" aria-label="Status"></div></div>
+  <div class="fld"><label for="aNotes">Notes / updates</label><textarea class="inp" id="aNotes" maxlength="2000"></textarea></div>
+  <div class="fld" id="aLogFld"><label for="aLog">Add a line to the update log (optional)</label><input class="inp" id="aLog" maxlength="1000" autocomplete="off"></div>
+  <div class="fld" id="aKidsFld" hidden><label id="aKidsLbl">Sub-actions</label><div class="kids" id="aKids"></div></div>
+  <div class="hist" id="aHist" hidden></div>
+  <div class="who" id="dWho"></div>
+  <div class="err" id="dErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" type="button" id="aDel" hidden>Delete</button><button class="btn" type="button" id="aAddSub" hidden>Add sub-action</button><span style="margin-right:auto"></span><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="dSave">Save</button></div>
+</form></dialog>
+
+<dialog id="lg" class="sm" aria-labelledby="lTitle"><form method="dialog" class="dlg">
+  <h2 id="lTitle">Update</h2>
+  <div class="g">
+    <div class="fld"><label for="gDate">Date</label><input class="inp" id="gDate" type="date"></div>
+    <div class="fld"><label for="gAct">Action #</label><select class="inp" id="gAct"></select></div>
+  </div>
+  <div class="fld"><label for="gText">Update</label><textarea class="inp" id="gText" maxlength="1000"></textarea></div>
+  <div class="fld"><label for="gBy">Updated by</label><input class="inp" id="gBy" maxlength="40" autocomplete="off"></div>
+  <div class="err" id="gErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" type="button" id="gDel" hidden style="margin-right:auto">Delete</button><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="gSave">Save</button></div>
+</form></dialog>
+
+<dialog id="imp" class="sm" aria-labelledby="iTitle"><form method="dialog" class="dlg">
+  <h2 id="iTitle">Import from Excel</h2>
+  <ul id="iList"></ul>
+  <p class="gate-p">Actions are matched on their number (#), and a number like 2.1 is read as a sub-action of action 2. A number already in the tracker is overwritten with the workbook's row, and new numbers are added. Nothing is removed.</p>
+  <div class="err" id="iErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" type="button" id="iGo">Import</button></div>
+</form></dialog>
+
+<dialog id="grp" aria-labelledby="gTitle"><form method="dialog" class="dlg">
+  <h2 id="gTitle">Group similar actions</h2>
+  <p class="gate-p" id="gIntro"></p>
+  <div id="gList"></div>
+  <div class="err" id="gpErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="gGo">Group the ticked actions</button></div>
+</form></dialog>
+
+<dialog id="site" class="sm" aria-labelledby="sTitle"><form method="dialog" class="dlg">
+  <h2 id="sTitle">Site name</h2>
+  <p class="gate-p">Shown under the title here and in the Site field of the Excel export.</p>
+  <div class="fld"><label for="sName">Site</label><input class="inp" id="sName" maxlength="80" autocomplete="off"></div>
+  <div class="err" id="sErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="sSave">Save</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+// Same lists as the dropdowns in the Excel tracker.
+const STATUS=[["Not Started","ns"],["In Progress","ip"],["Complete","co"],["On Hold","oh"],["Blocked","bl"],["Cancelled","ca"]],ST_CLS=Object.fromEntries(STATUS);
+const FREQ=["One-time","Daily","Weekly","Monthly","Ongoing"],PRI=["High","Medium","Low"],LEVELS=["Critical","High","Medium","Low"];
+const TEMPLATE="../templates/CEVA_Inventory_Action_Tracker.xlsx";
+const S={acts:null,logs:[],site:"",view:"act",q:"",st:"All",cat:"",own:"",sort:"n",dir:1,
+  P:new Map(),K:new Map(),R:new Map(),fb:null,authUser:null,role:null,myName:"",canLoad:false,canEdit:false,isAdmin:false,pendingReq:null,unsubs:[],cur:null,dStatus:"Not Started",curLog:null,pending:null};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const norm=s=>String(s==null?"":s).toLowerCase().replace(/\s+/g," ").trim();
+const todayIso=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+const isIso=s=>/^\d{4}-\d{2}-\d{2}$/.test(s||"");
+const dayNo=s=>Math.round(Date.UTC(+s.slice(0,4),+s.slice(5,7)-1,+s.slice(8,10))/864e5);
+const mdy=s=>isIso(s)?s.slice(5,7)+"/"+s.slice(8,10)+"/"+s.slice(0,4):"";
+const isClosed=a=>a.status==="Complete"||a.status==="Cancelled";
+const daysLeft=a=>!isIso(a.due)||isClosed(a)?null:dayNo(a.due)-dayNo(todayIso());
+const isLate=a=>{const d=daysLeft(a);return d!=null&&d<0};
+const owners=a=>String(a.own||"").split(/\n+/).map(s=>s.trim()).filter(Boolean);
+const newId=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,10);
+/* ---------- actions and sub-actions ----------
+   A sub-action is an action whose `par` is the id of its main action. Its own number counts within that action, so the second
+   sub-action of action 2 shows as 2.2. One level only: a sub-action cannot have sub-actions of its own. */
+function reindex(){const A=S.acts||[],m=new Map(A.map(a=>[a.id,a]));S.P=new Map();S.K=new Map();
+  for(const a of A){const p=a.par&&a.par!==a.id?m.get(a.par):null;if(p&&!(p.par&&p.par!==p.id&&m.has(p.par))){S.P.set(a.id,p);if(!S.K.has(p.id))S.K.set(p.id,[]);S.K.get(p.id).push(a)}}
+  for(const k of S.K.values())k.sort((a,b)=>(a.n||0)-(b.n||0));
+  S.R=new Map(rankList().map((a,i)=>[a.id,i+1]))}
+/* ---------- order to complete ----------
+   Separate from the priority: someone with edit access puts the open actions in the order they should be done. Each ranked action
+   stores `rank`; the page shows the position among the ranked actions that are still open, so closing one moves the rest up without
+   anything being rewritten. Moving an action rewrites only the ranks that change. */
+function rankList(){const pos=new Map(sortedActsRaw().map((a,i)=>[a.id,i]));return (S.acts||[]).filter(a=>a.rank>0&&!isClosed(a)).sort((a,b)=>a.rank-b.rank||pos.get(a.id)-pos.get(b.id))}
+const posOf=a=>S.R.get(a.id)||0;
+// Puts action a at position pos (0 takes it out of the order), writes the other ranks that change and returns a's new rank.
+function orderWrites(b,a,pos){const {Fs,fs}=S.fb,L=rankList().filter(x=>x.id!==a.id);if(pos>0)L.splice(Math.min(pos,L.length+1)-1,0,a);
+  L.forEach((x,i)=>{if(x.id!==a.id&&x.rank!==i+1)b.update(Fs.doc(fs,"atrk",x.id),{rank:i+1,by:S.authUser.uid})});return pos>0?L.indexOf(a)+1:0}
+async function moveRank(id,how){const a=(S.acts||[]).find(x=>x.id===id);if(!a||!S.canEdit||isClosed(a))return;const cur=posOf(a),n=rankList().length,pos=how==="add"?n+1:how==="up"?cur-1:cur+1;
+  if(pos<1||(how!=="add"&&pos>n))return;const {Fs,fs}=S.fb,b=Fs.writeBatch(fs),r=orderWrites(b,a,pos);b.update(Fs.doc(fs,"atrk",a.id),{rank:r,by:S.authUser.uid});
+  try{await b.commit()}catch(e){toast(saveErr(e))}}
+const parentOf=a=>S.P.get(a.id)||null,kidsOf=a=>S.K.get(a.id)||[];
+const label=a=>{const p=parentOf(a);return p?p.n+"."+a.n:String(a.n)};
+const topActs=()=>(S.acts||[]).filter(a=>!parentOf(a)).sort((a,b)=>(a.n||0)-(b.n||0));
+const nextTop=()=>Math.max(0,...topActs().map(a=>a.n||0))+1,nextSub=p=>Math.max(0,...kidsOf(p).map(a=>a.n||0))+1;
+// A main action keeps its own percent complete; the dialog shows the average of its sub-actions next to it as a guide.
+const pctOf=a=>+a.pct||0;
+const kidsPct=a=>{const k=kidsOf(a).filter(x=>x.status!=="Cancelled");return k.length?Math.round(k.reduce((t,x)=>t+(+x.pct||0),0)/k.length):null};
+
+/* ---------- priority ----------
+   The priority is worked out every time the page draws, so it moves as dates pass and work is updated. It starts from the importance
+   someone set (High 4, Medium 3, Low 2; a sub-action with none uses its main action's, otherwise Medium), then:
+     overdue +2 · due within 7 days +1 · due more than 30 days out -1 · blocked +1 · on hold -1
+     behind schedule +1 (the share of the start to due window that has passed is more than 25 points ahead of the percent complete)
+   6 or more is Critical, 4 or 5 High, 3 Medium, 2 or less Low. A main action is never below its most urgent open sub-action.
+   Complete and cancelled actions have no priority. */
+const IMP={High:4,Medium:3,Low:2};
+function ownScore(a,p){
+  if(isClosed(a))return null;
+  const base=PRI.includes(a.pri)?a.pri:p&&PRI.includes(p.pri)?p.pri:"Medium",why=["importance "+base+(PRI.includes(a.pri)?"":p&&PRI.includes(p.pri)?" (from the main action)":" (none set)")];
+  let s=IMP[base];const d=daysLeft(a);
+  if(d!=null){
+    if(d<0){s+=2;why.push(cnt(-d,"day")+" overdue")}else if(d<=7){s+=1;why.push(d?"due in "+cnt(d,"day"):"due today")}else if(d>30){s-=1;why.push("due in more than 30 days")}
+    if(d>=0&&isIso(a.start)&&a.start<a.due){const span=dayNo(a.due)-dayNo(a.start),gone=Math.max(0,Math.min(1,(dayNo(todayIso())-dayNo(a.start))/span))*100;
+      if(gone-(+a.pct||0)>25){s+=1;why.push("behind schedule")}}}
+  if(a.status==="Blocked"){s+=1;why.push("blocked")}else if(a.status==="On Hold"){s-=1;why.push("on hold")}
+  return {s,why:why.join(", ")}}
+const lvlOf=s=>s>=6?"Critical":s>=4?"High":s===3?"Medium":"Low";
+function prio(a){const o=ownScore(a,parentOf(a));if(!o)return {lvl:"",s:-1,why:"Closed actions have no priority."};let s=o.s,why=o.why;
+  for(const k of kidsOf(a)){const x=ownScore(k,a);if(x&&x.s>s){s=x.s;why="raised by sub-action "+label(k)+" ("+x.why+")"}}
+  return {lvl:lvlOf(s),s,why:why.charAt(0).toUpperCase()+why.slice(1)+"."}}
+const priPill=a=>{const p=prio(a);return p.lvl?`<span class="pill pr-${p.lvl}" title="${esc(p.why)}">${p.lvl}</span>`:""};
+const pill=st=>`<span class="pill st-${ST_CLS[st]||"ns"}">${esc(st||"Not Started")}</span>`;
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
+const saveErr=e=>e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may be view only, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+
+/* ---------- shared data ----------
+   atrk/{id}          one action: number, category, action item, details, owner, frequency, priority, start and due date, status,
+                      percent complete and notes. The same columns as the Action Tracker sheet of the Excel tracker.
+   atrklog/{id}       one line of the Update Log sheet: date, action number, update, updated by
+   atrkcfg/settings   the site name shown in the header and in the export (admins) */
+function startData(){
+  const {Fs,fs}=S.fb;
+  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"atrk"),snap=>{S.acts=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));reindex();render()},()=>{S.acts=S.acts||[];reindex();render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"atrklog"),snap=>{S.logs=snap.docs.map(x=>({...(x.data()||{}),id:x.id}));render()},()=>{}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"atrkcfg","settings"),snap=>{S.site=snap.exists()?str(snap.data().site,80):"";render()},()=>{}));
+}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.acts=null;S.logs=[];S.site="";reindex()}
+const sortedActs=()=>[].concat(...topActs().map(a=>[a,...kidsOf(a)]));
+const sortedActsRaw=()=>(S.acts||[]).slice().sort((a,b)=>(a.n||0)-(b.n||0));
+const sortedLogs=()=>S.logs.slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:(a.at||0)-(b.at||0));
+function actDoc(a){return {...(a.par?{par:str(a.par,40)}:{}),...(a.rank>0?{rank:Math.min(9999,Math.round(a.rank))}:{}),n:a.n,cat:str(a.cat,60),item:str(a.item,200),det:str(a.det,2000),own:str(a.own,300),freq:FREQ.includes(a.freq)?a.freq:"",pri:PRI.includes(a.pri)?a.pri:"",
+  start:isIso(a.start)?a.start:"",due:isIso(a.due)?a.due:"",status:ST_CLS[a.status]?a.status:"Not Started",pct:Math.max(0,Math.min(100,Math.round(+a.pct||0))),notes:str(a.notes,2000),
+  by:S.authUser.uid,byName:S.myName||S.authUser.email||"",at:Date.now()}}
+function logDoc(l){return {date:isIso(l.date)?l.date:todayIso(),n:str(String(l.n==null?"":l.n),10),text:str(l.text,1000),who:str(l.who,40),by:S.authUser.uid,at:Date.now()}}
+
+/* ---------- screen ---------- */
+function summary(A){const c=s=>A.filter(a=>a.status===s).length;
+  return {total:A.length,ns:c("Not Started"),ip:c("In Progress"),co:c("Complete"),hold:c("On Hold")+c("Blocked"),late:A.filter(isLate).length,hot:A.filter(a=>prio(a).s>=4).length,pct:A.length?A.reduce((t,a)=>t+pctOf(a),0)/A.length:0}}
+function filtered(){
+  const q=norm(S.q);
+  let R=(S.acts||[]).filter(a=>(S.st==="All"||(S.st==="Open"?!isClosed(a):S.st==="Overdue"?isLate(a):S.st==="Hot"?prio(a).s>=4:a.status===S.st))&&(!S.cat||a.cat===S.cat)&&(!S.own||owners(a).includes(S.own))
+    &&(!q||norm([label(a),a.cat,a.item,a.det,a.own,a.notes,a.status].join(" ")).includes(q)));
+  const pos=new Map(sortedActs().map((a,i)=>[a.id,i])),ord=a=>pos.has(a.id)?pos.get(a.id):1e9;
+  const K={n:ord,ord:a=>posOf(a)||1e9,cat:a=>norm(a.cat),item:a=>norm(a.item),own:a=>norm(a.own),freq:a=>FREQ.indexOf(a.freq),pri:a=>-prio(a).s,start:a=>a.start||"9",due:a=>a.due||"9",
+    st:a=>STATUS.findIndex(s=>s[0]===a.status),pct:pctOf,dl:a=>{const d=daysLeft(a);return d==null?1e9:d}},f=K[S.sort]||K.n;
+  return R.sort((a,b)=>{const x=f(a),y=f(b);return (x<y?-1:x>y?1:ord(a)-ord(b))*S.dir});
+}
+function render(){
+  if(!S.role)return;
+  const A=S.acts||[],m=summary(A),last=Math.max(0,...A.map(a=>a.at||0),...S.logs.map(l=>l.at||0));
+  $("status").innerHTML=[`<span><span class="dot ${S.acts?"ok":""}"></span>${S.acts?"Live":"Loading…"}</span>`,S.site?`<span>Site <b>${esc(S.site)}</b></span>`:"",
+    last?`<span>Last updated <b>${esc(new Date(last).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}))}</b></span>`:"",
+    `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${(S.who||ROLE_LABEL[S.role])}</span>`].join("");
+  $("newBtn").hidden=$("impBtn").hidden=$("logBtn").hidden=$("grpBtn").hidden=!S.canEdit;$("siteBtn").hidden=!S.isAdmin;
+  $("stats").innerHTML=[["Total actions",m.total,""],["Not started",m.ns,""],["In progress",m.ip,""],["Complete",m.co,""],["On hold / blocked",m.hold,m.hold?"warn":""],["Overdue",m.late,m.late?"hot":""],["Critical / high priority",m.hot,m.hot?"warn":""],["% complete (overall)",Math.round(m.pct)+"%",""]]
+    .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
+  $("views").innerHTML=[["act","Actions",A.length],["log","Update log",S.logs.length]].map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]} <span class="n">${v[2]}</span></button>`).join("");
+  $("vAct").hidden=S.view!=="act";$("vLog").hidden=S.view!=="log";
+  if(S.view==="act")renderActs(A,m);else renderLog();
+  $("note").textContent="This is the Inventory Action Tracker workbook as a shared page. Export Excel downloads it in the original workbook layout (Action Tracker and Update Log sheets, with the totals, colours and dropdowns), and Import Excel reads that workbook back in. Priority is worked out by the page: it starts from the importance set on the action and moves up when the action is overdue, due within 7 days, blocked or behind schedule, and down when it is on hold or due more than 30 days out. A main action takes the priority of its most urgent open sub-action. Point at a priority to see why. The Order column is separate from the priority: it is the order the open actions should be completed in, set by hand with the arrows or in the action, and it closes up when an action is completed. "
+    +(S.canEdit?"Select an action to update it.":"Your user group can view the tracker. Groups with edit access update it.");
+}
+function chip(val,label){return `<button type="button" class="tab" data-st="${esc(val)}" aria-pressed="${S.st===val}">${label}</button>`}
+function opts(el,first,list,cur){el.innerHTML=`<option value="">${first}</option>`+list.map(x=>`<option${x===cur?" selected":""}>${esc(x)}</option>`).join("")}
+function renderActs(A,m){
+  $("stChips").innerHTML=chip("All","All")+chip("Open","Open "+(m.total-m.co-A.filter(a=>a.status==="Cancelled").length))+chip("Overdue","Overdue "+m.late)+chip("Hot","Critical / high "+m.hot)+STATUS.map(s=>chip(s[0],s[0])).join("");
+  const cats=[...new Set(A.map(a=>a.cat).filter(Boolean))].sort(),own=[...new Set([].concat(...A.map(owners)))].sort();
+  if(S.cat&&!cats.includes(S.cat))S.cat="";if(S.own&&!own.includes(S.own))S.own="";
+  opts($("fCat"),"All categories",cats,S.cat);opts($("fOwn"),"All owners",own,S.own);
+  const R=filtered();$("cAct").textContent=R.length===A.length?A.length:R.length+" of "+A.length;$("actHint").textContent=S.canEdit?"Select an action to update it":"Select an action to see it";
+  const H=[["n","#","c"],["ord","Order","c"],["cat","Category",""],["item","Action item",""],["own","Owner",""],["freq","Frequency","c"],["pri","Priority","c"],["start","Start","c"],["due","Due","c"],["st","Status","c"],["pct","% complete",""],["dl","Days left","c"],["","Notes / updates",""]];
+  $("tAct").hidden=!R.length;$("noAct").hidden=!!R.length;
+  if(!R.length){$("noAct").innerHTML=A.length?"<strong>No actions match</strong><span>Clear the search or the filters to see the full list.</span>"
+    :S.acts?"<strong>No actions yet</strong><span>"+(S.canEdit?"Use Import Excel to load the Inventory Action Tracker workbook, or New action to start one here.":"Nobody with edit access has added any actions yet.")+"</span>":"<strong>Loading…</strong>";return}
+  $("tAct").innerHTML="<thead><tr>"+H.map(h=>h[0]?`<th class="s ${h[2]}" data-s="${h[0]}">${h[1]}${S.sort===h[0]?(S.dir>0?" ▲":" ▼"):""}</th>`:`<th>${h[1]}</th>`).join("")+"</tr></thead><tbody>"+R.map(a=>{
+    const d=daysLeft(a),late=d!=null&&d<0,k=kidsOf(a).length,pc=pctOf(a),rk=posOf(a),nR=S.R.size;
+    return `<tr class="click${isClosed(a)?" done":""}${parentOf(a)?" sub":""}" data-id="${esc(a.id)}"><td class="c n">${esc(label(a))}</td><td class="c ord">${rk?`<b>${rk}</b>`:""}${!S.canEdit||isClosed(a)?"":rk?`<button type="button" class="ob" data-ord="up" title="Move earlier" aria-label="Move action ${esc(label(a))} earlier"${rk===1?" disabled":""}>▲</button><button type="button" class="ob" data-ord="down" title="Move later" aria-label="Move action ${esc(label(a))} later"${rk===nR?" disabled":""}>▼</button>`:`<button type="button" class="ob" data-ord="add" title="Add to the end of the order">Rank</button>`}</td><td>${esc(a.cat)}</td><td class="item"><b>${esc(a.item)}${k?`<em>${cnt(k,"sub-action")}</em>`:""}</b>${a.det?`<span>${esc(a.det)}</span>`:""}</td><td class="own">${esc(owners(a).join("\n"))}</td>
+      <td class="c">${esc(a.freq)}</td><td class="c">${priPill(a)}</td><td class="c">${mdy(a.start)}</td><td class="c${late?" late":""}">${mdy(a.due)}</td><td class="c">${pill(a.status)}</td>
+      <td><span class="pct"><i><u style="width:${pc}%"></u></i>${pc}%</span></td><td class="c${late?" late":d!=null&&d<=3?" soon":""}">${d==null?"":late?Math.abs(d)+" late":d}</td><td class="notes">${esc(a.notes)}</td></tr>`}).join("")+"</tbody>";
+}
+function renderLog(){
+  const L=sortedLogs().reverse();$("cLog").textContent=L.length;$("tLog").hidden=!L.length;$("noLog").hidden=!!L.length;
+  if(!L.length){$("noLog").innerHTML="<strong>No updates yet</strong><span>"+(S.canEdit?"Use Add update, or add a line to the log when you save an action.":"Updates appear here as the actions are worked.")+"</span>";return}
+  const name=new Map((S.acts||[]).map(a=>[label(a),a.item]));
+  $("tLog").innerHTML=`<thead><tr><th class="c">Date</th><th class="c">Action #</th><th>Action item</th><th>Update</th><th>Updated by</th></tr></thead><tbody>`+L.map(l=>
+    `<tr class="${S.canEdit?"click":""}" data-id="${esc(l.id)}"><td class="c">${mdy(l.date)}</td><td class="c n">${esc(l.n)}</td><td>${esc(name.get(String(l.n))||"")}</td><td class="upd">${esc(l.text)}</td><td>${esc(l.who)}</td></tr>`).join("")+"</tbody>";
+}
+
+/* ---------- one action ---------- */
+function openAct(id,parId){
+  const a=id?(S.acts||[]).find(x=>x.id===id):null;if(id&&!a)return;if(!id&&!S.canEdit)return;
+  const np=!id&&parId?(S.acts||[]).find(x=>x.id===parId):null;
+  S.cur=a||(np?{id:null,par:np.id,n:nextSub(np),cat:np.cat,own:np.own,freq:np.freq,status:"Not Started",pct:0,start:todayIso()}:{id:null,n:nextTop(),status:"Not Started",pct:0,start:todayIso()});
+  const c=S.cur,p=a?parentOf(a):np,kids=a?kidsOf(a):[];S.curPar=p?p.id:"";S.dStatus=c.status||"Not Started";
+  $("dTitle").textContent=a?(p?"Sub-action ":"Action ")+label(a):p?"New sub-action · "+p.n+"."+c.n:"New action · "+c.n;
+  $("aItem").value=c.item||"";$("aDet").value=c.det||"";$("aCat").value=c.cat||"";$("aOwn").value=c.own||"";$("aStart").value=c.start||"";$("aDue").value=c.due||"";$("aPct").value=a?pctOf(a):+c.pct||0;$("aNotes").value=c.notes||"";$("aLog").value="";
+  $("catList").innerHTML=[...new Set((S.acts||[]).map(x=>x.cat).filter(Boolean))].sort().map(x=>`<option value="${esc(x)}">`).join("");
+  opts($("aFreq"),"",FREQ,c.freq);opts($("aPri"),p?"Same as the main action":"Not set (counts as Medium)",PRI,c.pri);
+  $("aPar").innerHTML=`<option value="">None (main action)</option>`+topActs().filter(x=>x.id!==c.id).map(x=>`<option value="${esc(x.id)}"${x.id===S.curPar?" selected":""}>${esc(x.n+" · "+x.item)}</option>`).join("");
+  ["aItem","aDet","aCat","aOwn","aFreq","aPri","aStart","aDue","aPct","aNotes","aPar","aRank"].forEach(i=>$(i).disabled=!S.canEdit);
+  $("aRank").value=a&&posOf(a)?posOf(a):"";
+  if(kids.length)$("aPar").disabled=true;
+  $("aKidsLbl").textContent="Sub-actions"+(a&&kidsPct(a)!=null?" · "+kidsPct(a)+"% complete on average":"");
+  $("aKidsFld").hidden=!kids.length;$("aKids").innerHTML=kids.map(k=>`<button type="button" class="kid" data-id="${esc(k.id)}"><b>${esc(label(k))}</b><span>${esc(k.item)}</span>${priPill(k)}${pill(k.status)}</button>`).join("");
+  $("aAddSub").hidden=!(S.canEdit&&a&&!p);
+  $("aLogFld").hidden=$("dSave").hidden=!S.canEdit;$("aDel").hidden=!(S.isAdmin&&a);$("aDel").textContent="Delete";delete $("aDel").dataset.sure;
+  const H=a?sortedLogs().filter(l=>String(l.n)===label(a)).reverse():[];$("aHist").hidden=!H.length;
+  $("aHist").innerHTML=H.map(l=>`<div><b>${mdy(l.date)}${l.who?" · "+esc(l.who):""}</b>${esc(l.text)}</div>`).join("");
+  $("dWho").textContent=c.at?"Last updated "+new Date(c.at).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"})+(c.byName?" by "+c.byName:""):"";
+  $("dErr").hidden=true;drawStatus();drawPri();if(!$("dlg").open)$("dlg").showModal()}
+// The priority line in the dialog follows the form, so it shows what the priority will be before saving.
+function drawPri(){const c=S.cur;if(!c)return;const p=(S.acts||[]).find(x=>x.id===$("aPar").value)||null,d={pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:+$("aPct").value||0};
+  let o=ownScore(d,p),why=o&&o.why;if(o&&c.id)for(const k of kidsOf(c)){const x=ownScore(k,d);if(x&&x.s>o.s){o={s:x.s};why="raised by sub-action "+label(k)+" ("+x.why+")"}}
+  $("aPriNow").innerHTML=o?`Priority now: <b>${lvlOf(o.s)}</b>. ${esc(why.charAt(0).toUpperCase()+why.slice(1))}. It is worked out from the importance, the dates, the status and the progress, and changes as they do.`:"Complete and cancelled actions have no priority."}
+["aPri","aStart","aDue","aPct","aPar"].forEach(i=>$(i).addEventListener("input",drawPri));
+function drawStatus(){$("aStatus").innerHTML=STATUS.map(s=>`<button type="button" data-st="${s[0]}" aria-pressed="${S.dStatus===s[0]}"${S.canEdit?"":" disabled"}>${s[0]}</button>`).join("")}
+$("aStatus").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(!b||!S.canEdit)return;S.dStatus=b.dataset.st;if(S.dStatus==="Complete")$("aPct").value=100;drawStatus();drawPri()});
+$("aKids").addEventListener("click",e=>{const b=e.target.closest("button[data-id]");if(b)openAct(b.dataset.id)});
+$("aAddSub").addEventListener("click",()=>{const c=S.cur;if(c&&c.id)openAct(null,c.id)});
+// Log lines carry the action's number as text, so they follow an action when its number changes (2 becomes 3.1 and so on).
+function relabel(b,from,to){if(from===to)return;const {Fs,fs}=S.fb;
+  S.logs.filter(l=>String(l.n)===from).forEach(l=>b.set(Fs.doc(fs,"atrklog",l.id),{date:isIso(l.date)?l.date:todayIso(),n:to,text:str(l.text,1000)||"-",who:str(l.who,40),by:S.authUser.uid,at:l.at||Date.now()}))}
+$("dSave").addEventListener("click",async()=>{
+  const c=S.cur;if(!c||!S.canEdit)return;const err=$("dErr");err.hidden=true;
+  if(!str($("aItem").value)){err.textContent="Enter the action item.";err.hidden=false;$("aItem").focus();return}
+  const {Fs,fs}=S.fb,id=c.id||newId(),hasKids=!!(c.id&&kidsOf(c).length),np=hasKids?null:topActs().find(x=>x.id===$("aPar").value&&x.id!==c.id)||null,par=np?np.id:"";
+  const n=par===S.curPar?c.n:np?nextSub(np):nextTop(),lab=np?np.n+"."+n:String(n),was=c.id?label(c):lab;
+  const d=actDoc({par,n,cat:$("aCat").value,item:$("aItem").value,det:$("aDet").value,own:$("aOwn").value,freq:$("aFreq").value,pri:$("aPri").value,start:$("aStart").value,due:$("aDue").value,status:S.dStatus,pct:$("aPct").value,notes:$("aNotes").value});
+  const line=str($("aLog").value,1000);$("dSave").disabled=true;
+  try{const b=Fs.writeBatch(fs);
+    // The order: a closed action keeps what it had; otherwise the typed position, shifting the others only when it changed.
+    const want=Math.max(0,parseInt($("aRank").value,10)||0),me={...c,id};
+    if(ST_CLS[S.dStatus]==="co"||ST_CLS[S.dStatus]==="ca"){if(c.rank>0)d.rank=c.rank}
+    else if(c.id&&want===posOf(c)){if(c.rank>0)d.rank=c.rank}
+    else{const r=orderWrites(b,me,want);if(r)d.rank=r}
+    b.set(Fs.doc(fs,"atrk",id),d);relabel(b,was,lab);if(line)b.set(Fs.doc(fs,"atrklog",newId()),logDoc({date:todayIso(),n:lab,text:line,who:S.myName}));await b.commit();$("dlg").close();toast(was!==lab?"Saved. Action "+was+" is now "+lab:"Saved")}
+  catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("dSave").disabled=false}});
+$("aDel").addEventListener("click",async()=>{const c=S.cur,b=$("aDel");if(!c||!c.id||!S.isAdmin)return;
+  if(kidsOf(c).length){$("dErr").textContent="This action has sub-actions. Move or delete them first.";$("dErr").hidden=false;return}
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete action "+label(c);return}
+  const was=label(c);try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"atrk",c.id));$("dlg").close();toast("Action "+was+" deleted")}catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+
+/* ---------- group similar actions ----------
+   Looks for main actions that are about the same thing (same category, or the same words in the action item and details) and offers
+   them as one main action with sub-actions. Nothing changes until someone ticks the ones to group and confirms. */
+const STOP=new Set("the and for all with from that this are was were has have into per any each who what when where will been being not but its their them than then also other more most over under very can may must should would could about after before during while only both such same new use used using based including include etc regarding regards within ensure ensuring make made take process processes action actions item items ceva lenovo review create update complete completed daily weekly monthly ongoing required area areas well back identified additional future date set better".split(" "));
+function words(t){return String(t||"").toLowerCase().replace(/\bcc\b/g,"cycle count").replace(/\bsops?\b/g,"sop").split(/[^a-z0-9]+/).map(w=>w.length>4&&w.endsWith("s")&&!w.endsWith("ss")?w.slice(0,-1):w).filter(w=>w.length>2&&!STOP.has(w)&&!/^\d+$/.test(w))}
+function suggest(){
+  const T=topActs().filter(a=>!isClosed(a)),W=T.map(a=>({a,it:new Set(words(a.item)),all:new Set(words(a.item+" "+a.det))})),df=new Map();
+  W.forEach(w=>w.all.forEach(x=>df.set(x,(df.get(x)||0)+1)));const common=Math.max(3,Math.ceil(T.length*.34));
+  const pairs=[];
+  for(let i=0;i<W.length;i++)for(let j=i+1;j<W.length;j++){const x=W[i],y=W[j],sh=[];let sc=0;
+    for(const w of x.all)if(y.all.has(w)&&df.get(w)<=common){const both=x.it.has(w)&&y.it.has(w),one=x.it.has(w)||y.it.has(w);sc+=both?3:one?1.5:1;sh.push(w)}
+    if(x.a.cat&&norm(x.a.cat)===norm(y.a.cat)){sc+=4;sh.unshift("category "+x.a.cat)}
+    if(sc>=4)pairs.push({i,j,sc,sh})}
+  pairs.sort((p,q)=>q.sc-p.sc);
+  // Strongest pairs first. An action joins one group and has to be like every action already in it; a group holds at most five actions and at most one that already has sub-actions.
+  const g=new Map(),G=[];
+  for(const p of pairs){const gi=g.get(p.i),gj=g.get(p.j);
+    if(gi==null&&gj==null){const o={m:[p.i,p.j],sh:new Set(p.sh)};if(kidsOf(W[p.i].a).length&&kidsOf(W[p.j].a).length)continue;G.push(o);g.set(p.i,o);g.set(p.j,o)}
+    else if(gi==null||gj==null){const o=gi||gj,k=gi==null?p.i:p.j;if(o.m.length>=5||kidsOf(W[k].a).length&&o.m.some(x=>kidsOf(W[x].a).length))continue;
+      if(!o.m.every(x=>pairs.some(q=>(q.i===x&&q.j===k)||(q.j===x&&q.i===k))))continue;o.m.push(k);p.sh.forEach(x=>o.sh.add(x));g.set(k,o)}}
+  return G.map(o=>{const A=o.m.map(x=>W[x].a).sort((a,b)=>(a.n||0)-(b.n||0)),main=A.find(a=>kidsOf(a).length)||A[0];return {acts:A,main:main.id,fixed:kidsOf(main).length>0,why:[...o.sh].slice(0,5).join(", ")}})}
+function drawGroups(){const G=S.sug||[];
+  $("gIntro").textContent=G.length?"These open actions look like they belong together. For each group, choose the main action, tick the ones to move under it as sub-actions, then confirm. Numbers change (for example 6 becomes 3.1) and the update log follows. Anything left unticked stays as it is.":"No open main actions look alike right now. To group by hand, open an action and choose its main action under “Sub-action of”.";
+  $("gGo").hidden=!G.length;
+  $("gList").innerHTML=G.map((x,gi)=>`<div class="gsug" data-g="${gi}"><div class="gh"><span>Group ${gi+1}</span><small>Shared: ${esc(x.why)}</small></div>`+x.acts.map(a=>{const k=kidsOf(a).length,isMain=a.id===x.main;
+    return `<div class="gr"><label><input type="radio" name="gm${gi}" value="${esc(a.id)}"${isMain?" checked":""}${x.fixed&&!isMain?" disabled":""}> Main</label><label><input type="checkbox" value="${esc(a.id)}"${isMain?" disabled":" checked"}> Sub</label><div><b>${esc(a.n)}</b>${esc(a.item)}<span>${esc([a.cat,owners(a).join(", "),k?cnt(k,"sub-action")+" already":""].filter(Boolean).join(" · "))}</span></div></div>`}).join("")+"</div>").join("")}
+$("grpBtn").addEventListener("click",()=>{if(!S.canEdit)return;S.sug=suggest();$("gpErr").hidden=true;drawGroups();$("grp").showModal()});
+$("gList").addEventListener("change",e=>{const r=e.target.closest('input[type=radio]');if(!r)return;const box=r.closest(".gsug"),x=S.sug[+box.dataset.g];x.main=r.value;
+  box.querySelectorAll("input[type=checkbox]").forEach(c=>{const m=c.value===x.main;if(m)c.checked=false;else if(c.disabled)c.checked=true;c.disabled=m})});
+$("gGo").addEventListener("click",async()=>{if(!S.canEdit||!S.sug)return;const {Fs,fs}=S.fb,b=Fs.writeBatch(fs),err=$("gpErr");err.hidden=true;let moved=0;
+  document.querySelectorAll("#gList .gsug").forEach(box=>{const x=S.sug[+box.dataset.g],main=x.acts.find(a=>a.id===x.main);if(!main||parentOf(main))return;let n=nextSub(main);
+    box.querySelectorAll("input[type=checkbox]:checked").forEach(c=>{const a=x.acts.find(y=>y.id===c.value);if(!a||a.id===main.id||kidsOf(a).length||parentOf(a))return;
+      b.set(Fs.doc(fs,"atrk",a.id),actDoc({...a,par:main.id,n}));relabel(b,label(a),main.n+"."+n);n++;moved++})});
+  if(!moved){err.textContent="Tick at least one action to move under a main action.";err.hidden=false;return}
+  $("gGo").disabled=true;
+  try{await b.commit();$("grp").close();toast(cnt(moved,"action")+" moved under a main action as sub-actions")}catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("gGo").disabled=false}});
+
+/* ---------- update log ---------- */
+function openLog(id){
+  if(!S.canEdit)return;const l=id?S.logs.find(x=>x.id===id):null;if(id&&!l)return;S.curLog=l||{id:null};
+  $("lTitle").textContent=l?"Edit update":"Add update";$("gDate").value=l?l.date:todayIso();$("gText").value=l?l.text:"";$("gBy").value=l?l.who||"":S.myName;
+  const cur=l?String(l.n):"",A=sortedActs();
+  $("gAct").innerHTML=`<option value="">General</option>`+A.map(a=>`<option value="${esc(label(a))}"${label(a)===cur?" selected":""}>${esc(label(a)+" · "+a.item)}</option>`).join("")+(cur&&!A.some(a=>label(a)===cur)?`<option selected>${esc(cur)}</option>`:"");
+  $("gDel").hidden=!(S.isAdmin&&l);$("gDel").textContent="Delete";delete $("gDel").dataset.sure;$("gErr").hidden=true;$("lg").showModal()}
+$("gSave").addEventListener("click",async()=>{const l=S.curLog,err=$("gErr");if(!l||!S.canEdit)return;err.hidden=true;
+  if(!str($("gText").value)){err.textContent="Enter the update.";err.hidden=false;$("gText").focus();return}
+  $("gSave").disabled=true;
+  try{await S.fb.Fs.setDoc(S.fb.Fs.doc(S.fb.fs,"atrklog",l.id||newId()),logDoc({date:$("gDate").value,n:$("gAct").value,text:$("gText").value,who:$("gBy").value}));$("lg").close();toast("Saved")}
+  catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("gSave").disabled=false}});
+$("gDel").addEventListener("click",async()=>{const l=S.curLog,b=$("gDel");if(!l||!l.id||!S.isAdmin)return;
+  if(!b.dataset.sure){b.dataset.sure="1";b.textContent="Select again to delete";return}
+  try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"atrklog",l.id));$("lg").close();toast("Update deleted")}catch(e){$("gErr").textContent=saveErr(e);$("gErr").hidden=false}});
+
+/* ---------- site name (admins) ---------- */
+$("siteBtn").addEventListener("click",()=>{$("sName").value=S.site;$("sErr").hidden=true;$("site").showModal()});
+$("sSave").addEventListener("click",async()=>{if(!S.isAdmin)return;
+  try{await S.fb.Fs.setDoc(S.fb.Fs.doc(S.fb.fs,"atrkcfg","settings"),{site:str($("sName").value,80),by:S.authUser.uid,at:Date.now()});$("site").close();toast("Saved")}
+  catch(e){$("sErr").textContent=saveErr(e);$("sErr").hidden=false}});
+
+/* ---------- Excel import ----------
+   Reads the Inventory Action Tracker workbook: the sheet with an "Action Item" heading is the action list, the sheet with "Date" and
+   "Update" headings is the log, and the cell after "Site:" is the site name. Columns are found by heading, so their order can change. */
+function xDate(v){
+  if(typeof v==="number"&&v>20000&&v<80000)return new Date(Math.round((v-25569)*864e5)).toISOString().slice(0,10);
+  const s=String(v==null?"":v).trim();let m=s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);if(m)return m[1]+"-"+p2(m[2])+"-"+p2(m[3]);
+  m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);return m?(m[3].length===2?"20"+m[3]:m[3])+"-"+p2(m[1])+"-"+p2(m[2]):""}
+function xPct(v){if(typeof v==="number")return Math.max(0,Math.min(100,Math.round(v<=1?v*100:v)));const n=parseFloat(String(v).replace("%",""));return isNaN(n)?0:Math.max(0,Math.min(100,Math.round(n)))}
+const xPick=(list,v)=>list.find(x=>norm(x)===norm(v))||"";
+const cnt=(n,w)=>n+" "+w+(n===1?"":"s");
+const xText=v=>String(v==null?"":v).replace(/\r\n?/g,"\n").trim();
+function parseBook(bytes){
+  const wb=XLSX.read(bytes,{type:"array"}),out={acts:[],logs:[],site:"",sheet:""};
+  for(const name of wb.SheetNames){
+    const g=XLSX.utils.sheet_to_json(wb.Sheets[name],{header:1,raw:true,defval:""});
+    const hi=g.findIndex(r=>r.some(c=>norm(c)==="action item"));
+    if(hi>=0&&!out.sheet){
+      out.sheet=name;const H=g[hi].map(norm),col=k=>H.findIndex(h=>h.startsWith(k)),C={n:col("#"),cat:col("category"),item:col("action item"),det:col("details"),own:col("owner"),freq:col("frequency"),pri:col("priority"),rank:col("order"),
+        start:col("start"),due:col("due"),status:col("status"),pct:col("% complete"),notes:col("notes")},v=(r,k)=>C[k]<0?"":r[C[k]];
+      for(const r of g.slice(0,hi)){const i=r.findIndex(c=>/^site:?$/.test(norm(c)));if(i>=0){const t=xText(r.slice(i+1).find(c=>xText(c))||"").slice(0,80);out.site=/^last updated/i.test(t)?"":t;break}}
+      for(const r of g.slice(hi+1)){const item=xText(v(r,"item")).replace(/^↳\s*/,"");if(!item)continue;const n=parseInt(v(r,"n"),10),sub=xText(v(r,"n")).match(/^(\d+)\.(\d+)$/);
+        // "2.1" in the # column is the first sub-action of action 2.
+        out.acts.push({n:sub?+sub[2]:n>0?n:0,pn:sub?+sub[1]:0,cat:xText(v(r,"cat")),item,det:xText(v(r,"det")),own:xText(v(r,"own")),freq:xPick(FREQ,v(r,"freq")),pri:xPick(LEVELS,v(r,"pri")),rank:C.rank<0?-1:Math.max(0,parseInt(v(r,"rank"),10)||0),start:xDate(v(r,"start")),due:xDate(v(r,"due")),
+          status:xPick(STATUS.map(s=>s[0]),v(r,"status"))||"Not Started",pct:xPct(v(r,"pct")),notes:xText(v(r,"notes"))})}
+      continue}
+    const li=g.findIndex(r=>r.some(c=>norm(c)==="update")&&r.some(c=>norm(c)==="date"));
+    if(li>=0){const H=g[li].map(norm),cD=H.indexOf("date"),cN=H.findIndex(h=>h.startsWith("action")),cT=H.indexOf("update"),cW=H.findIndex(h=>h.startsWith("updated by"));
+      for(const r of g.slice(li+1)){const text=xText(r[cT]);if(!text)continue;out.logs.push({date:xDate(r[cD])||todayIso(),n:cN<0?"":xText(r[cN]).slice(0,10),text,who:cW<0?"":xText(r[cW])})}}
+  }
+  return out}
+// The workbook's Priority column holds the priority the page worked out. If it still says what the page would say, the importance
+// set on the action is kept; if someone changed it in Excel, that becomes the importance (Critical is stored as High).
+const impPri=(a,old)=>old&&a.pri===(prio(old).lvl||old.pri||"")?old.pri||"":a.pri==="Critical"?"High":a.pri;
+function planImport(bk){
+  const byN=new Map(topActs().map(a=>[a.n,a]));let next=Math.max(0,...byN.keys(),...bk.acts.filter(a=>!a.pn).map(a=>a.n));
+  const seen=new Set(),first=new Map(),acts=[],row=(a,n,par,old)=>({...a,n,par,pri:impPri(a,old),rank:a.rank<0?(old&&old.rank)||0:a.rank,id:old?old.id:newId(),isNew:!old});
+  for(const a of bk.acts){if(a.pn)continue;let n=a.n;if(!n||seen.has(n))n=++next;seen.add(n);const r=row(a,n,"",byN.get(n));if(a.n&&!first.has(a.n))first.set(a.n,r);acts.push(r)}
+  const used=new Map();
+  for(const a of bk.acts){if(!a.pn)continue;const p=first.get(a.pn)||byN.get(a.pn);
+    if(!p){acts.push(row(a,++next,"",null));continue}
+    const kids=S.K.get(p.id)||[],u=used.get(p.id)||new Set();used.set(p.id,u);let n=a.n;if(!n||u.has(n))n=Math.max(0,...u,...kids.map(k=>k.n||0))+1;u.add(n);
+    acts.push(row(a,n,p.id,kids.find(k=>k.n===n)))}
+  const have=new Set(S.logs.map(l=>[l.date,l.n,l.text].join("|"))),logs=bk.logs.filter(l=>{const k=[l.date,l.n,l.text].join("|");if(have.has(k))return false;have.add(k);return true});
+  return {acts,logs,site:bk.site,skipped:bk.logs.length-logs.length}}
+$("file").addEventListener("change",async e=>{const f=e.target.files[0];e.target.value="";if(!f||!S.canEdit)return;
+  let bk;try{bk=parseBook(new Uint8Array(await f.arrayBuffer()))}catch(_){toast("Couldn’t read that file. Choose the Inventory Action Tracker workbook (.xlsx).");return}
+  if(!bk.sheet){toast("That workbook has no sheet with an “Action Item” heading, so there is nothing to import.");return}
+  const p=S.pending=planImport(bk),nNew=p.acts.filter(a=>a.isNew).length;
+  $("iList").innerHTML=[`<b>${esc(f.name)}</b>`,`${cnt(p.acts.length,"action")} on the “${esc(bk.sheet)}” sheet: ${nNew} new, ${p.acts.length-nNew} already in the tracker`,
+    `${cnt(p.logs.length,"update log line")} to add`+(p.skipped?` (${p.skipped} already here)`:""),p.site&&p.site!==S.site&&S.isAdmin?`Site name: ${esc(p.site)}`:""].filter(Boolean).map(x=>`<li>${x}</li>`).join("");
+  $("iErr").hidden=true;$("iGo").disabled=!(p.acts.length||p.logs.length);$("imp").showModal()});
+$("iGo").addEventListener("click",async()=>{const p=S.pending;if(!p||!S.canEdit)return;const {Fs,fs}=S.fb;$("iGo").disabled=true;
+  const W=[...p.acts.map(a=>[Fs.doc(fs,"atrk",a.id),actDoc(a)]),...p.logs.map(l=>[Fs.doc(fs,"atrklog",newId()),logDoc(l)])];
+  if(p.site&&p.site!==S.site&&S.isAdmin)W.push([Fs.doc(fs,"atrkcfg","settings"),{site:p.site,by:S.authUser.uid,at:Date.now()}]);
+  try{for(let i=0;i<W.length;i+=400){const b=Fs.writeBatch(fs);W.slice(i,i+400).forEach(w=>b.set(w[0],w[1]));await b.commit()}
+    S.pending=null;$("imp").close();toast(`Imported ${cnt(p.acts.length,"action")} and ${cnt(p.logs.length,"update log line")}`)}
+  catch(e){$("iErr").textContent=saveErr(e);$("iErr").hidden=false}finally{$("iGo").disabled=false}});
+
+/* ---------- Excel export ----------
+   The export is the original workbook, not a plain table: the blank copy in /templates keeps the logo, styles, totals formulas, colour
+   rules, dropdowns, frozen panes and print setup, and the action and log rows are written into it. The sheets are stretched when there
+   are more rows than the workbook had (22 actions, 50 log lines). */
+const xs=s=>String(s).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const cT=(ref,s,v)=>v===""||v==null?`<c r="${ref}" s="${s}"/>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${xs(v)}</t></is></c>`;
+const cN=(ref,s,v)=>v===""||v==null?`<c r="${ref}" s="${s}"/>`:`<c r="${ref}" s="${s}"><v>${v}</v></c>`;
+const serial=d=>isIso(d)?dayNo(d)+25569:"";
+const X_ROW=[24,23,29,25,30,23,23,26,26,23,27,28,25],X_EVEN=[6,7,8,9,7,10,10,11,11,10,12,13,9],X_ODD=[14,15,16,17,15,18,18,19,19,18,20,21,17];
+async function buildXlsx(tplBytes,A,L,site){
+  const zip=await JSZip.loadAsync(tplBytes),rd=n=>zip.file(n).async("string"),today=dayNo(todayIso())+25569;
+  const last=Math.max(32,10+A.length),lastLog=Math.max(57,7+L.length),m=summary(A);
+  const rows=[];
+  for(let r=11;r<=last;r++){const a=A[r-11],st=a?X_ROW:r%2?X_ODD:X_EVEN,f=`<f>IF(OR(I${r}="",J${r}="Complete",J${r}="Cancelled"),"",I${r}-TODAY())</f>`,d=a?daysLeft(a):null;
+    rows.push(`<row r="${r}" spans="1:13">`+(a?[cT("A"+r,st[0],label(a)),cT("B"+r,st[1],a.cat),cT("C"+r,st[2],(parentOf(a)?"    ↳ ":"")+a.item),cT("D"+r,st[3],a.det),cT("E"+r,st[4],owners(a).join("\n")),cT("F"+r,st[5],a.freq),cT("G"+r,st[6],prio(a).lvl||a.pri),
+      cN("H"+r,st[7],serial(a.start)),cN("I"+r,st[8],serial(a.due)),cT("J"+r,st[9],a.status),cN("K"+r,st[10],pctOf(a)/100)].join(""):"ABCDEFGHIJK".split("").map((c,i)=>`<c r="${c+r}" s="${st[i]}"/>`).join(""))
+      +(d==null?`<c r="L${r}" s="${st[11]}" t="str">${f}<v></v></c>`:`<c r="L${r}" s="${st[11]}">${f}<v>${d}</v></c>`)+(a?cT("M"+r,st[12],a.notes)+cN("N"+r,st[0],posOf(a)||""):`<c r="M${r}" s="${st[12]}"/><c r="N${r}" s="${st[0]}"/>`)+"</row>")}
+  let s1=await rd("xl/worksheets/sheet1.xml");const a1=s1.indexOf('<row r="11"'),b1=s1.indexOf("</sheetData>");
+  if(a1<0||b1<0)throw new Error("template");
+  const grow=(s,cols,from,to)=>s.replace(new RegExp("(\\$?["+cols+"]\\$?)"+from+"\\b","g"),"$1"+to),val=(s,ref,v)=>s.replace(new RegExp('(<c r="'+ref+'" [^>]*><f[^>]*>[^<]*</f>)<v>[^<]*</v>'),"$1<v>"+v+"</v>");
+  let head=grow(s1.slice(0,a1),"A-M",32,last),tail=grow(s1.slice(b1),"A-M",32,last).replace('"High,Medium,Low"','"Critical,High,Medium,Low"');
+  head=head.replace('<c r="E4" s="2"/>',cT("E4",2,site));
+  // Column N, after the workbook's own columns, is the order to complete.
+  const h10=/(<c r="M10"[^>]*>(?:<v>[^<]*<\/v>)?<\/c>|<c r="M10"[^>]*\/>)/;if(!h10.test(head))throw new Error("template");
+  head=head.replace(h10,"$1"+cT("N10",5,"Order")).replace("</cols>",'<col min="14" max="14" width="8" customWidth="1"/></cols>').replace(/(<dimension ref="A\d+:)M/,"$1N");
+  tail=tail.replace(/(<autoFilter ref="A10:)M/,"$1N");
+  [["I4",today],["A8",m.total],["C8",m.ns],["D8",m.ip],["E8",m.co],["G8",m.hold],["I8",m.late],["K8",m.pct/100]].forEach(x=>{head=val(head,x[0],x[1])});
+  zip.file("xl/worksheets/sheet1.xml",head+rows.join("")+tail);
+  const lrows=[];
+  for(let r=8;r<=lastLog;r++){const l=L[r-8];lrows.push(`<row r="${r}" spans="1:4">`+(l?cN("A"+r,11,serial(l.date))+cT("B"+r,6,String(l.n||""))+cT("C"+r,9,l.text)+cT("D"+r,10,l.who):`<c r="A${r}" s="11"/><c r="B${r}" s="6"/><c r="C${r}" s="9"/><c r="D${r}" s="10"/>`)+"</row>")}
+  const s2=await rd("xl/worksheets/sheet2.xml"),a2=s2.indexOf('<row r="8"'),b2=s2.indexOf("</sheetData>");
+  if(a2<0||b2<0)throw new Error("template");
+  zip.file("xl/worksheets/sheet2.xml",grow(s2.slice(0,a2),"A-D",57,lastLog)+lrows.join("")+grow(s2.slice(b2),"A-D",57,lastLog));
+  zip.file("xl/workbook.xml",grow(await rd("xl/workbook.xml"),"A-M",32,last).replace(/(\$A\$10:\$)M(\$)/,"$1N$2"));
+  return zip.generateAsync({type:"blob",mimeType:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",compression:"DEFLATE"})}
+$("xlsBtn").addEventListener("click",async()=>{const b=$("xlsBtn");if(!S.acts||b.disabled)return;b.disabled=true;
+  try{const r=await fetch(TEMPLATE);if(!r.ok)throw new Error("template");
+    const blob=await buildXlsx(await r.arrayBuffer(),sortedActs(),sortedLogs(),S.site),a=document.createElement("a");
+    a.href=URL.createObjectURL(blob);a.download="CEVA_Inventory_Action_Tracker_"+todayIso()+".xlsx";document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);toast("Excel workbook downloaded")}
+  catch(_){toast("Couldn’t build the workbook. Check the connection and try again.")}finally{b.disabled=false}});
+
+/* ---------- controls ---------- */
+$("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b){S.view=b.dataset.v;render()}});
+$("stChips").addEventListener("click",e=>{const b=e.target.closest("button[data-st]");if(b){S.st=b.dataset.st;render()}});
+$("fCat").addEventListener("change",e=>{S.cat=e.target.value;render()});$("fOwn").addEventListener("change",e=>{S.own=e.target.value;render()});
+let qT;$("q").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;render()},150)});
+$("tAct").addEventListener("click",e=>{const th=e.target.closest("th[data-s]");if(th){const k=th.dataset.s;if(S.sort===k)S.dir=-S.dir;else{S.sort=k;S.dir=1}render();return}
+  const tr=e.target.closest("tr[data-id]"),ob=e.target.closest("button[data-ord]");if(tr&&ob){moveRank(tr.dataset.id,ob.dataset.ord);return}if(tr)openAct(tr.dataset.id)});
+$("tLog").addEventListener("click",e=>{const tr=e.target.closest("tr[data-id]");if(tr)openLog(tr.dataset.id)});
+$("newBtn").addEventListener("click",()=>openAct(null));$("logBtn").addEventListener("click",()=>openLog(null));
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canLoad=S.canEdit=S.isAdmin=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"tracker",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canLoad=S.canEdit=role==="supervisor"||role==="admin";S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
+      if(first){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

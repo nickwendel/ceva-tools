@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Task Release Times</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, section tabs with the number of weeks to average, then card panels: charts by hour, weekday by hour heat maps and tables. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+.chips{display:flex;flex-wrap:wrap;gap:.45em}
+.hint{color:var(--muted);margin:0 0 1em;font-size:.92em}
+.find{margin:0;padding-left:1.3em;display:flex;flex-direction:column;gap:.6em;line-height:1.5;max-width:125ch}
+.find b{color:var(--fg)}.find li{color:var(--muted)}
+table.heat td,table.heat th{padding:.42em .3em;text-align:center;font-size:.86em}
+table.heat th:first-child,table.heat td:first-child{text-align:left;padding-left:.7em}
+td.hc{min-width:2.9em;border-bottom:1px solid var(--card);border-right:1px solid var(--card);color:var(--fg)}
+tr.first td{border-top:1px solid var(--line-light)}
+td.warnc{color:var(--warn);font-weight:700}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Task release times</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>release-times/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Task release times</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <button type="button" class="btn" id="refresh">Refresh</button>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <div class="navrow">
+    <div class="views" role="tablist" aria-label="Sections" id="views"></div>
+    <div class="range"><div class="segm" id="rangeBtns" role="group" aria-label="Weeks to average"></div></div>
+  </div>
+  <div class="msg" id="msg" hidden style="margin-top:1em"></div>
+  <div id="empty" class="empty" hidden style="margin-top:1.2em"><strong>No release times are loaded yet</strong><span>Load the SAP warehouse task export on the <a href="../data/" style="color:var(--info)">Data upload</a> page. Every load fills this tool in along with the others. Load the year's export once to build the history.</span></div>
+  <div id="body">
+    <!-- overview -->
+    <div data-view="overview">
+      <dl class="b-stats" id="kpis"></dl>
+      <div class="panels" style="margin-top:1em">
+        <section class="b-panel"><header class="p-head"><h2>What the data shows</h2><span class="p-page" id="fHint"></span></header><div class="p-body"><ol class="find" id="findings"></ol></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Key numbers by functional area</h2><span class="p-page">Average weekday, Monday to Friday</span></header><div class="p-body scroll"><table id="tKey"></table></div></section>
+      </div>
+    </div>
+    <!-- by hour -->
+    <div data-view="hour" hidden>
+      <div class="bar"><div class="chips" id="areaChips"></div></div>
+      <div class="bar" style="margin-top:-.4em"><div class="chips" id="dayChips"></div></div>
+      <div class="panels">
+        <section class="b-panel"><header class="p-head"><h2 id="hHour">Released, confirmed and open by hour</h2><span class="p-page">Average per day worked</span></header><div class="p-body"><div id="chHour"></div><div class="legend" id="lgHour"></div></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Associates confirming tasks by hour</h2><span class="p-page">People who confirmed at least one task in the hour</span></header><div class="p-body"><div id="chAct"></div></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Hour by hour</h2></header><div class="p-body scroll"><table id="tHour"></table></div></section>
+      </div>
+    </div>
+    <!-- heat maps -->
+    <div data-view="heat" hidden>
+      <div class="bar"><div class="chips" id="measChips"></div></div>
+      <p class="hint" id="heatHint"></p>
+      <div class="panels" id="heats"></div>
+    </div>
+    <!-- shifts -->
+    <div data-view="shift" hidden>
+      <div class="panels" style="margin-top:1.2em">
+        <section class="b-panel"><header class="p-head"><h2>Work released and confirmed by shift</h2><span class="p-page">Per day worked, every day</span></header><div class="p-body scroll"><table id="tShift"></table></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Tasks released by weekday</h2><span class="p-page">Per day worked</span></header><div class="p-body scroll"><table id="tWdRel"></table></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Tasks confirmed by weekday</h2><span class="p-page">Per day worked</span></header><div class="p-body scroll"><table id="tWdCon"></table></div></section>
+      </div>
+    </div>
+    <!-- release to confirm -->
+    <div data-view="lag" hidden>
+      <div class="bar"><div class="chips" id="lagChips"></div></div>
+      <div class="panels">
+        <section class="b-panel"><header class="p-head"><h2 id="hLag">Time from release to confirm</h2><span class="p-page">By the hour the task was released</span></header><div class="p-body scroll"><table id="tLag"></table></div></section>
+      </div>
+    </div>
+    <!-- waves -->
+    <div data-view="waves" hidden>
+      <div class="panels" style="margin-top:1.2em">
+        <section class="b-panel"><header class="p-head"><h2>Pick waves by release hour</h2><span class="p-count" id="cWaves"></span></header><div class="p-body scroll"><table id="tWaveHr"></table></div></section>
+        <section class="b-panel"><header class="p-head"><h2>Every wave, newest first</h2><span class="p-page" id="waveHint"></span></header><div class="p-body scroll"><table id="tWaves"></table></div></section>
+      </div>
+    </div>
+    <div class="note" id="note"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="../assets/sap-export.js"></script>
+<script type="module">
+/* Task release times: when work is released and when it is confirmed, by functional area, hour, weekday and shift.
+   Reads reldays/{date} (written by ../assets/sap-export.js on every load of the SAP warehouse task export; counts only, no
+   names) for the chosen number of weeks ending on the newest loaded day, and the saved cycle count lines (cchist) for the
+   cycle count area. Everything is an average per day worked: a date counts as worked when it has at least MIN_DAY task events. */
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const AREAS=SapExport.REL_AREAS,QUEUED=SapExport.REL_QUEUED,BINS=SapExport.REL_BINS,shiftOf=SapExport.relShift,CC=AREAS.indexOf("Cycle counts"),ALL=-1;
+const SHIFTS=["1st shift (6:00 to 14:59)","2nd shift (15:00 to 23:59)","Overnight (0:00 to 5:59)"],SH_SHORT=["1st shift","2nd shift","Overnight"];
+const DOW=["Mon","Tue","Wed","Thu","Fri","Sat","Sun"],DOWL=["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"];
+const MIN_DAY=50,ODD_X=10,ODD_MIN=500,MAXWAVES=250;
+const VIEWS=[["overview","Overview"],["hour","By hour"],["heat","Heat maps"],["shift","Shifts and weekdays"],["lag","Release to confirm"],["waves","Waves"]];
+const RANGES=[[4,"4 weeks"],[8,"8 weeks"],[13,"13 weeks"],[26,"26 weeks"],[0,"All"]];
+const MEAS=[["rel","Released"],["con","Confirmed"],["open","Open work"],["act","Associates"]];
+const S={docs:new Map(),cc:null,ccState:"",newest:null,weeks:13,view:"overview",area:2,dsel:"wk",meas:"rel",lagArea:2,R:null,loading:false,
+  fb:null,authUser:null,role:null,myName:"",pendingReq:null,unsubs:[],seenAt:0};
+const $=id=>document.getElementById(id),nf=n=>Math.round(n).toLocaleString("en-US"),p2=n=>String(n).padStart(2,"0");
+const f1=x=>x==null||!isFinite(x)?"":x>=100?nf(x):(Math.round(x*10)/10).toLocaleString("en-US",{minimumFractionDigits:1,maximumFractionDigits:1});
+const pc=x=>x==null||!isFinite(x)?"":Math.round(x*100)+"%",hr=h=>h+":00";
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const iso=n=>new Date(n*86400000).toISOString().slice(0,10),dnum=s=>Math.round(Date.parse(s+"T00:00:00Z")/86400000),wd=n=>(((n+3)%7)+7)%7;
+const mdy=s=>String(s||"").replace(/(\d+)-(\d+)-(\d+)/,"$2/$3/$1"),tsFmt=t=>{const d=new Date(t*1000);return p2(d.getUTCMonth()+1)+"/"+p2(d.getUTCDate())+" "+p2(d.getUTCHours())+":"+p2(d.getUTCMinutes())};
+const when=t=>{if(!t)return "";const d=new Date(t);return p2(d.getMonth()+1)+"/"+p2(d.getDate())+"/"+d.getFullYear()+" "+p2(d.getHours())+":"+p2(d.getMinutes())};
+const z24=()=>new Array(24).fill(0),sum=a=>a.reduce((t,x)=>t+x,0),grid=()=>Array.from({length:7},z24);
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
+
+/* ---------- data ---------- */
+function stopData(){S.unsubs.forEach(u=>u());S.unsubs=[];S.docs=new Map();S.cc=null;S.ccState="";S.newest=null;S.R=null;S.seenAt=0}
+function startData(){
+  const {Fs,fs}=S.fb;
+  /* one small listener on the newest day: when a load lands, the page reads the days again by itself */
+  S.unsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs,"reldays"),Fs.orderBy("date","desc"),Fs.limit(1)),snap=>{
+    const d=snap.docs.length?snap.docs[0].data():null;S.newest=d?{date:d.date,at:+d.at||0,file:str(d.file,80),byName:str(d.byName,40)}:false;
+    if(!d){S.docs=new Map();render();return}
+    const key=d.date+"|"+d.at;if(key!==S.seenAt){S.seenAt=key;fetchDays()}
+  },e=>fail(e)));
+  loadCounts();
+}
+function fail(e){const m=$("msg");m.hidden=false;m.textContent=CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused to read the release times. Either your user group has no access to this tool, or the latest security rules have not been published yet.":"The release times could not be read. Check the connection, then select Refresh."}
+async function fetchDays(){
+  if(!S.newest||S.loading)return;S.loading=true;render();
+  const {Fs,fs}=S.fb,end=S.newest.date,from=S.weeks?iso(dnum(end)-S.weeks*7):"0000";
+  try{const snap=await Fs.getDocs(Fs.query(Fs.collection(fs,"reldays"),Fs.where("date",">=",from),Fs.orderBy("date")));
+    const m=new Map();snap.forEach(x=>{const d=x.data();try{m.set(d.date,{n:+d.n||0,rows:JSON.parse(d.rows)})}catch(_){}});
+    S.docs=m;$("msg").hidden=true}
+  catch(e){fail(e)}
+  S.loading=false;S.R=null;render()}
+/* The cycle count area comes from the count lines the cycle count resolution tool keeps. Without access to them the area is left out. */
+async function loadCounts(){
+  const {Fs,fs}=S.fb;S.ccState="wait";
+  try{const o=await Fs.getDoc(Fs.doc(fs,"cchist","current"));
+    if(!o.exists()){S.ccState="none";S.cc=null}
+    else{const j=await SapExport.readCountLines({Fs,fs},o.data());
+      S.cc=j.lines.filter(l=>l[9]>=0&&j.counters[l[4]]&&l[8]!=="ACTI"&&l[8]!=="DELE").map(l=>[l[9],l[4]]);S.ccState="ok"}}
+  catch(e){S.cc=null;S.ccState=e&&e.code==="permission-denied"?"denied":"error"}
+  S.R=null;render()}
+
+/* ---------- the numbers ----------
+   R.g[measure][area] is a weekday x hour grid of totals over the period (open work and associates are totals too, divided by
+   days worked when shown). Area ALL (-1) adds the areas up; its associates count each person once whatever they worked on. */
+function calc(){
+  const dates=[...S.docs.keys()].sort();if(!dates.length)return null;
+  /* the newest day is left out while it looks like a part day: nothing confirmed from 20:00 on */
+  const lastD=dates[dates.length-1],lastRows=S.docs.get(lastD).rows||{},lateWork=Object.values(lastRows.a||{}).some(x=>(x.c||[]).slice(20).some(v=>v>0)),part=!lateWork&&dates.length>1;
+  const end=dnum(lastD)-(part?1:0),start=S.weeks?end-S.weeks*7+1:dnum(dates[0]);
+  const inR=n=>n>=start&&n<=end,ids=AREAS.map((_,i)=>i);
+  /* per date and area */
+  const D=new Map(),day=n=>{let o=D.get(n);if(!o){o={a:{},all:null,ev:0};D.set(n,o)}return o},ar=(o,a)=>o.a[a]||(o.a[a]={rel:z24(),con:z24(),open:z24(),act:z24(),us:[0,0,0],ud:0});
+  const lag={},waves=new Map();
+  for(const [ds,doc] of S.docs){const n=dnum(ds);if(!inR(n))continue;const rows=doc.rows||{},o=day(n);
+    for(const k in rows.a||{}){const a=+k,x=rows.a[k],A=ar(o,a);
+      (x.c||[]).forEach((v,h)=>{A.con[h]+=v;o.ev+=v});(x.u||[]).forEach((v,h)=>A.act[h]+=v);(x.us||[]).forEach((v,i)=>A.us[i]+=v);A.ud+=x.ud||0;
+      for(const b in x.r||{}){const m=n-b;if(!inR(m))continue;const B=ar(day(m),a);x.r[b].forEach((v,h)=>{B.rel[h]+=v;day(m).ev+=v})}
+      for(const b in x.o||{}){const m=n-b;if(!inR(m))continue;const B=ar(day(m),a);x.o[b].forEach((v,h)=>B.open[h]+=v)}
+      for(const h in x.l||{}){const L=(lag[a]||(lag[a]={}))[h]||(lag[a][h]=new Array(3+BINS+1).fill(0));x.l[h].forEach((v,i)=>L[i]+=v)}}
+    if(rows.all)o.all={act:(rows.all.u||z24()).slice(),us:(rows.all.us||[0,0,0]).slice(),ud:rows.all.ud||0};
+    for(const w of rows.w||[]){const x=waves.get(w[0]);if(!x)waves.set(w[0],w.slice());else{x[1]=Math.min(x[1],w[1]);x[2]+=w[2];x[3]=Math.max(x[3],w[3]);x[4]+=w[4];x[5]=Math.max(x[5],w[5])}}}
+  /* days worked, from the task areas only */
+  const work=[...D].filter(([n,o])=>o.ev>=MIN_DAY).map(x=>x[0]).sort((a,b)=>a-b),isWork=new Set(work),days=new Array(7).fill(0);work.forEach(n=>days[wd(n)]++);
+  /* cycle counts, on the days worked they cover */
+  let ccTo=-1,ccDays=null;
+  if(S.cc){const per=new Map();
+    for(const [ts,who] of S.cc){const n=Math.floor(ts/86400);if(n>ccTo)ccTo=n;if(!inR(n))continue;const h=Math.floor(ts%86400/3600);
+      let p=per.get(n);if(!p){p={con:z24(),u:new Map()};per.set(n,p)}p.con[h]++;let s=p.u.get(who);if(!s){s=new Set();p.u.set(who,s)}s.add(h)}
+    for(const [n,p] of per){const A=ar(day(n),CC);A.con=p.con;const sh=[new Set(),new Set(),new Set()];for(const [who,hs] of p.u)for(const h of hs){A.act[h]++;sh[shiftOf(h)].add(who)}A.us=sh.map(x=>x.size);A.ud=p.u.size}
+    ccDays=new Array(7).fill(0);work.forEach(n=>{if(n<=ccTo)ccDays[wd(n)]++})}
+  /* a day far above the area's normal day is left out of that area's averages */
+  const odd=[];
+  for(const a of ids){const v=work.map(n=>{const A=D.get(n).a[a];return A?sum(A.con):0}).filter(x=>x>0).sort((x,y)=>x-y);if(v.length<5)continue;const med=v[Math.floor(v.length/2)];
+    for(const n of work){const A=D.get(n).a[a];if(A&&sum(A.con)>=ODD_MIN&&sum(A.con)>ODD_X*med){odd.push({a,n,v:sum(A.con)});A.skip=true}}}
+  const g={rel:{},con:{},open:{},act:{}},sh={},wdd={};
+  const mk=a=>{for(const m in g)g[m][a]=grid();sh[a]=[0,1,2].map(()=>({rel:0,con:0,us:0}));wdd[a]=Array.from({length:7},()=>({rel:0,con:0,ud:0}))};
+  ids.concat(ALL).forEach(mk);
+  for(const n of work){const o=D.get(n),w=wd(n);
+    for(const a of ids){const A=o.a[a];if(!A||A.skip)continue;if(a===CC&&n>ccTo)continue;
+      for(let h=0;h<24;h++){const s=shiftOf(h);
+        for(const m of ["rel","con","open","act"]){g[m][a][w][h]+=A[m][h];if(m!=="act")g[m][ALL][w][h]+=A[m][h]}
+        sh[a][s].rel+=A.rel[h];sh[a][s].con+=A.con[h];sh[ALL][s].rel+=A.rel[h];sh[ALL][s].con+=A.con[h]}
+      A.us.forEach((v,i)=>sh[a][i].us+=v);wdd[a][w].rel+=sum(A.rel);wdd[a][w].con+=sum(A.con);wdd[a][w].ud+=A.ud;wdd[ALL][w].rel+=sum(A.rel);wdd[ALL][w].con+=sum(A.con)}
+    if(o.all){o.all.act.forEach((v,h)=>g.act[ALL][w][h]+=v);o.all.us.forEach((v,i)=>sh[ALL][i].us+=v);wdd[ALL][w].ud+=o.all.ud}}
+  const has=ids.filter(a=>sum(g.con[a].map(sum))+sum(g.rel[a].map(sum))>0);
+  return {start,end,part:part?lastD:null,work,days,ccDays,ccTo,g,sh,wdd,lag,odd,has,waves:[...waves.values()].sort((x,y)=>y[1]-x[1])}}
+const dd=(R,a)=>a===CC&&R.ccDays?R.ccDays:R.days;
+/* one row of 24 averages: sel is "wk" (Monday to Friday), "all" or a weekday number */
+function row(R,m,a,sel){const G=R.g[m][a],d=dd(R,a),ws=sel==="wk"?[0,1,2,3,4]:sel==="all"?[0,1,2,3,4,5,6]:[+sel],n=sum(ws.map(w=>d[w]));
+  return z24().map((_,h)=>n?sum(ws.map(w=>G[w][h]))/n:0)}
+const top=v=>v.indexOf(Math.max(...v));
+/* the wait a share q of the tasks stayed under, in hours, from the half hour counts */
+function quant(L,q){const n=L[0];if(!n)return null;let c=0;const t=q*n;for(let i=0;i<=BINS;i++){const v=L[3+i];if(c+v>=t){if(i===BINS)return BINS/2;return (i+(v?(t-c)/v:0))/2}c+=v}return BINS/2}
+const within=(L,hrs)=>{let c=0;for(let i=0;i<hrs*2;i++)c+=L[3+i];return L[0]?c/L[0]:null};
+const lagAll=(R,a)=>{const t=new Array(3+BINS+1).fill(0);for(const h in R.lag[a]||{})R.lag[a][h].forEach((v,i)=>t[i]+=v);return t};
+const hrs=x=>x==null?"":x>=BINS/2?"12+":f1(x);
+
+/* ---------- drawing ---------- */
+function lineChart(el,series,H){
+  const W=1100,pl=44,pr=14,pt=14,pb=30,max=Math.max(1,...series.flatMap(s=>s.v))*1.08,x=h=>pl+(W-pl-pr)*h/23,y=v=>pt+(H-pt-pb)*(1-v/max);
+  const step=max>400?100:max>200?50:max>80?20:max>40?10:max>16?5:max>8?2:1;let s=`<svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Line chart by hour of day">`;
+  for(let v=0;v<=max;v+=step)s+=`<line x1="${pl}" x2="${W-pr}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${pl-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+  for(const b of [6,15])s+=`<line x1="${x(b)}" x2="${x(b)}" y1="${pt}" y2="${H-pb}" stroke="var(--line-light)" stroke-dasharray="3 4"/>`;
+  for(let h=0;h<24;h++)s+=`<text x="${x(h)}" y="${H-10}" text-anchor="middle">${h}</text>`;
+  for(const q of series){s+=`<polyline fill="none" stroke="${q.c}" stroke-width="${q.w||2.4}" ${q.dash?'stroke-dasharray="6 5"':""} stroke-linejoin="round" points="${q.v.map((v,h)=>x(h)+","+y(v)).join(" ")}"/>`;
+    s+=q.v.map((v,h)=>`<circle cx="${x(h)}" cy="${y(v)}" r="2.6" fill="${q.c}"><title>${esc(q.n)}, ${hr(h)}: ${f1(v)}</title></circle>`).join("")}
+  el.innerHTML=s+"</svg>"}
+const RGB={rel:"226,35,26",con:"61,159,232",open:"232,163,61",act:"47,191,113"};
+function heatTable(R,m,a){
+  const d=dd(R,a),rows=[0,1,2,3,4,5,6].map(w=>({n:DOW[w],k:d[w],v:d[w]?R.g[m][a][w].map(x=>x/d[w]):null})).concat({n:"Mon to Fri",k:sum(d.slice(0,5)),v:row(R,m,a,"wk"),t:1});
+  const max=Math.max(.0001,...rows.flatMap(r=>r.v||[0])),tot=m==="rel"||m==="con";
+  return `<table class="heat"><thead><tr><th class="t">Weekday</th><th>Days</th>${z24().map((_,h)=>`<th>${h}</th>`).join("")}${tot?"<th>Day</th>":""}</tr></thead><tbody>`
+    +rows.map(r=>`<tr class="${r.t?"tot":""}"><td class="t">${r.n}</td><td>${r.k}</td>${r.v?r.v.map(x=>`<td class="hc" style="background:rgba(${RGB[m]},${(x/max*.85).toFixed(3)})">${x>=.05?f1(x):""}</td>`).join(""):'<td colspan="24" class="t" style="color:var(--faint)">Not worked</td>'}${tot?`<td class="n">${r.v?f1(sum(r.v)):""}</td>`:""}</tr>`).join("")+"</tbody></table>"}
+const chips=(el,list,cur)=>{el.innerHTML=list.map(([k,n])=>`<button type="button" class="tab" data-k="${k}" aria-pressed="${String(k)===String(cur)}">${esc(n)}</button>`).join("")};
+const name=a=>a===ALL?"All areas":AREAS[a];
+
+function findings(R){
+  const out=[],has=a=>R.has.includes(a),W=2,P=1,RC=0,share=(a,s,k)=>{const t=sum(R.sh[a].map(x=>x[k]));return t?R.sh[a][s][k]/t:null};
+  if(has(W)){const r=row(R,"rel",W,"wk"),t=sum(r),o=row(R,"open",W,"wk"),L=lagAll(R,W);
+    const bursts=r.map((v,h)=>[h,v]).filter(x=>x[1]>=t*.12).sort((x,y)=>y[1]-x[1]).slice(0,3).sort((x,y)=>x[0]-y[0]);
+    if(bursts.length>1)out.push(`<b>Wave picking is released in bursts.</b> Of ${nf(t)} picks on an average weekday, ${bursts.map(b=>nf(b[1])+" release in the "+hr(b[0])+" hour").join(", ").replace(/, ([^,]*)$/," and $1")}.`);
+    const big=top(r),Lb=(R.lag[W]||{})[big];
+    if(Lb&&Lb[0])out.push(`<b>The ${hr(big)} release is the largest.</b> ${pc(Lb[1]/Lb[0])} of the picks released in that hour are confirmed before the shift ends. 1st shift receives ${pc(share(W,0,"rel"))} of the wave picks and confirms ${pc(share(W,0,"con"))}; 2nd shift receives ${pc(share(W,1,"rel"))} and confirms ${pc(share(W,1,"con"))}.`);
+    out.push(`<b>A wave pick waits a median ${hrs(quant(L,.5))} hours</b> from release to confirm, and one in ten waits more than ${hrs(quant(L,.9))} hours. Open picks are highest at ${hr(top(o))} (${nf(Math.max(...o))} waiting).`);
+    const late=Object.entries(R.lag[W]||{}).filter(([h,x])=>x[0]>=50&&x[2]/x[0]>=.5).map(([h,x])=>[+h,x[2]/x[0]]).sort((x,y)=>x[0]-y[0]);
+    if(late.length)out.push(`<b>Late releases roll over.</b> Picks released in the ${late.map(x=>hr(x[0])).join(" and ")} hour mostly wait for a later day (${late.map(x=>pc(x[1])).join(" and ")}).`)}
+  if(has(RC)&&has(P)){const r=row(R,"rel",RC,"wk"),c=row(R,"con",P,"wk"),o=row(R,"open",P,"wk"),L=lagAll(R,P);
+    out.push(`<b>Inbound: ${pc(share(RC,0,"rel"))} of receipts are keyed on 1st shift</b>, most in the ${hr(top(r))} hour (${f1(Math.max(...r))} pallets). Putaway is busiest in the ${hr(top(c))} hour and open putaways are highest at ${hr(top(o))} (${nf(Math.max(...o))} waiting). Median dock to rack time is ${hrs(quant(L,.5))} hours. 2nd shift receives ${pc(share(P,1,"rel"))} of the pallets and puts away ${pc(share(P,1,"con"))}.`)}
+  const nd=R.work.length,a=row(R,"act",ALL,"wk");
+  out.push(`<b>Across every area, ${pc(share(ALL,0,"rel"))} of tasks are released on 1st shift</b> and ${pc(share(ALL,1,"rel"))} on 2nd, with ${f1(R.sh[ALL][0].us/nd)} associates a day confirming tasks on 1st shift and ${f1(R.sh[ALL][1].us/nd)} on 2nd. The most associates are active at ${hr(top(a))} (${f1(Math.max(...a))}); at 22:00 it is ${f1(a[22])}.`);
+  for(const [x,label] of [[W,"picking"],[RC,"inbound"]])if(has(x)){const v=[0,1,2,3,4].map(w=>R.days[w]?R.wdd[x][w].rel/R.days[w]:0),hi=top(v),lo=v.indexOf(Math.min(...v));
+    if(v[lo]>0&&v[hi]/v[lo]>=1.15)out.push(`<b>${DOWL[hi]} is the heaviest ${label} day</b> (${nf(v[hi])} ${x===W?"wave picks":"receipts"}) and ${DOWL[lo]} the lightest (${nf(v[lo])}).`)}
+  if(R.days[5]){const wk=sum([0,1,2,3,4].map(w=>R.wdd[ALL][w].rel))/Math.max(1,sum(R.days.slice(0,5))),sat=R.wdd[ALL][5].rel/R.days[5];
+    out.push(`<b>Saturday was worked on ${R.days[5]} of ${Math.max(1,Math.round((R.end-R.start+1)/7))} weeks</b> at ${pc(sat/wk)} of a weekday's released volume, with ${f1(R.wdd[ALL][5].ud/R.days[5])} associates.`)}
+  if(has(CC)){const c=row(R,"con",CC,"all"),t=sum(c),night=c[23]+sum(c.slice(0,6));if(t)out.push(`<b>${pc(night/t)} of cycle counts are keyed between 23:00 and 6:00</b>, so counting mostly stays clear of picking and putaway.`)}
+  return out}
+
+function render(){
+  $("views").innerHTML=VIEWS.map(([k,n])=>`<button type="button" class="view" role="tab" data-v="${k}" aria-selected="${S.view===k}">${n}</button>`).join("");
+  chips($("rangeBtns"),RANGES,S.weeks);
+  document.querySelectorAll("[data-view]").forEach(e=>e.hidden=e.dataset.view!==S.view);
+  const nw=S.newest;
+  if(nw===false){$("empty").hidden=false;$("body").hidden=true;$("status").innerHTML=`<span><i class="dot"></i>Nothing loaded</span><span>${esc(S.who||"")}</span>`;return}
+  if(!S.R&&S.docs.size)S.R=calc();const R=S.R;
+  $("empty").hidden=true;$("body").hidden=!R;
+  $("status").innerHTML=!R?`<span><i class="dot"></i>${S.loading||nw===null?"Reading the release times…":"Nothing loaded in this period"}</span>`
+    :`<span><i class="dot ok"></i>Data through <b>${mdy(iso(R.end))}</b></span>${R.part?`<span>${mdy(R.part)} is a part day so far and is left out</span>`:""}<span>Averages from <b>${mdy(iso(R.start))}</b>, <b>${R.work.length}</b> days worked</span><span>Last load <b>${esc(when(nw.at))}</b></span><span>${esc(S.who||"")}</span>`;
+  if(!R)return;
+  const nd=R.work.length,areas=[ALL].concat(R.has);
+  if(S.area!==ALL&&!R.has.includes(S.area))S.area=ALL;if(!R.has.includes(S.lagArea))S.lagArea=QUEUED.find(a=>R.has.includes(a))??2;
+  if(S.view==="overview"){
+    const share=(a,s,k)=>{const t=sum(R.sh[a].map(x=>x[k]));return t?R.sh[a][s][k]/t:null},wk=sum(row(R,"rel",ALL,"wk"));
+    const k=[["Tasks released per weekday",nf(wk)],["Released on 1st shift",pc(share(ALL,0,"rel"))],["Confirmed on 1st shift",pc(share(ALL,0,"con"))]];
+    if(R.has.includes(2))k.push(["Wave pick median wait",hrs(quant(lagAll(R,2),.5))+" h"]);if(R.has.includes(1))k.push(["Dock to rack median",hrs(quant(lagAll(R,1),.5))+" h"]);
+    k.push(["Associates a day, 1st / 2nd",f1(R.sh[ALL][0].us/nd)+" / "+f1(R.sh[ALL][1].us/nd)]);
+    $("kpis").innerHTML=k.map(x=>`<div><dt>${x[0]}</dt><dd>${x[1]}</dd></div>`).join("");
+    $("findings").innerHTML=findings(R).map(x=>`<li>${x}</li>`).join("");$("fHint").textContent="Worked out from the loaded data";
+    $("tKey").innerHTML=`<thead><tr><th class="t">Functional area</th><th>Released per day</th><th>Busiest release hour</th><th>Confirmed per day</th><th>Busiest confirm hour</th><th>Released on 1st shift</th><th>Confirmed on 1st shift</th><th>Confirmed on 2nd shift</th><th>Confirmed overnight</th><th>Median hours to confirm</th></tr></thead><tbody>`
+      +R.has.map(a=>{const r=row(R,"rel",a,"wk"),c=row(R,"con",a,"wk"),cc=a===CC;
+        return `<tr class="click" data-a="${a}"><td class="t n">${AREAS[a]}</td><td>${cc?"":nf(sum(r))}</td><td>${cc?"":hr(top(r))}</td><td>${nf(sum(c))}</td><td>${hr(top(c))}</td><td>${cc?"":pc(share(a,0,"rel"))}</td><td>${pc(share(a,0,"con"))}</td><td>${pc(share(a,1,"con"))}</td><td>${pc(share(a,2,"con"))}</td><td>${QUEUED.includes(a)?hrs(quant(lagAll(R,a),.5)):""}</td></tr>`}).join("")+"</tbody>"}
+  if(S.view==="hour"){
+    chips($("areaChips"),areas.map(a=>[a,name(a)]),S.area);
+    chips($("dayChips"),[["wk","Monday to Friday"]].concat(DOW.map((n,w)=>[w,DOWL[w]]).filter(x=>dd(R,S.area)[x[0]])).concat([["all","Every day"]]),S.dsel);
+    const a=S.area,cc=a===CC,q=a===ALL||QUEUED.includes(a),r=row(R,"rel",a,S.dsel),c=row(R,"con",a,S.dsel),o=row(R,"open",a,S.dsel),u=row(R,"act",a,S.dsel);
+    const ser=(cc?[]:[{n:"Released",c:"var(--accent)",v:r}]).concat([{n:"Confirmed",c:"var(--info)",v:c}],q?[{n:"Open at the start of the hour",c:"var(--warn)",v:o,dash:1,w:2}]:[]);
+    $("hHour").textContent=name(a)+": "+(cc?"counts keyed by hour":q?"released, confirmed and open by hour":"released and confirmed by hour");
+    lineChart($("chHour"),ser,330);$("lgHour").innerHTML=ser.map(s=>`<span><i style="background:${s.c}"></i>${s.n}</span>`).join("")+`<span style="color:var(--faint)">Dotted lines mark 6:00 and 15:00</span>`;
+    lineChart($("chAct"),[{n:"Associates",c:"var(--good)",v:u}],220);
+    $("tHour").innerHTML=`<thead><tr><th class="t">Hour</th>${cc?"":"<th>Released</th>"}<th>Confirmed</th>${q?"<th>Open at the start of the hour</th>":""}<th>Associates</th><th>Confirmed per associate</th></tr></thead><tbody>`
+      +z24().map((_,h)=>`<tr><td class="t">${hr(h)}</td>${cc?"":`<td>${f1(r[h])}</td>`}<td>${f1(c[h])}</td>${q?`<td>${f1(o[h])}</td>`:""}<td>${f1(u[h])}</td><td>${u[h]>=.05?f1(c[h]/u[h]):""}</td></tr>`).join("")
+      +`<tr class="tot"><td class="t">Day</td>${cc?"":`<td>${f1(sum(r))}</td>`}<td>${f1(sum(c))}</td>${q?"<td></td>":""}<td></td><td></td></tr></tbody>`}
+  if(S.view==="heat"){
+    chips($("measChips"),MEAS,S.meas);const m=S.meas;
+    $("heatHint").textContent={rel:"Average tasks released in each hour, per day worked. Darker means more work dropping.",con:"Average tasks confirmed in each hour, per day worked. This is when the work was done.",
+      open:"Average tasks released and not yet confirmed at the start of each hour. Darker means more work waiting. Only the areas where work waits.",act:"Average number of people who confirmed at least one task in the hour, per day worked."}[m];
+    const list=m==="open"?R.has.filter(a=>QUEUED.includes(a)):m==="rel"?areas.filter(a=>a!==CC):areas;
+    $("heats").innerHTML=list.map(a=>`<section class="b-panel"><header class="p-head"><h2>${name(a)}</h2></header><div class="p-body scroll">${heatTable(R,m,a)}</div></section>`).join("")}
+  if(S.view==="shift"){
+    $("tShift").innerHTML=`<thead><tr><th class="t">Functional area</th><th class="t">Shift</th><th>Released per day</th><th>Share of released</th><th>Confirmed per day</th><th>Share of confirmed</th><th>Associates per day</th><th>Confirmed per associate</th></tr></thead><tbody>`
+      +areas.map(a=>{const d=a===CC&&R.ccDays?sum(R.ccDays):nd,tr=sum(R.sh[a].map(x=>x.rel)),tc=sum(R.sh[a].map(x=>x.con));
+        return R.sh[a].map((x,s)=>`<tr class="${s===0?"first":""}"><td class="t n">${s===0?name(a):""}</td><td class="t">${SHIFTS[s]}</td><td>${a===CC?"":f1(x.rel/d)}</td><td>${a===CC?"":pc(tr?x.rel/tr:null)}</td><td>${f1(x.con/d)}</td><td>${pc(tc?x.con/tc:null)}</td><td>${f1(x.us/d)}</td><td>${x.us?f1(x.con/x.us):""}</td></tr>`).join("")}).join("")+"</tbody>";
+    const wt=(k,list)=>`<thead><tr><th class="t">Functional area</th>${DOW.map(n=>`<th>${n}</th>`).join("")}</tr></thead><tbody><tr><td class="t" style="color:var(--faint)">Days worked</td>${R.days.map(n=>`<td style="color:var(--faint)">${n}</td>`).join("")}</tr>`
+      +list.map(a=>`<tr class="${a===ALL?"tot":""}"><td class="t n">${name(a)}</td>${DOW.map((_,w)=>{const d=dd(R,a)[w];return `<td>${d?f1(R.wdd[a][w][k]/d):""}</td>`}).join("")}</tr>`).join("")
+      +(k==="con"?`<tr><td class="t n">Associates confirming tasks</td>${DOW.map((_,w)=>`<td>${R.days[w]?f1(R.wdd[ALL][w].ud/R.days[w]):""}</td>`).join("")}</tr>`:"")+"</tbody>";
+    $("tWdRel").innerHTML=wt("rel",R.has.filter(a=>a!==CC).concat(ALL));$("tWdCon").innerHTML=wt("con",R.has.concat(ALL))}
+  if(S.view==="lag"){
+    chips($("lagChips"),R.has.filter(a=>QUEUED.includes(a)).map(a=>[a,AREAS[a]]),S.lagArea);const a=S.lagArea,L=R.lag[a]||{},all=lagAll(R,a);
+    $("hLag").textContent=AREAS[a]+": time from release to confirm";
+    const line=(n,x,t)=>`<tr class="${t?"tot":""}"><td class="t">${n}</td><td>${nf(x[0])}</td><td>${hrs(quant(x,.5))}</td><td>${hrs(quant(x,.9))}</td><td>${pc(within(x,1))}</td><td>${pc(within(x,4))}</td><td>${pc(x[1]/x[0])}</td><td class="${x[2]/x[0]>=.5?"warnc":""}">${pc(x[2]/x[0])}</td></tr>`;
+    $("tLag").innerHTML=`<thead><tr><th class="t">Release hour</th><th>Tasks released</th><th>Median hours to confirm</th><th>90th percentile hours</th><th>Confirmed within 1 hour</th><th>Confirmed within 4 hours</th><th>Confirmed in the same shift</th><th>Confirmed on a later day</th></tr></thead><tbody>`
+      +(all[0]?line("All hours",all,1):"")+Object.keys(L).map(Number).sort((x,y)=>x-y).filter(h=>L[h][0]>=20).map(h=>line(hr(h),L[h])).join("")+"</tbody>"}
+  if(S.view==="waves"){
+    const ws=R.waves.filter(w=>w[1]>=R.start*86400),by={};for(const w of ws){const h=Math.floor(w[1]%86400/3600),o=by[h]||(by[h]={n:0,p:0,m:0,span:0,u:0});o.n++;o.p+=w[2];o.m+=w[4];o.span+=(w[3]-w[1])/3600;o.u+=w[5]}
+    $("cWaves").textContent=nf(ws.length)+" waves";
+    $("tWaveHr").innerHTML=`<thead><tr><th class="t">Released in the hour</th><th>Waves</th><th>Picks per wave</th><th>Average hours pick release to confirm</th><th>Average hours wave release to last pick</th><th>Pickers per wave</th></tr></thead><tbody>`
+      +Object.keys(by).map(Number).sort((x,y)=>x-y).map(h=>{const o=by[h];return `<tr><td class="t">${hr(h)}</td><td>${nf(o.n)}</td><td>${f1(o.p/o.n)}</td><td>${f1(o.m/o.p/60)}</td><td>${f1(o.span/o.n)}</td><td>${f1(o.u/o.n)}</td></tr>`}).join("")+"</tbody>";
+    $("waveHint").textContent=ws.length>MAXWAVES?"Showing the newest "+MAXWAVES:"";
+    $("tWaves").innerHTML=`<thead><tr><th class="t">Wave</th><th class="t">Released</th><th class="t">Weekday</th><th>Picks</th><th>Pickers</th><th>Average hours to confirm</th><th class="t">Last pick confirmed</th><th>Hours release to last pick</th></tr></thead><tbody>`
+      +ws.slice(0,MAXWAVES).map(w=>`<tr><td class="t">${esc(w[0])}</td><td class="t">${tsFmt(w[1])}</td><td class="t">${DOW[wd(Math.floor(w[1]/86400))]}</td><td>${nf(w[2])}</td><td>${w[5]}</td><td>${f1(w[4]/w[2]/60)}</td><td class="t">${tsFmt(w[3])}</td><td>${f1((w[3]-w[1])/3600)}</td></tr>`).join("")+"</tbody>"}
+  const cc=S.ccState==="ok"?(R.has.includes(CC)?"Cycle counts come from the saved physical inventory export, through "+mdy(iso(R.ccTo))+", and have a count time only.":"No cycle counts are saved for this period.")
+    :S.ccState==="wait"?"Reading the cycle counts…":S.ccState==="none"?"No physical inventory export is loaded, so cycle counts are not shown.":"Cycle counts are not shown because the saved counts could not be read"+(S.ccState==="denied"?" with your access.":".");
+  $("note").innerHTML=`Released is the time the warehouse task was created in SAP and confirmed is the time it was confirmed. Each task is counted once, on the line that holds the work: the rack side of a putaway and the source bin of a pick. A task shows here once it is confirmed. Averages are per day worked, a date with at least ${MIN_DAY} task events. Shifts are grouped as 1st 6:00 to 14:59, 2nd 15:00 to 23:59 and overnight 0:00 to 5:59. Associates are people who confirmed a task in SAP, counted without names; this is not the roster, and people who work without confirming tasks are not seen. Receiving and internal moves are keyed and confirmed in the same moment, so they show when the work was done. Open work leaves out tasks open more than a day. ${cc}`
+    +(R.odd.length?" Left out of the averages as far above a normal day: "+R.odd.map(o=>AREAS[o.a]+" on "+mdy(iso(o.n))+" ("+nf(o.v)+" tasks)").join(", ")+".":"")}
+
+$("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b){S.view=b.dataset.v;render()}});
+$("rangeBtns").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b&&+b.dataset.k!==S.weeks){S.weeks=+b.dataset.k;fetchDays()}});
+$("areaChips").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b){S.area=+b.dataset.k;render()}});
+$("dayChips").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b){S.dsel=b.dataset.k;render()}});
+$("measChips").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b){S.meas=b.dataset.k;render()}});
+$("lagChips").addEventListener("click",e=>{const b=e.target.closest("button[data-k]");if(b){S.lagArea=+b.dataset.k;render()}});
+$("tKey").addEventListener("click",e=>{const tr=e.target.closest("tr[data-a]");if(tr){S.area=+tr.dataset.a;S.view="hour";render();scrollTo(0,0)}});
+$("refresh").addEventListener("click",()=>{if(S.fb&&S.role){fetchDays();loadCounts();toast("Reading the newest data…")}});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.myReq=null;S.conn="connecting";
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"release",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      if(first){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

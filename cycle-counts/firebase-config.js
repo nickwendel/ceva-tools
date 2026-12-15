@@ -1,10 +1,12 @@
-// For Firebase JS SDK v7.20.0 and later, measurementId is optional
-const firebaseConfig = {
-  apiKey: "AIzaSyAIMnik5UPd0cA6sg9OiaGEmdO3cH-AL_E",
-  authDomain: "ceva-cycle-counts-request.firebaseapp.com",
-  projectId: "ceva-cycle-counts-request",
-  storageBucket: "ceva-cycle-counts-request.firebasestorage.app",
-  messagingSenderId: "289370932489",
-  appId: "1:289370932489:web:a4add2fdc43c4006a6bfd8",
-  measurementId: "G-GQWHN6HY2F"
+// Firebase web app config for the cycle count resolution tool.
+// All CEVA tools share the Firebase project "ceva-tools": one sign-in, one Firestore database and one people list
+// (roles/{uid} with role, company and name). Security rules live in /firestore.rules at the repository root.
+// These values identify the project; they are not secrets. Access is controlled by the rules and sign-in.
+window.FIREBASE_CONFIG = {
+  apiKey: "AIzaSyDAEk97tIQATIVyOjKT2NtnOJ6ixuw5AbA",
+  authDomain: "ceva-tools.firebaseapp.com",
+  projectId: "ceva-tools",
+  storageBucket: "ceva-tools.firebasestorage.app",
+  messagingSenderId: "645599802031",
+  appId: "1:645599802031:web:1b7dcee50f3ae87941da5a"
 };

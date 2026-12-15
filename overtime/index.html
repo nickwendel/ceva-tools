@@ -1,0 +1,684 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Overtime Tracker</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, KPI tiles, section tabs with the week, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+/* inventory differences */
+.tools{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0 .8em}
+.tools .inp{max-width:22rem;min-height:2.4rem}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+.pill.p3{color:var(--muted)}
+.pill.st-new{color:var(--fg)}
+.pill.st-recount{background:rgba(61,159,232,.16);color:var(--info);border-color:rgba(61,159,232,.5)}
+.pill.st-research{background:rgba(167,139,250,.16);color:var(--purple);border-color:rgba(167,139,250,.5)}
+.pill.st-post{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.st-closed{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.45)}
+.pill.off{background:rgba(61,159,232,.12);color:var(--info);border-color:rgba(61,159,232,.45)}
+td.pos{color:var(--good)}td.neg{color:#ff6b61}
+td.note{max-width:22em;overflow:hidden;text-overflow:ellipsis;color:var(--muted)}
+tr.closed td{opacity:.55}
+.more{margin-top:.8em}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(560px,calc(100% - 32px));box-shadow:0 12px 48px rgba(0,0,0,.6)}
+dialog::backdrop{background:rgba(5,12,24,.7)}
+.dlg{padding:1.4rem 1.5rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}
+.dlg h2{margin:0;font:700 1.15em/1.25 var(--f)}
+.dlg .facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(7.5em,1fr));gap:.5em}
+.dlg .facts div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.5em .7em}
+.dlg .facts b{display:block;font:700 .7em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.dlg .facts span{display:block;font:700 1.05em/1.3 var(--f);margin-top:.2em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dlg textarea.inp{min-height:5.5rem;resize:vertical;font-family:var(--f)}
+.dlg .row{display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap}
+.dlg .segm{flex-wrap:wrap}
+.dlg .who{font-size:.85em;color:var(--faint)}
+.map{display:grid;grid-template-columns:repeat(auto-fit,minmax(16em,1fr));gap:.2em 1.4em;margin-top:.5em}
+.map span{color:var(--muted)}.map b{color:var(--fg);font-weight:600}.map .miss{color:var(--faint)}
+/* overtime tracker */
+.b-stats>div:nth-child(4){--kpi:var(--warn)}.b-stats>div:nth-child(6){--kpi:var(--good)}
+.b-stats .sub{color:var(--faint);font-size:.82em;margin-top:.5em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sel{max-width:19em;min-height:2.6rem}
+#wkNav{flex-wrap:nowrap}#wkNav .btn{flex:none}
+.chk{display:inline-flex;align-items:center;gap:.5em;color:var(--muted);font-weight:600;cursor:pointer}
+.chk input{width:1.15em;height:1.15em;accent-color:var(--accent)}
+.hint{color:var(--muted);line-height:1.5;margin:0 0 .9em;max-width:100ch}
+td .inp{min-height:2.2rem;padding:.3rem .55rem;max-width:18em}
+.co-bar{display:flex;flex-wrap:wrap;gap:.8em;align-items:center;justify-content:flex-end;margin-top:1em}
+.co-bar p{margin:0;color:var(--warn);font-weight:600}
+dialog.wide{width:min(680px,calc(100% - 32px))}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Overtime tracker</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>overtime/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Overtime tracker</h1><div class="status-line" id="status"></div></div>
+    </div>
+    <div class="controls">
+      <label class="btn primary" id="loadBtn" hidden>Load Kronos export<input type="file" id="file" accept=".csv,.xlsx,.xls,text/csv"></label>
+      <button type="button" class="btn" id="xlsBtn">Export to Excel</button>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <dl class="b-stats" id="stats"></dl>
+  <div class="navrow"><div class="views" role="tablist" aria-label="Sections" id="views"></div>
+    <div class="range" id="wkNav"><button type="button" class="btn" id="wkPrev" aria-label="Earlier week">←</button>
+      <select class="inp sel" id="wkSel" aria-label="Week"></select>
+      <button type="button" class="btn" id="wkNext" aria-label="Later week">→</button></div>
+    <div class="range" id="rgNav" hidden><div class="segm" id="rangeBtns" role="group" aria-label="How many weeks"></div></div></div>
+  <div class="msg" id="msg" hidden></div>
+  <div id="noData" class="empty" style="margin-top:1.2em" hidden></div>
+
+  <!-- Week -->
+  <div class="panels" id="vWeek" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>By employer</h2><span class="p-page" id="srcHint"></span></header>
+      <div class="p-body scroll"><table id="tSrc"></table></div></section>
+    <section class="b-panel"><header class="p-head"><h2>Employees</h2><span class="p-count" id="cEmp"></span><span class="p-page" id="empHint"></span></header>
+      <div class="p-body">
+        <div class="tools" style="margin-top:0"><input class="inp q" type="search" placeholder="Search name or ID" aria-label="Search">
+          <label class="chk"><input type="checkbox" id="showAll"> Show people with no overtime</label></div>
+        <div class="scroll"><table id="tEmp"></table></div></div></section>
+  </div>
+
+  <!-- Weeks -->
+  <div class="panels" id="vWeeks" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>Overtime hours by week</h2><span class="p-page" id="chHint"></span></header>
+      <div class="p-body"><div id="chart"></div><div class="legend" id="chLegend"></div></div></section>
+    <section class="b-panel"><header class="p-head"><h2>Weeks loaded</h2><span class="p-count" id="cWeeks"></span><span class="p-page">Select a week to open it</span></header>
+      <div class="p-body scroll"><table id="tWeeks"></table></div>
+      <div class="more" id="moreBox" hidden><button type="button" class="btn" id="moreBtn">Load older weeks</button></div></section>
+  </div>
+
+  <!-- By employee -->
+  <div class="panels" id="vPeople" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>By employee</h2><span class="p-count" id="cPeople"></span><span class="p-page" id="ppHint"></span></header>
+      <div class="p-body">
+        <div class="tools" style="margin-top:0"><input class="inp q" type="search" placeholder="Search name or ID" aria-label="Search"></div>
+        <div class="scroll"><table id="tPeople"></table></div></div></section>
+  </div>
+
+  <!-- Billing settings -->
+  <div class="panels" id="vSet" style="margin-top:1.2em" hidden>
+    <section class="b-panel"><header class="p-head"><h2>Employers and billing rates</h2><span class="p-page">Used for the amounts on every tab</span></header>
+      <div class="p-body"><p class="hint">People are grouped by the start of their Kronos employee ID: an ID that is all digits is a CEVA employee, and an ID that starts with letters (an agency badge) is grouped by those letters. Give each group a name and, if overtime is billed, a rate per overtime hour. Leave the rate empty to show hours only. A rate applies to every week, including weeks already loaded.</p>
+        <div class="scroll"><table id="tSet"></table></div>
+        <div class="co-bar"><p id="setText"></p><button type="button" class="btn primary" id="setSave">Save rates</button></div></div></section>
+  </div>
+
+  <div class="note" id="note"></div>
+</div>
+
+<dialog id="upDlg" aria-labelledby="uTitle"><form method="dialog" class="dlg">
+  <h2 id="uTitle">Load this week?</h2>
+  <div class="facts" id="uFacts"></div>
+  <div id="uNotes"></div>
+  <div class="err" id="uErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Cancel</button><button class="btn primary" type="button" id="uSave">Save week</button></div>
+</form></dialog>
+<dialog id="pDlg" class="wide" aria-labelledby="pTitle"><form method="dialog" class="dlg">
+  <h2 id="pTitle"></h2>
+  <div class="facts" id="pFacts"></div>
+  <div id="pNote"></div>
+  <div class="scroll" style="max-height:20em;overflow-y:auto"><table id="pWeeks"></table></div>
+  <div class="row"><button class="btn primary" value="cancel" type="submit">Close</button></div>
+</form></dialog>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const RANGES=[[4,"4 weeks"],[8,"8 weeks"],[13,"13 weeks"],[26,"26 weeks"],[0,"All loaded"]];
+const PAGE=53,MAX_ROWS=3000,COLORS=["#3d9fe8","#2fbf71","#e8a33d","#a78bfa","#4fd0e0","#e2231a","#93a8c4"];
+const S={weeks:null,more:false,cfg:{src:{}},view:"week",wk:"",range:8,q:"",showAll:false,sort:"h",
+  fb:null,authUser:null,role:null,myName:"",canEdit:false,isFull:false,pendingReq:null,loadErr:"",pend:null,delAsk:"",setDrawn:false,setDirty:false};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.replace(/\s+/g," ").trim().slice(0,n||200):"";
+const norm=s=>String(s==null?"":s).toLowerCase().replace(/\s+/g," ").trim();
+const r2=n=>Math.round((+n||0)*100)/100;
+const hf=n=>r2(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const nf=n=>(+n||0).toLocaleString("en-US");
+const money=n=>"$"+r2(n).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2});
+const mdy=s=>s?s.slice(5,7)+"/"+s.slice(8,10)+"/"+s.slice(0,4):"";
+const md=s=>s?+s.slice(5,7)+"/"+ +s.slice(8,10):"";
+const dayNo=s=>Math.round(Date.parse(s+"T00:00:00Z")/86400000);
+const wkLabel=w=>mdy(w.start)+" to "+mdy(w.end);
+const stamp=t=>new Date(t).toLocaleString("en-US",{month:"numeric",day:"numeric",hour:"numeric",minute:"2-digit"});
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(keep!==true)toastT=setTimeout(()=>e.hidden=true,typeof keep==="number"?keep:6000)}
+const refused=e=>CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused it. This tool is for the CEVA White Collar group and admins, or the latest security rules have not been published yet.":"Couldn’t reach the database. Check the connection and try again.";
+
+/* ---------- employers ----------
+   The Kronos export has no employer column. An employee ID that is all digits is a CEVA employee; an ID that starts with letters
+   is an agency badge, grouped by those letters. Names and rates for each group are set on the Billing rates tab. */
+const srcOf=id=>{const m=/^[A-Za-z]+/.exec(String(id));return m?m[0].toUpperCase().slice(0,12):"CEVA"};
+const srcName=c=>{const x=S.cfg.src[c];return x&&x.name?x.name:c==="CEVA"?"CEVA employee":c};
+const srcRate=c=>{const x=S.cfg.src[c];return x&&x.rate>0?x.rate:0};
+const hasRates=()=>Object.keys(S.cfg.src).some(c=>srcRate(c)>0);
+const amt=r=>r2(r.h*srcRate(srcOf(r.i)));
+const weekAmt=w=>r2(w.rows.reduce((a,r)=>a+amt(r),0));
+function srcList(){const s=new Set(["CEVA"]);(S.weeks||[]).forEach(w=>w.rows.forEach(r=>s.add(srcOf(r.i))));Object.keys(S.cfg.src).forEach(c=>s.add(c));
+  return [...s].sort((a,b)=>a==="CEVA"?-1:b==="CEVA"?1:a.localeCompare(b))}
+/* The same name can sit under two IDs (for example an agency badge and a CEVA employee number). The rows are never added
+   together; each one is marked so a person can decide. */
+function twins(){const m=new Map();(S.weeks||[]).forEach(w=>w.rows.forEach(r=>{const k=norm(r.n);if(!k)return;if(!m.has(k))m.set(k,new Set());m.get(k).add(r.i)}));return m}
+const twinPill=(T,r)=>{const s=T.get(norm(r.n));if(!s||s.size<2)return "";const o=[...s].filter(i=>i!==r.i);return ` <span class="pill p2" title="The same name is also on the report under ID ${esc(o.join(", "))}. The hours are kept apart.">${s.size} IDs</span>`};
+
+/* ---------- shared data ----------
+   otweeks/{week start, YYYY-MM-DD}  one Kronos export: the week, the site line, and one row per employee ID (ID, name, overtime
+                                     hours). Loading the same week again replaces the document, so a week is never counted twice.
+   otcfg/settings                    a name and a billing rate for each employer group.
+   The page reads the weeks once when it opens (one read per week) and does not keep a listener open. */
+const cleanWeek=(id,d)=>({start:id,end:str(d.end,10),loc:str(d.loc,120),rows:(Array.isArray(d.rows)?d.rows:[]).map(r=>({i:str(String(r.i==null?"":r.i),40),n:str(r.n,80),h:r2(r.h)})).filter(r=>r.i),
+  at:+d.at||0,byName:str(d.byName,40),file:str(d.file,120)});
+const tot=w=>w.rows.reduce((a,r)=>a+r.h,0),otCount=w=>w.rows.filter(r=>r.h>0).length;
+async function loadData(more){
+  const {Fs,fs}=S.fb;
+  try{
+    const col=Fs.collection(fs,"otweeks");let q=Fs.query(col,Fs.orderBy("start","desc"),Fs.limit(PAGE));
+    if(more&&S.weeks&&S.weeks.length)q=Fs.query(col,Fs.orderBy("start","desc"),Fs.startAfter(S.weeks[S.weeks.length-1].start),Fs.limit(PAGE));
+    const jobs=[Fs.getDocs(q)];if(!more)jobs.push(Fs.getDoc(Fs.doc(fs,"otcfg","settings")));
+    const [snap,cfg]=await Promise.all(jobs);
+    const got=snap.docs.map(x=>cleanWeek(x.id,x.data()||{}));
+    S.weeks=more?(S.weeks||[]).concat(got):got;S.more=got.length===PAGE;S.loadErr="";
+    if(cfg)S.cfg=readCfg(cfg.exists()?cfg.data():null);
+    if(!S.weeks.some(w=>w.start===S.wk))S.wk=S.weeks.length?S.weeks[0].start:"";
+  }catch(e){if(!S.weeks)S.weeks=[];S.loadErr=CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"The overtime weeks could not be read. If this tool was just added, the latest security rules may not be published yet.":"The overtime weeks could not be read. Check the connection and reload.";}
+  render();
+}
+function readCfg(d){const o={};const s=d&&d.src&&typeof d.src==="object"?d.src:{};
+  Object.keys(s).slice(0,60).forEach(c=>{const x=s[c]||{};o[c]={name:str(x.name,40),rate:+x.rate>0?r2(x.rate):0}});return {src:o}}
+function startData(){S.weeks=null;S.setDrawn=false;loadData(false)}
+function stopData(){S.weeks=null;S.pend=null}
+
+/* ---------- reading the Kronos export ---------- */
+function csvRows(t){
+  const out=[];let row=[],cur="",q=false;t=t.replace(/^﻿/,"");
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){cur+='"';i++}else q=false}else cur+=c}
+    else if(c==='"')q=true;else if(c===","){row.push(cur);cur=""}
+    else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;row.push(cur);out.push(row);row=[];cur=""}
+    else cur+=c}
+  if(cur!==""||row.length){row.push(cur);out.push(row)}
+  return out;
+}
+const isoOf=(m,d,y)=>{const Y=+y<100?2000+ +y:+y,x=new Date(Date.UTC(Y,+m-1,+d));return x.getUTCMonth()===+m-1&&x.getUTCDate()===+d?Y+"-"+p2(+m)+"-"+p2(+d):""};
+/* Turns the rows of the file into a week. Throws a plain sentence when the file is not a one week overtime export. */
+function parseExport(rows){
+  rows=rows.map(r=>r.map(c=>String(c==null?"":c).trim()));
+  const meta={};let hi=-1;
+  for(let i=0;i<rows.length&&i<40;i++){const a=rows[i][0]||"";
+    if(/^employee\s*id$/i.test(a)){hi=i;break}
+    const m=/^([^:]{2,30}):$/.exec(a);if(m)meta[m[1].toLowerCase()]=rows[i][1]||""}
+  if(hi<0)throw "This does not look like the Kronos overtime export. It needs a column called Employee ID.";
+  const head=rows[hi].map(norm),ci=0,cn=head.findIndex(h=>h.includes("name")),ch=head.findIndex(h=>h.includes("hours"));
+  if(cn<0||ch<0)throw "The export needs the columns Employee ID, Employee Full Name and the overtime hours.";
+  const pm=/(\d{1,2})\/(\d{1,2})\/(\d{2,4})\s*(?:-|–|to)\s*(\d{1,2})\/(\d{1,2})\/(\d{2,4})/.exec(meta["time period"]||"");
+  if(!pm)throw "The export has no Time Period line with two dates, so the week cannot be told. Run the report for a range of dates and export again.";
+  const start=isoOf(pm[1],pm[2],pm[3]),end=isoOf(pm[4],pm[5],pm[6]);
+  if(!start||!end)throw "The dates on the Time Period line could not be read.";
+  const span=dayNo(end)-dayNo(start)+1;
+  if(span!==7)throw `The export covers ${mdy(start)} to ${mdy(end)}, which is ${span} day${span===1?"":"s"}. Load one week (7 days) at a time so weeks never overlap.`;
+  const by=new Map(),bad=[];let summed=0;
+  for(let i=hi+1;i<rows.length;i++){const r=rows[i],id=str(r[ci]||"",40);if(!id)continue;
+    const raw=(r[ch]||"").replace(/,/g,""),h=raw===""?0:+raw;
+    if(!isFinite(h)||h<0||h>168){bad.push(id);continue}
+    if(by.has(id)){by.get(id).h=r2(by.get(id).h+h);summed++}else by.set(id,{i:id,n:str(r[cn]||"",80),h:r2(h)})}
+  if(bad.length)throw `The hours for ${bad.length===1?"employee ID "+bad[0]:bad.length+" employee IDs ("+bad.slice(0,5).join(", ")+(bad.length>5?"…":"")+")"} are not a number of hours. Nothing was loaded.`;
+  if(!by.size)throw "The export has no employees in it.";
+  if(by.size>MAX_ROWS)throw `The export has ${nf(by.size)} employees, more than one week can hold (${nf(MAX_ROWS)}).`;
+  const said=parseInt(meta["total rows"],10),notes=[];
+  if(isFinite(said)&&said!==by.size+summed)notes.push(`The file says it has ${said} rows but ${by.size+summed} were read. Check the export finished.`);
+  if(summed)notes.push(`${summed} employee ID${summed===1?" was":"s were"} on more than one line. Their hours were added together.`);
+  return {start,end,loc:str((meta["location"]||"").split("/").pop(),120),rows:[...by.values()],notes};
+}
+async function readFile(f){
+  if(/\.xlsx?$/i.test(f.name)){const wb=XLSX.read(await f.arrayBuffer(),{type:"array"});return XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:""})}
+  return csvRows(await f.text());
+}
+$("file").addEventListener("change",async e=>{
+  const f=e.target.files[0];e.target.value="";if(!f||!S.canEdit)return;
+  let w;try{if(f.size>5e6)throw "That file is too large to be one week of overtime.";w=parseExport(await readFile(f))}catch(x){toast(typeof x==="string"?x:"The file could not be read. Export it from Kronos again as CSV.",12000);return}
+  const clash=(S.weeks||[]).find(o=>o.start!==w.start&&o.start<=w.end&&o.end>=w.start);
+  if(clash){toast(`This export covers ${wkLabel(w)}, which overlaps the week already loaded for ${wkLabel(clash)}. Weeks must start on the same weekday, so nothing was loaded.`,14000);return}
+  w.file=str(f.name,120);S.pend=w;
+  const old=(S.weeks||[]).find(o=>o.start===w.start),T=tot(w);
+  $("uTitle").textContent=old?"Replace this week?":"Load this week?";
+  $("uFacts").innerHTML=[["Week",wkLabel(w)],["Site",w.loc||"Not given"],["Employees on the report",nf(w.rows.length)],["With overtime",nf(otCount(w))],["Overtime hours",hf(T)]]
+    .map(x=>`<div><b>${x[0]}</b><span>${esc(x[1])}</span></div>`).join("");
+  const notes=w.notes.slice();
+  if(old)notes.unshift(`This week is already loaded (${hf(tot(old))} hours${old.byName?", by "+old.byName:""}${old.at?" on "+stamp(old.at):""}). Saving replaces it, so the week is not counted twice. The change is ${T-tot(old)>=0?"+":""}${hf(T-tot(old))} hours.`);
+  $("uNotes").innerHTML=notes.map(n=>`<p class="hint" style="margin:0 0 .5em">${esc(n)}</p>`).join("");
+  $("uErr").hidden=true;$("uSave").disabled=false;$("upDlg").showModal();
+});
+$("uSave").addEventListener("click",async()=>{
+  const w=S.pend;if(!w||!S.canEdit)return;const {Fs,fs}=S.fb;$("uSave").disabled=true;
+  const doc={start:w.start,end:w.end,loc:w.loc,rows:w.rows,n:w.rows.length,ot:otCount(w),h:r2(tot(w)),at:Date.now(),by:S.authUser.uid,byName:S.myName,file:w.file};
+  try{await Fs.setDoc(Fs.doc(fs,"otweeks",w.start),doc);
+    const c=cleanWeek(w.start,doc);S.weeks=(S.weeks||[]).filter(o=>o.start!==w.start).concat([c]).sort((a,b)=>a.start<b.start?1:-1);
+    S.wk=w.start;S.view="week";S.pend=null;S.loadErr="";S.setDrawn=false;$("upDlg").close();toast(`Saved the week of ${wkLabel(w)}: ${hf(doc.h)} overtime hours for ${doc.ot} people.`,8000);render()}
+  catch(x){$("uErr").textContent=refused(x);$("uErr").hidden=false;$("uSave").disabled=false}
+});
+
+/* ---------- drawing ---------- */
+const curWeek=()=>(S.weeks||[]).find(w=>w.start===S.wk)||null;
+function inRange(){const W=S.weeks||[];return S.range?W.slice(0,S.range):W}
+function render(){
+  if(!S.role)return;
+  const W=S.weeks,has=!!(W&&W.length),w=curWeek(),rates=hasRates();
+  $("loadBtn").hidden=!S.canEdit;$("xlsBtn").hidden=!has;
+  const live=W===null?"Loading…":has?`${W.length}${S.more?"+":""} week${W.length===1?"":"s"} loaded · newest ${esc(wkLabel(W[0]))}`:"No weeks loaded yet";
+  $("status").innerHTML=`<span><span class="dot ${S.loadErr?"bad":"ok"}"></span>${esc(S.myName||"")}${S.myName?" · ":""}${esc(S.grp||ROLE_LABEL[S.role])}</span><span>${live}</span>`;
+  const views=[["week","Week"],["weeks","All weeks"],["people","By employee"]];if(S.isFull)views.push(["set","Billing rates"]);
+  if(!views.some(v=>v[0]===S.view))S.view="week";
+  const setV=S.view==="set";
+  $("views").innerHTML=views.map(v=>`<button type="button" class="view" role="tab" data-v="${v[0]}" aria-selected="${S.view===v[0]}">${v[1]}</button>`).join("");
+  $("msg").hidden=!S.loadErr;$("msg").textContent=S.loadErr;
+  $("noData").hidden=has||W===null||setV;
+  if(!has)$("noData").innerHTML=`<strong>No overtime loaded yet</strong><span>${S.canEdit?"In Kronos, run the <b>Overtime</b> export for one week (Sunday to Saturday) and save it as CSV. Then use <b>Load Kronos export</b>. Each week is kept, so the history builds up week by week.":"Someone with edit access loads the weekly Kronos overtime export, and the weeks build up here."}</span>`;
+  $("wkNav").hidden=S.view!=="week"||!has;$("rgNav").hidden=!(S.view==="people"||S.view==="weeks")||!has;
+  $("vWeek").hidden=S.view!=="week"||!has;$("vWeeks").hidden=S.view!=="weeks"||!has;$("vPeople").hidden=S.view!=="people"||!has;$("vSet").hidden=!setV;
+  $("stats").hidden=!has||setV;
+  $("note").innerHTML=`Overtime hours come from the Kronos <b>Overtime</b> export, one week per file. Loading a week that is already here replaces it, so nothing is counted twice. People are listed by employee ID: the same name under two IDs is marked and the hours are kept apart. ${rates?"Amounts are overtime hours times the rate set for each employer on the Billing rates tab, at today’s rates.":"No billing rates are set, so only hours are shown."} Only the CEVA White Collar group and admins can open this tool.`;
+  if(!has){if(setV)drawSet();return}
+  $("wkSel").innerHTML=W.map(x=>`<option value="${x.start}"${x.start===S.wk?" selected":""}>Week of ${wkLabel(x)}</option>`).join("");
+  const ix=W.findIndex(x=>x.start===S.wk);$("wkNext").disabled=ix<=0;$("wkPrev").disabled=ix<0||ix>=W.length-1;
+  $("rangeBtns").innerHTML=RANGES.map(r=>`<button type="button" data-r="${r[0]}" aria-pressed="${S.range===r[0]}">${r[1]}</button>`).join("");
+  if(S.view==="week"&&w)drawWeek(w,W[ix+1]||null);
+  else if(S.view==="weeks")drawWeeks();
+  else if(S.view==="people")drawPeople();
+  else if(setV)drawSet();
+}
+function statTiles(a){$("stats").innerHTML=a.map(x=>`<div${x[2]?` class="${x[2]}"`:""}><dt>${x[0]}</dt><dd>${x[1]}</dd>${x[3]?`<div class="sub">${x[3]}</div>`:""}</div>`).join("")}
+function drawWeek(w,prev){
+  const T=tot(w),n=otCount(w),rates=hasRates(),top=w.rows.reduce((m,r)=>r.h>(m?m.h:0)?r:m,null),tw=twins();
+  const dlt=prev?T-tot(prev):null;
+  const tiles=[["Overtime hours",hf(T),"",esc(wkLabel(w))],["People with overtime",nf(n),"",`of ${nf(w.rows.length)} on the report`],["Average per person",n?hf(T/n):"0.00","","of those with overtime"],
+    ["Most by one person",top?hf(top.h):"0.00","",top?esc(top.n):""],["Change from the week before",dlt==null?"–":(dlt>=0?"+":"")+hf(dlt),dlt>0?"warn":"",prev?`${hf(tot(prev))} the week of ${esc(md(prev.start))}`:"no earlier week loaded"]];
+  if(rates)tiles.push(["Billable amount",money(weekAmt(w)),"","hours times the rates"]);
+  statTiles(tiles);
+  const g=new Map();w.rows.forEach(r=>{const c=srcOf(r.i);if(!g.has(c))g.set(c,{c,p:0,o:0,h:0});const x=g.get(c);x.p++;if(r.h>0)x.o++;x.h+=r.h});
+  const G=[...g.values()].sort((a,b)=>b.h-a.h);
+  $("srcHint").textContent="From the start of the employee ID";
+  $("tSrc").innerHTML=`<thead><tr><th>Employer</th><th>On the report</th><th>With overtime</th><th>Overtime hours</th><th>Share</th>${rates?"<th>Rate per hour</th><th>Amount</th>":""}</tr></thead><tbody>`+
+    G.map(x=>`<tr><td class="n">${esc(srcName(x.c))}</td><td>${nf(x.p)}</td><td>${nf(x.o)}</td><td>${hf(x.h)}</td><td>${T?Math.round(x.h/T*100):0}%</td>${rates?`<td>${srcRate(x.c)?money(srcRate(x.c)):"–"}</td><td>${srcRate(x.c)?money(x.h*srcRate(x.c)):"–"}</td>`:""}</tr>`).join("")+
+    `<tr class="tot"><td>Total</td><td>${nf(w.rows.length)}</td><td>${nf(n)}</td><td>${hf(T)}</td><td></td>${rates?`<td></td><td>${money(weekAmt(w))}</td>`:""}</tr></tbody>`;
+  const q=norm(S.q);let L=w.rows.filter(r=>(S.showAll||r.h>0)&&(!q||norm(r.n).includes(q)||norm(r.i).includes(q)));
+  L.sort(S.sort==="n"?(a,b)=>a.n.localeCompare(b.n,"en",{sensitivity:"base"}):(a,b)=>b.h-a.h||a.n.localeCompare(b.n));
+  $("cEmp").textContent=nf(L.length);$("empHint").textContent="Select a name to see their weeks";
+  const max=Math.max(1,...w.rows.map(r=>r.h)),sub=L.reduce((a,r)=>a+r.h,0);
+  $("tEmp").innerHTML=`<thead><tr><th class="s" data-sort="n">Employee${S.sort==="n"?" ▲":""}</th><th class="t">Employee ID</th><th class="t">Employer</th><th class="s" data-sort="h">Overtime hours${S.sort==="h"?" ▼":""}</th>${rates?"<th>Amount</th>":""}</tr></thead><tbody>`+
+    (L.length?L.map(r=>`<tr class="click" data-id="${esc(r.i)}"><td class="n">${esc(r.n)}${twinPill(tw,r)}</td><td class="t">${esc(r.i)}</td><td class="t">${esc(srcName(srcOf(r.i)))}</td><td>${r.h>0?`<span class="meter" style="width:${Math.round(r.h/max*70)}px"></span>`:""}${hf(r.h)}</td>${rates?`<td>${srcRate(srcOf(r.i))?money(amt(r)):"–"}</td>`:""}</tr>`).join("")+
+      `<tr class="tot"><td>${q?"Total showing":"Total"}</td><td></td><td></td><td>${hf(sub)}</td>${rates?`<td>${money(L.reduce((a,r)=>a+amt(r),0))}</td>`:""}</tr>`
+      :`<tr><td colspan="5" class="t" style="color:var(--muted)">${q?"Nobody matches the search.":"Nobody had overtime this week."}</td></tr>`)+"</tbody>";
+}
+function drawWeeks(){
+  const all=S.weeks,W=inRange(),rates=hasRates(),R=W.slice().reverse(),srcs=srcList().filter(c=>W.some(w=>w.rows.some(r=>r.h>0&&srcOf(r.i)===c)));
+  const T=W.reduce((a,w)=>a+tot(w),0);
+  const tiles=[["Overtime hours",hf(T),"",`${W.length} week${W.length===1?"":"s"}`],["Average per week",hf(T/W.length)],["Highest week",hf(Math.max(...W.map(tot))),"",esc(md(W.reduce((m,w)=>tot(w)>tot(m)?w:m,W[0]).start))],
+    ["Lowest week",hf(Math.min(...W.map(tot))),"",esc(md(W.reduce((m,w)=>tot(w)<tot(m)?w:m,W[0]).start))]];
+  if(rates)tiles.push(["Billable amount",money(W.reduce((a,w)=>a+weekAmt(w),0)),"","hours times the rates"]);
+  statTiles(tiles);
+  /* stacked bars, one per week, oldest on the left */
+  const H=220,pad=34,bw=Math.max(14,Math.min(64,Math.floor(900/Math.max(R.length,1))-8)),gap=8,Wd=pad+R.length*(bw+gap)+10,max=Math.max(1,...R.map(tot)),sc=(H-40)/max;
+  let svg=`<svg viewBox="0 0 ${Wd} ${H}" width="${Wd}" height="${H}" role="img" aria-label="Overtime hours by week" style="max-width:100%;height:auto">`;
+  [0,.5,1].forEach(f=>{const y=H-22-max*f*sc;svg+=`<line x1="${pad}" x2="${Wd}" y1="${y}" y2="${y}" stroke="#1f3d61"/><text x="${pad-6}" y="${y+4}" text-anchor="end">${Math.round(max*f)}</text>`});
+  R.forEach((w,i)=>{const x=pad+i*(bw+gap)+4;let y=H-22;
+    srcs.forEach((c,k)=>{const h=w.rows.reduce((a,r)=>a+(srcOf(r.i)===c?r.h:0),0)*sc;if(h>0){y-=h;svg+=`<rect x="${x}" y="${y}" width="${bw}" height="${h}" fill="${COLORS[k%COLORS.length]}" rx="2"><title>${esc(srcName(c))}, week of ${esc(mdy(w.start))}: ${hf(h/sc)} hours</title></rect>`}});
+    if(bw>=26||R.length<=12)svg+=`<text class="tl" x="${x+bw/2}" y="${y-5}" text-anchor="middle">${Math.round(tot(w))}</text>`;
+    if(R.length<=16||i%Math.ceil(R.length/16)===0)svg+=`<text x="${x+bw/2}" y="${H-6}" text-anchor="middle">${esc(md(w.start))}</text>`});
+  $("chart").innerHTML=`<div class="scroll">${svg}</svg></div>`;
+  $("chLegend").innerHTML=srcs.map((c,k)=>`<span><i style="background:${COLORS[k%COLORS.length]}"></i>${esc(srcName(c))}</span>`).join("");
+  $("chHint").textContent="Week starting, oldest on the left";
+  $("cWeeks").textContent=nf(W.length);
+  $("tWeeks").innerHTML=`<thead><tr><th>Week</th><th>On the report</th><th>With overtime</th><th>Overtime hours</th><th>Change</th>${rates?"<th>Amount</th>":""}<th class="t">Loaded</th>${S.isFull?"<th></th>":""}</tr></thead><tbody>`+
+    W.map(w=>{const ix=all.indexOf(w),p=all[ix+1],d=p?tot(w)-tot(p):null;
+      return `<tr class="click${w.start===S.wk?" sel":""}" data-wk="${w.start}"><td class="n">${esc(wkLabel(w))}</td><td>${nf(w.rows.length)}</td><td>${nf(otCount(w))}</td><td>${hf(tot(w))}</td><td class="${d>0?"neg":d<0?"pos":""}">${d==null?"–":(d>=0?"+":"")+hf(d)}</td>${rates?`<td>${money(weekAmt(w))}</td>`:""}<td class="t" style="color:var(--muted)">${w.at?esc(stamp(w.at)):""}${w.byName?" by "+esc(w.byName):""}</td>${S.isFull?`<td><button type="button" class="btn ghost" data-del="${w.start}">${S.delAsk===w.start?"Select again to remove":"Remove"}</button></td>`:""}</tr>`}).join("")+"</tbody>";
+  $("moreBox").hidden=!S.more;
+}
+/* One line per employee ID across the weeks showing. */
+function people(W){
+  const m=new Map();
+  W.forEach((w,k)=>w.rows.forEach(r=>{let p=m.get(r.i);if(!p){p={i:r.i,n:r.n,h:0,wk:new Array(W.length).fill(null),on:0};m.set(r.i,p)}p.wk[k]=r.h;p.h+=r.h;if(r.h>0)p.on++}));
+  return [...m.values()];
+}
+function drawPeople(){
+  const W=inRange(),rates=hasRates(),tw=twins(),q=norm(S.q),all=people(W).filter(p=>p.h>0);
+  const L=all.filter(p=>!q||norm(p.n).includes(q)||norm(p.i).includes(q)).sort((a,b)=>b.h-a.h||a.n.localeCompare(b.n));
+  const T=all.reduce((a,p)=>a+p.h,0);
+  const tiles=[["Overtime hours",hf(T),"",`${W.length} week${W.length===1?"":"s"}, ${esc(md(W[W.length-1].start))} to ${esc(md(W[0].end))}`],["People with overtime",nf(all.length)],["Average per person",all.length?hf(T/all.length):"0.00"],
+    ["Most by one person",all.length?hf(Math.max(...all.map(p=>p.h))):"0.00","",all.length?esc(all.reduce((m,p)=>p.h>m.h?p:m,all[0]).n):""]];
+  if(rates)tiles.push(["Billable amount",money(W.reduce((a,w)=>a+weekAmt(w),0)),"","hours times the rates"]);
+  statTiles(tiles);
+  $("cPeople").textContent=nf(L.length);$("ppHint").textContent="People with overtime in the weeks showing, newest week first";
+  $("tPeople").innerHTML=`<thead><tr><th>Employee</th><th class="t">Employee ID</th><th class="t">Employer</th><th>Total hours</th>${rates?"<th>Amount</th>":""}<th>Weeks with overtime</th>${W.map(w=>`<th title="Week of ${esc(wkLabel(w))}">${esc(md(w.start))}</th>`).join("")}</tr></thead><tbody>`+
+    (L.length?L.map(p=>`<tr class="click" data-id="${esc(p.i)}"><td class="n">${esc(p.n)}${twinPill(tw,p)}</td><td class="t">${esc(p.i)}</td><td class="t">${esc(srcName(srcOf(p.i)))}</td><td class="n">${hf(p.h)}</td>${rates?`<td>${srcRate(srcOf(p.i))?money(p.h*srcRate(srcOf(p.i))):"–"}</td>`:""}<td>${p.on} of ${W.length}</td>${p.wk.map(h=>`<td${h?"":' style="color:var(--faint)"'}>${h==null?"":h?hf(h):"–"}</td>`).join("")}</tr>`).join("")+
+      `<tr class="tot"><td>${q?"Total showing":"Total"}</td><td></td><td></td><td>${hf(L.reduce((a,p)=>a+p.h,0))}</td>${rates?`<td>${money(L.reduce((a,p)=>a+p.h*srcRate(srcOf(p.i)),0))}</td>`:""}<td></td>${W.map((w,k)=>`<td>${hf(L.reduce((a,p)=>a+(p.wk[k]||0),0))}</td>`).join("")}</tr>`
+      :`<tr><td colspan="${6+W.length}" class="t" style="color:var(--muted)">${q?"Nobody matches the search.":"Nobody had overtime in these weeks."}</td></tr>`)+"</tbody>";
+}
+function drawSet(){
+  if(S.setDrawn)return;S.setDrawn=true;S.setDirty=false;
+  $("tSet").innerHTML=`<thead><tr><th>ID starts with</th><th class="t">Employer name</th><th class="t">Billing rate per overtime hour ($)</th><th>People loaded</th></tr></thead><tbody>`+
+    srcList().map(c=>{const ids=new Set();(S.weeks||[]).forEach(w=>w.rows.forEach(r=>{if(srcOf(r.i)===c)ids.add(r.i)}));const x=S.cfg.src[c]||{};
+      return `<tr data-c="${esc(c)}"><td class="n">${c==="CEVA"?"Digits only":esc(c)}</td><td class="t"><input class="inp" data-f="name" maxlength="40" placeholder="${c==="CEVA"?"CEVA employee":esc(c)}" value="${esc(x.name||"")}" aria-label="Employer name"></td><td class="t"><input class="inp" data-f="rate" type="number" min="0" max="1000" step="0.01" placeholder="None" value="${x.rate>0?x.rate:""}" aria-label="Rate" style="max-width:9em"></td><td>${nf(ids.size)}</td></tr>`}).join("")+"</tbody>";
+  $("setText").textContent="";
+}
+function openPerson(id){
+  const W=S.weeks||[],rows=[];let name="";W.forEach(w=>{const r=w.rows.find(x=>x.i===id);if(r){rows.push([w,r]);if(!name)name=r.n}});if(!rows.length)return;
+  const c=srcOf(id),T=rows.reduce((a,x)=>a+x[1].h,0),rate=srcRate(c),s=twins().get(norm(name)),o=s?[...s].filter(i=>i!==id):[];
+  $("pTitle").textContent=name;
+  $("pFacts").innerHTML=[["Employee ID",id],["Employer",srcName(c)],["Overtime hours",hf(T)],["Weeks with overtime",rows.filter(x=>x[1].h>0).length+" of "+rows.length]].concat(rate?[["Amount",money(T*rate)]]:[])
+    .map(x=>`<div><b>${x[0]}</b><span>${esc(x[1])}</span></div>`).join("");
+  $("pNote").innerHTML=o.length?`<p class="hint" style="margin:0">The same name is also on the report under ID ${esc(o.join(", "))}. Those hours are not included here.</p>`:"";
+  $("pWeeks").innerHTML=`<thead><tr><th>Week</th><th>Overtime hours</th>${rate?"<th>Amount</th>":""}</tr></thead><tbody>`+rows.map(x=>`<tr><td>${esc(wkLabel(x[0]))}</td><td>${x[1].h?hf(x[1].h):"–"}</td>${rate?`<td>${money(x[1].h*rate)}</td>`:""}</tr>`).join("")+"</tbody>";
+  $("pDlg").showModal();
+}
+
+/* ---------- clicks ---------- */
+$("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;
+  if(S.view==="set"&&S.setDirty&&!confirm("The rates have changes that are not saved. Leave without saving?"))return;
+  S.view=b.dataset.v;S.delAsk="";S.setDrawn=false;render()});
+$("rangeBtns").addEventListener("click",e=>{const b=e.target.closest("button[data-r]");if(b){S.range=+b.dataset.r;render()}});
+$("wkSel").addEventListener("change",e=>{S.wk=e.target.value;render()});
+const step=d=>{const W=S.weeks||[],i=W.findIndex(x=>x.start===S.wk)+d;if(W[i]){S.wk=W[i].start;render()}};
+$("wkPrev").addEventListener("click",()=>step(1));$("wkNext").addEventListener("click",()=>step(-1));
+let qT;document.querySelectorAll("input.q").forEach(i=>i.addEventListener("input",e=>{clearTimeout(qT);const v=e.target.value;qT=setTimeout(()=>{S.q=v;document.querySelectorAll("input.q").forEach(o=>{if(o!==e.target)o.value=v});render()},150)}));
+$("showAll").addEventListener("change",e=>{S.showAll=e.target.checked;render()});
+$("tEmp").addEventListener("click",e=>{const h=e.target.closest("th[data-sort]");if(h){S.sort=h.dataset.sort;render();return}const tr=e.target.closest("tr[data-id]");if(tr)openPerson(tr.dataset.id)});
+$("tPeople").addEventListener("click",e=>{const tr=e.target.closest("tr[data-id]");if(tr)openPerson(tr.dataset.id)});
+$("moreBtn").addEventListener("click",()=>loadData(true));
+$("tWeeks").addEventListener("click",async e=>{
+  const d=e.target.closest("button[data-del]");
+  if(d){if(!S.isFull)return;const id=d.dataset.del;if(S.delAsk!==id){S.delAsk=id;render();return}
+    S.delAsk="";try{await S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs,"otweeks",id));S.weeks=S.weeks.filter(w=>w.start!==id);if(S.wk===id)S.wk=S.weeks.length?S.weeks[0].start:"";toast("Removed the week of "+mdy(id)+".")}catch(x){toast(refused(x),9000)}render();return}
+  const tr=e.target.closest("tr[data-wk]");if(tr){S.wk=tr.dataset.wk;S.view="week";S.delAsk="";render()}});
+$("tSet").addEventListener("input",()=>{S.setDirty=true;$("setText").textContent="Changes not saved yet."});
+$("setSave").addEventListener("click",async()=>{
+  if(!S.isFull)return;const src={};let bad="";
+  $("tSet").querySelectorAll("tr[data-c]").forEach(tr=>{const name=str(tr.querySelector('[data-f="name"]').value,40),v=tr.querySelector('[data-f="rate"]').value.trim(),rate=v===""?0:+v;
+    if(!isFinite(rate)||rate<0||rate>1000)bad="A rate must be a number from 0 to 1000.";else if(name||rate>0)src[tr.dataset.c]={name,rate:r2(rate)}});
+  if(bad){toast(bad);return}
+  const {Fs,fs}=S.fb;$("setSave").disabled=true;
+  try{await Fs.setDoc(Fs.doc(fs,"otcfg","settings"),{src,at:Date.now(),by:S.authUser.uid});S.cfg={src};S.setDirty=false;$("setText").textContent="";toast("Rates saved.")}catch(x){toast(refused(x),9000)}finally{$("setSave").disabled=false}});
+window.addEventListener("beforeunload",e=>{if(S.setDirty&&S.view==="set"){e.preventDefault();e.returnValue=""}});
+
+/* ---------- Excel ---------- */
+$("xlsBtn").addEventListener("click",()=>{
+  const all=S.weeks||[],w=curWeek(),W=inRange();if(!all.length||!w)return;
+  const rates=hasRates(),tw=twins(),flag=r=>{const s=tw.get(norm(r.n));return s&&s.size>1?"Same name under "+s.size+" IDs: "+[...s].join(", "):""};
+  const wb=XLSX.utils.book_new(),add=(name,aoa,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(c=>({wch:c}));XLSX.utils.book_append_sheet(wb,ws,name)};
+  const wr=w.rows.slice().sort((a,b)=>b.h-a.h||a.n.localeCompare(b.n));
+  add("Week "+w.start,[["Overtime, week of "+wkLabel(w)+(w.loc?", "+w.loc:"")],[],["Employee","Employee ID","Employer","Overtime hours"].concat(rates?["Rate per hour","Amount"]:[],["Note"])]
+    .concat(wr.map(r=>[r.n,r.i,srcName(srcOf(r.i)),r.h].concat(rates?[srcRate(srcOf(r.i))||"",srcRate(srcOf(r.i))?amt(r):""]:[],[flag(r)])),
+      [["Total","","",r2(tot(w))].concat(rates?["",weekAmt(w)]:[])]),[30,18,20,15].concat(rates?[13,12]:[],[44]));
+  const P=people(W).filter(p=>p.h>0).sort((a,b)=>b.h-a.h||a.n.localeCompare(b.n));
+  add("By employee",[["Employee","Employee ID","Employer","Total hours"].concat(rates?["Amount"]:[],["Weeks with overtime"],W.map(x=>mdy(x.start)),["Note"])]
+    .concat(P.map(p=>[p.n,p.i,srcName(srcOf(p.i)),r2(p.h)].concat(rates?[srcRate(srcOf(p.i))?r2(p.h*srcRate(srcOf(p.i))):""]:[],[p.on],p.wk.map(h=>h==null?"":h),[flag(p)]))),
+    [30,18,20,12].concat(rates?[12]:[],[10],W.map(()=>11),[44]));
+  const srcs=srcList().filter(c=>all.some(x=>x.rows.some(r=>srcOf(r.i)===c)));
+  add("Weeks",[["Week start","Week end","On the report","With overtime","Overtime hours"].concat(rates?["Amount"]:[],srcs.map(c=>srcName(c)+" hours"),["Loaded","Loaded by"])]
+    .concat(all.map(x=>[mdy(x.start),mdy(x.end),x.rows.length,otCount(x),r2(tot(x))].concat(rates?[weekAmt(x)]:[],srcs.map(c=>r2(x.rows.reduce((a,r)=>a+(srcOf(r.i)===c?r.h:0),0))),[x.at?stamp(x.at):"",x.byName]))),
+    [12,12,13,14,15].concat(rates?[12]:[],srcs.map(()=>18),[18,20]));
+  XLSX.writeFile(wb,"CEVA Overtime "+w.start+".xlsx");
+  toast("Exported the week of "+wkLabel(w)+", the by employee list for the weeks showing and the list of weeks.")});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canEdit=S.isFull=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"overtime",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const first=!S.role;S.role=role;S.myName=str(d.name,40);S.canEdit=role==="supervisor"||role==="admin";S.isFull=role==="admin";S.grp=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];
+      if(first){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

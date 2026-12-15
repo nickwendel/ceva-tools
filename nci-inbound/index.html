@@ -1,0 +1,1731 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Non-Conforming Inbound</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system matched to the Whitsett KPI dashboard: dark navy, card panels, CEVA red accent, system type.
+   Layout: board = header + KPI tiles + two card columns (waiting on CEVA | waiting on NCI/Grief) that fill one screen and paginate;
+   work screen = header + tabs + issue cards + bottom-sheet editors. Dark only, like the dashboard. */
+:root{
+  --bg:#0a1626; --bg-alt:#0e1d33; --card:#122A47; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa; --amber:#ffb700;
+  --ceva:var(--info); --partner:var(--purple);
+  --p1:var(--bad); --p2:var(--warn); --p3:#93a8c4;
+  --radius:10px; --scrim:rgba(5,12,22,.75);
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+img{max-width:100%}
+body{height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+#app{height:100%}
+[hidden]{display:none!important}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+code{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+
+/* ───────── shared primitives ───────── */
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.card-surface,.b-panel,.set,.note,.e-empty,.empty{background:var(--card);border:1px solid var(--line);border-radius:var(--radius)}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;transition:filter .15s,border-color .15s,transform .1s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn:active{transform:scale(.98)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.go{background:var(--good);border-color:transparent;color:#06301a}
+.btn.hand{background:var(--partner);border-color:transparent;color:#1b1040}
+.btn.hand.to-ceva{background:var(--ceva);color:#fff}
+.btn.danger{background:transparent;color:var(--bad);border-color:rgba(226,35,26,.5)}
+.btn.danger.armed{background:var(--bad);color:#fff;border-color:transparent}
+.btn.ghost{background:transparent;border-color:var(--line-light);color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled{opacity:.45;cursor:default;filter:none}
+.hbtn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer;white-space:nowrap}
+.hbtn:hover{border-color:var(--accent)}
+.hbtn.on{background:rgba(255,183,0,.14);color:var(--amber);border-color:rgba(255,183,0,.5)}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none;transition:border-color .2s}
+.inp::placeholder{color:var(--faint)}
+.inp:focus{border-color:var(--accent)}
+select.inp{background:var(--card)}
+textarea.inp{min-height:5.2rem;resize:vertical;line-height:1.45}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label,.fld>.lab{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+details.more{border:1px solid var(--line);border-radius:8px;padding:.6rem .8rem;display:flex;flex-direction:column}
+details.more[open]{padding-bottom:.8rem}details.more[open]>*+*{margin-top:.8rem}
+details.more summary{cursor:pointer;font-weight:700}details.more summary span{font-weight:400;color:var(--muted);font-size:.85em;margin-left:.4em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:.8rem}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:.8rem}
+@media (max-width:420px){.grid2,.grid3{grid-template-columns:1fr}}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm label{flex:1;position:relative;display:flex}
+.segm input{position:absolute;opacity:0;pointer-events:none}
+.segm span{flex:1;display:flex;align-items:center;justify-content:center;min-height:2.3rem;padding:0 .6rem;border-radius:6px;font:600 13px/1.2 var(--f);color:var(--muted);cursor:pointer;text-align:center;transition:background .15s,color .15s}
+.segm span:hover{color:var(--fg)}
+.segm input:checked+span{background:var(--accent);color:#fff}
+.segm input:focus-visible+span{outline:2px solid var(--info);outline-offset:-2px}
+.segm.prio input[value="1"]:checked+span{background:var(--p1);color:#fff}
+.segm.prio input[value="2"]:checked+span{background:var(--p2);color:#1b1300}
+.segm.prio input[value="3"]:checked+span{background:var(--line-light);color:var(--fg)}
+.segm.co input[value="ceva"]:checked+span{background:var(--ceva);color:#fff}
+.segm.co input[value="partner"]:checked+span{background:var(--partner);color:#1b1040}
+.err{color:#f97066;font-weight:600;font-size:12px}
+.chip,.role-chip,.tag-late{display:inline-block;padding:3px 9px;border-radius:99px;font:700 10.5px/1.3 var(--f);letter-spacing:.3px;text-transform:uppercase;white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:middle;background:rgba(148,168,196,.15);color:var(--muted)}
+.chip.ceva{background:rgba(61,159,232,.16);color:var(--ceva)}
+.chip.partner{background:rgba(167,139,250,.16);color:var(--partner)}
+.chip.open{background:rgba(232,163,61,.16);color:var(--warn)}
+.chip.resolved{background:rgba(47,191,113,.16);color:var(--good)}
+.tag-late{background:rgba(226,35,26,.18);color:#ff6b61}
+.role-chip.admin{background:rgba(255,183,0,.12);color:var(--amber)}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--warn);flex:none;display:inline-block}
+.dot.ok{background:var(--good)}
+.dot.bad{background:var(--bad)}
+.unassigned{font:700 10.5px/1 var(--f);letter-spacing:.3px;text-transform:uppercase;color:var(--warn)}
+
+/* priority cell: translucent badge column with a solid accent edge */
+.c-prio{grid-area:prio;align-self:stretch;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.15em;background:rgba(148,168,196,.12);color:var(--p3);box-shadow:inset 3px 0 0 var(--p3)}
+.c-prio .pn{font:800 .95em/1 var(--f)}
+.c-prio .pl{font:700 .5em/1 var(--f);letter-spacing:.3px;text-transform:uppercase;opacity:.85}
+.p1 .c-prio{background:rgba(226,35,26,.16);color:#ff6b61;box-shadow:inset 3px 0 0 var(--p1)}
+.p2 .c-prio{background:rgba(232,163,61,.16);color:var(--warn);box-shadow:inset 3px 0 0 var(--p2)}
+
+/* ───────── header (board + work) ───────── */
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-eyebrow,.sub{color:var(--muted);font-size:.85em;margin-top:.2em}
+.b-title,.e-title .a{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line,.e-title .b{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b,.e-title .b b{color:var(--muted);font-weight:600}
+.controls,.b-ctrl{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-ctrl button{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.6em 1em;font:600 .9em/1 var(--f);cursor:pointer;transition:opacity .4s,border-color .15s}
+.b-ctrl button:hover{border-color:var(--accent)}
+.b-clock{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:.45em .9em;text-align:right}
+.b-clock .t{font:800 1.45em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-clock .d{font:600 .72em/1.3 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);margin-top:.2em;white-space:nowrap}
+
+/* ───────── BOARD ───────── */
+.board{min-height:100%;display:flex;flex-direction:column;font-size:14px}
+.b-rule{display:none}
+.kpi-grid,.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}
+.b-stats>div:nth-child(2){--kpi:var(--ceva)}
+.b-stats>div:nth-child(3){--kpi:var(--partner)}
+.b-stats>div:nth-child(4){--kpi:var(--bad)}
+.b-stats>div:nth-child(5){--kpi:var(--warn)}
+.b-stats>div:nth-child(6){--kpi:var(--good)}
+.b-stats>div.ok{--kpi:var(--good)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.2em/1 var(--f);font-variant-numeric:tabular-nums}
+.b-stats .s{margin-top:.55em;font-size:.82em;color:var(--muted);line-height:1.35}
+.b-stats .hot dd{color:#ff6b61}
+.b-stats .warn dd{color:var(--warn)}
+.b-cols{display:grid;grid-template-columns:1fr;gap:1em;padding-block:1em .8em;flex:1}
+.b-panel{display:flex;flex-direction:column;min-width:0;min-height:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f);display:flex;align-items:center;gap:.5em}
+.p-head h2 i{display:inline-block;width:.6em;height:.6em;border-radius:50%;background:var(--ceva)}
+.b-panel.partner .p-head h2 i{background:var(--partner)}
+.p-count{font:800 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-cols{display:none;column-gap:.8em;padding:.6em 0 .4em}
+.p-cols span{font:600 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.p-list{display:flex;flex-direction:column;gap:.35em;padding-top:.5em}
+.row{display:grid;grid-template-columns:3.2em minmax(0,1fr) auto;grid-template-areas:"prio unit when" "prio type when" "prio last last" "prio who who";column-gap:.8em;row-gap:.25em;align-items:center;background:var(--bg-alt);border:1px solid var(--line);border-radius:8px;overflow:hidden;min-height:3.7em;padding-right:.8em}
+.row.p1{border-color:rgba(226,35,26,.45)}
+.c-unit{grid-area:unit;min-width:0;padding-top:.55em}
+.u-main{font:700 1.05em/1.2 var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.u-main .b{font-weight:500;color:var(--muted);margin-left:.4em}
+.u-sub{margin-top:.15em;font:500 .82em/1.25 var(--f);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.c-type{grid-area:type;min-width:0}
+.c-when{grid-area:when;text-align:right;padding-top:.55em;align-self:start}
+.c-when .v{font:800 1.05em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.c-when .s{margin-top:.3em;font:600 .68em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.c-when.late .v{color:#ff6b61}
+.c-last{grid-area:last;min-width:0;font:400 .9em/1.3 var(--f);color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.c-last b{color:var(--fg);font-weight:600}
+.c-who{grid-area:who;min-width:0;font:500 .85em/1.2 var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-bottom:.55em;color:var(--faint)}
+.c-who b{color:var(--muted);font-weight:600}
+.empty{padding:1.6em 1.2em;color:var(--faint);display:flex;flex-direction:column;gap:.3em;text-align:center;border-style:dashed}
+.empty strong{font:700 1em/1.2 var(--f);color:var(--muted)}
+.empty span{font-size:.9em;line-height:1.45}
+.b-foot{display:flex;flex-wrap:wrap;align-items:center;gap:.6em 1.2em;padding-block:.8em 1em;border-top:1px solid var(--line)}
+.legend{display:flex;gap:.5em;flex:none;flex-wrap:wrap}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.legend b{display:inline-block;padding:.3em .55em;border-radius:99px;background:rgba(148,168,196,.15);color:var(--muted);font-weight:800}
+.legend .l1 b{background:rgba(226,35,26,.18);color:#ff6b61}
+.legend .l2 b{background:rgba(232,163,61,.18);color:var(--warn)}
+.b-live{display:flex;align-items:center;gap:.45em;font:600 .82em/1 var(--f);color:var(--faint);white-space:nowrap;margin-left:auto}
+.b-live .dot{width:.5em;height:.5em}
+.status-line .b-live{margin-left:0}
+.demo-banner{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(env(safe-area-inset-bottom,0px) + 5.5rem);z-index:15;display:flex;align-items:center;gap:.8em;background:var(--warn);color:#1b1300;font:700 12px/1 var(--f);letter-spacing:.3px;text-transform:uppercase;padding:.6em .6em .6em 1em;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.35);white-space:nowrap}
+.demo-banner button{background:#1b1300;color:var(--warn);border:0;border-radius:6px;font:700 11px/1 var(--f);letter-spacing:.3px;text-transform:uppercase;padding:.6em .8em;cursor:pointer}
+
+@media (min-width:1000px) and (min-aspect-ratio:5/4){
+  .board{height:100%;min-height:0;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;font-size:clamp(12px,.95vw,44px);overflow:hidden}
+  .board .gut{padding-left:max(16px,1.6em,env(safe-area-inset-left,0px));padding-right:max(16px,1.6em,env(safe-area-inset-right,0px))}
+  .top{flex-wrap:nowrap}
+  .b-stats{grid-template-columns:repeat(6,1fr)}
+  .b-stats .s{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .b-cols{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:1em;min-height:0}
+  .p-list{flex:1;min-height:0;overflow:hidden}
+  .p-cols,.row{grid-template-columns:3.2em minmax(0,1.35fr) 7.4em 5.4em minmax(0,1.3fr) 6.8em}
+  .p-cols{display:grid;padding-right:.8em}
+  .p-cols span:nth-child(4){text-align:right}
+  .row{grid-template-areas:"prio unit type when last who";height:3.7em;min-height:0;row-gap:0}
+  .c-unit,.c-when{padding-top:0}
+  .c-when{align-self:center}
+  .c-who{padding-bottom:0;white-space:normal;line-height:1.2}
+  .board.idle{cursor:none}
+  .board.idle .b-ctrl{opacity:0}
+}
+
+/* ───────── WORK SCREEN ───────── */
+.edit{min-height:100%;font-size:13px;display:flex;flex-direction:column}
+.e-top{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);display:flex;align-items:center;gap:.75rem;padding-block:.8rem;border-bottom:1px solid var(--line)}
+.e-title{min-width:0;flex:1}
+.e-title .a{font-size:1.2rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.e-title .b{font-size:12px;margin-top:.25rem}
+@media (max-width:520px){.hbtn#btnNotif .t{display:none}.hbtn#btnNotif{padding:0 .7rem}.e-title .b #eMe{display:none}.e-top .logo-plate{display:none}}
+.e-wrap{width:100%;max-width:860px;margin:0 auto;padding-block:1rem 5rem;display:flex;flex-direction:column;gap:1rem}
+.e-main{display:flex;flex-direction:column;gap:1rem;min-width:0}
+.e-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+@media (min-width:640px){.e-stats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.e-stats button{appearance:none;text-align:left;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--kpi,var(--line-light));border-radius:var(--radius);padding:.6rem .8rem;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.e-stats button:hover{border-color:var(--line-light);border-left-color:var(--kpi,var(--line-light))}
+.e-stats button[aria-pressed="true"]{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--kpi,var(--line-light))}
+.e-stats b{display:block;font:800 1.6rem/1 var(--f);font-variant-numeric:tabular-nums}
+.e-stats span{display:block;margin-top:.3rem;font:700 10px/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.e-stats .hot b{color:#ff6b61}.e-stats .warn b{color:var(--warn)}
+.card.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.card-acts{display:flex;gap:.35rem;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.card-acts .btn{min-height:2rem;padding:0 .6rem;font-size:11px}
+.side-hint{background:var(--card);border:1px dashed var(--line-light);border-radius:14px;padding:1.4rem;color:var(--muted);line-height:1.5}
+.e-side .side-hint{display:none}
+@media (min-width:1100px){
+  .e-wrap{max-width:1560px;display:grid;grid-template-columns:minmax(0,1fr) minmax(430px,600px);align-items:start;gap:1.2rem;padding-bottom:2rem}
+  .e-side{position:sticky;top:4.6rem;max-height:calc(100vh - 5.4rem);overflow:auto;border-radius:14px}
+  .e-side .sheet{position:static;background:none;display:block}
+  .e-side .sheet-card{max-width:none;max-height:none;overflow:visible;border-radius:14px}
+  .e-side .side-hint{display:block}
+  .e-main .tabs{flex-wrap:wrap;overflow:visible}
+}
+.note{padding:.8rem 1rem;color:var(--muted);line-height:1.45;font-size:12.5px;border-left:3px solid var(--warn)}
+.e-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+.tabs{display:flex;gap:4px;overflow-x:auto;flex:1 1 auto;min-width:0;padding-bottom:2px}
+.tab{flex:none;background:transparent;border:1px solid transparent;color:var(--muted);border-radius:8px;min-height:2.5rem;padding:0 1rem;font:700 12px/1 var(--f);letter-spacing:.4px;text-transform:uppercase;cursor:pointer;display:inline-flex;align-items:center;gap:.5rem;transition:background .15s,color .15s,border-color .15s}
+.tab:hover{color:var(--fg);border-color:var(--line-light)}
+.tab .n{font:700 11px/1 var(--f);background:rgba(148,168,196,.15);color:var(--muted);border-radius:99px;padding:.25rem .5rem;font-variant-numeric:tabular-nums;letter-spacing:0}
+.tab.mine .n{background:rgba(255,183,0,.14);color:var(--amber)}
+.tab[aria-selected="true"]{background:var(--accent);color:#fff;border-color:var(--accent)}
+.tab[aria-selected="true"] .n{background:rgba(255,255,255,.2);color:#fff}
+.filt{display:flex;gap:.5rem;flex-wrap:wrap;align-items:center}
+.filt .inp{flex:1 1 12rem;min-height:2.5rem;font-size:13px}
+.filt select.inp{flex:0 1 11rem}
+.e-list{display:flex;flex-direction:column;gap:.6rem}
+.card{display:grid;grid-template-columns:3.2rem minmax(0,1fr);background:var(--card);border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;cursor:pointer;transition:border-color .15s,box-shadow .15s}
+.card:hover{border-color:var(--info);box-shadow:0 0 0 1px var(--info),0 6px 18px rgba(0,0,0,.35)}
+.card.p1{border-color:rgba(226,35,26,.45)}
+.card.mine{box-shadow:inset 0 0 0 1px rgba(255,183,0,.35)}
+.card>.c-prio{grid-area:auto;grid-row:1;grid-column:1}
+.card-b{grid-row:1;grid-column:2;padding:.85rem .95rem;display:flex;flex-direction:column;gap:.55rem;min-width:0}
+.card .c-prio .pn{font-size:12px}
+.card .c-prio .pl{font-size:8px}
+.card-top{display:flex;align-items:flex-start;gap:.6rem}
+.card-id{flex:1;min-width:0}
+.card-id .u-main{font-size:15px;white-space:normal}
+.card-id .u-sub{font-size:12px;white-space:normal}
+.card-top .btn{min-height:2.2rem;padding:0 .75rem;font-size:12px}
+.meta{display:flex;flex-wrap:wrap;gap:.4rem .9rem;font-size:12px;color:var(--faint);align-items:center}
+.meta b{color:var(--fg);font-weight:600}
+.meta .late{color:#ff6b61;font-weight:700}
+.card-last{font-size:12.5px;color:var(--muted);line-height:1.4;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card-last b{color:var(--fg);font-weight:600}
+.e-empty{padding:1.6rem 1.2rem;color:var(--faint);line-height:1.5;text-align:center;border-style:dashed;font-size:12.5px}
+.e-empty strong{display:block;color:var(--muted);font:700 14px/1.3 var(--f);margin-bottom:.3rem}
+
+.settings{display:flex;flex-direction:column;gap:1rem}
+.set{padding:1.1rem 1.2rem;display:flex;flex-direction:column;gap:.7rem}
+.set h3{margin:0;font:700 14px/1.2 var(--f)}
+.set p{margin:0;color:var(--muted);font-size:12.5px;line-height:1.55;max-width:66ch}
+.row-btns{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.people{display:flex;flex-direction:column;border:1px solid var(--line-light);border-radius:8px;overflow:hidden;background:var(--bg-alt)}
+.person{display:flex;align-items:center;gap:.6rem;padding:.65rem .8rem;border-top:1px solid rgba(255,255,255,.05);flex-wrap:wrap}
+.person:first-child{border-top:0}
+.person:hover{background:rgba(255,255,255,.03)}
+.person .who{flex:1;min-width:10rem}
+.person .who b{display:block;font-weight:600}
+.person .who span{font-size:11.5px;color:var(--faint);overflow-wrap:anywhere}
+.person .btn{min-height:2.2rem;padding:0 .7rem;font-size:12px}
+.person select.inp{min-height:2.2rem;padding-block:.25rem;font-size:12.5px}
+
+/* ───────── sheets (modals) ───────── */
+.sheet{position:fixed;inset:0;z-index:20;background:var(--scrim);display:flex;align-items:flex-end;justify-content:center}
+.sheet-card{width:100%;max-width:700px;max-height:94%;overflow:auto;background:var(--card);border:1px solid var(--line-light);border-radius:14px 14px 0 0;padding:1.1rem max(16px,env(safe-area-inset-right,0px)) calc(1.1rem + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:.9rem;box-shadow:0 20px 60px rgba(0,0,0,.5);animation:up .2s ease-out}
+.sheet-h{display:flex;align-items:center;gap:.6rem;padding-bottom:.8rem;border-bottom:1px solid var(--line)}
+.sheet-h h2{margin:0;flex:1;font:700 16px/1.2 var(--f);min-width:0;overflow-wrap:anywhere}
+.sheet-h .btn{min-height:2.2rem;padding:0 .75rem;font-size:12px}
+.sheet-f{display:flex;flex-wrap:wrap;gap:.5rem;padding-top:.8rem;border-top:1px solid var(--line)}
+.sheet-f .sp{flex:1}
+@media (min-width:700px){.sheet{align-items:center}.sheet-card{border-radius:14px}}
+.d-status{display:flex;flex-wrap:wrap;gap:.5rem;align-items:center}
+.d-status .big{font:700 13px/1.3 var(--f);color:var(--muted)}
+.d-status .big.err{color:#ff6b61}
+.d-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(9rem,1fr));gap:.5rem}
+.d-grid div{min-width:0;background:var(--bg-alt);border:1px solid var(--line-light);border-radius:6px;padding:.65rem .8rem}
+.d-grid .k{display:block;font:600 10px/1 var(--f);letter-spacing:.4px;text-transform:uppercase;color:var(--faint);margin-bottom:.35rem}
+.d-grid .v{font-weight:700;font-size:13.5px;overflow-wrap:anywhere;display:block}
+.d-desc{white-space:pre-wrap;line-height:1.5;color:var(--fg);overflow-wrap:anywhere;font-size:13.5px}
+.thread{display:flex;flex-direction:column;gap:.55rem}
+.thread h3{margin:.2rem 0 0;font:700 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.upd{display:grid;grid-template-columns:3px 1fr;gap:.7rem}
+.upd i{display:block;border-radius:2px;background:var(--ceva)}
+.upd.partner i{background:var(--partner)}
+.upd.sys i{background:var(--line-light)}
+.upd-b{min-width:0;padding:.1rem 0}
+.upd-h{display:flex;flex-wrap:wrap;gap:.2rem .6rem;align-items:baseline;font-size:12px;color:var(--faint)}
+.upd-h b{color:var(--fg);font-weight:600}
+.upd-t{margin-top:.2rem;white-space:pre-wrap;line-height:1.45;overflow-wrap:anywhere;font-size:13.5px}
+.upd.sys .upd-t{color:var(--muted);font-style:italic}
+.compose{display:flex;flex-direction:column;gap:.6rem;border-top:1px solid var(--line);padding-top:.9rem}
+.compose textarea.inp{min-height:4.5rem}
+.compose .row-btns .btn{flex:1 1 auto}
+
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px);animation:up .18s ease-out}
+
+/* ───────── SIGN-IN GATE ───────── */
+.gate{min-height:100%;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+@media (max-width:420px){.gate-card{padding:1.6rem 1.2rem}}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.uid{display:flex;gap:.5rem;align-items:center;background:var(--bg);border:1px solid var(--line-light);border-radius:8px;padding:.4rem .4rem .4rem .7rem}
+.uid code{flex:1;min-width:0;overflow-wrap:anywhere;font-size:12px;user-select:all}
+.uid .btn{width:auto;min-height:2.2rem;font-size:12px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+.gate details summary{font-size:12px;color:var(--faint);cursor:pointer}
+@keyframes up{from{transform:translate(var(--tx,0),12px);opacity:.4}to{transform:translate(var(--tx,0),0);opacity:1}}
+.toast{--tx:-50%}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+<div id="app">
+  <!-- SIGN-IN GATE -->
+  <section id="gate" class="gate gut" aria-label="Sign in" hidden>
+    <div class="gate-card">
+      <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site" id="gateSite">NCI / Grief inbound exceptions</div></div>
+      <div class="gate-body">
+        <h1 class="gate-title">Sign in</h1>
+        <p class="gate-p" id="gateWait">Connecting…</p>
+        <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>nci-inbound/firebase-config.js</code> in the repository.</p>
+        <form id="gateLogin" novalidate hidden>
+          <p class="gate-p">Sign in with the account your admin set up. CEVA and NCI/Grief people use the same page; what you see depends on your company.</p>
+          <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+          <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+          <div class="err" id="lErr" role="alert" hidden></div>
+          <button class="btn primary" type="submit" id="lGo">Sign in</button>
+          <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+          <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+        </form>
+        <form id="gateRequest" novalidate hidden>
+          <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+          <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name" placeholder="J. Ruiz"></div>
+          <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+          <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+          <div class="fld"><span class="lab" id="lblQCo">I work for</span>
+            <div class="segm co" role="radiogroup" aria-labelledby="lblQCo">
+              <label><input type="radio" name="qCo" id="qCoC" value="ceva" checked><span id="qCoCTxt">CEVA</span></label>
+              <label><input type="radio" name="qCo" id="qCoP" value="partner"><span id="qCoPTxt">NCI / Grief</span></label>
+            </div>
+          </div>
+          <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off" placeholder="Receiving lead, Atlanta"></div>
+          <div class="err" id="qErr" role="alert" hidden></div>
+          <button class="btn primary" type="submit" id="qGo">Send request</button>
+          <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+        </form>
+        <form id="gateReset" novalidate hidden>
+          <p class="gate-p">Choose a new password for <b id="rEmail"></b>. At least 8 characters.</p>
+          <div class="fld"><label for="rPass">New password</label><input class="inp" id="rPass" type="password" autocomplete="new-password" minlength="8"></div>
+          <div class="fld"><label for="rPass2">Type it again</label><input class="inp" id="rPass2" type="password" autocomplete="new-password"></div>
+          <div class="err" id="rErr" role="alert" hidden></div>
+          <button class="btn primary" type="submit" id="rGo">Set password and sign in</button>
+        </form>
+        <div id="gateDenied" hidden>
+          <div id="dPending" hidden>
+            <p class="gate-p"><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+          </div>
+          <div id="dNone" hidden>
+            <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tool yet. Ask for access and an admin will approve it.</p>
+            <form id="dRequest" novalidate style="margin-top:.7rem">
+              <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+              <div class="fld"><span class="lab" id="lblDCo">I work for</span>
+                <div class="segm co" role="radiogroup" aria-labelledby="lblDCo">
+                  <label><input type="radio" name="dCo" id="dCoC" value="ceva" checked><span id="dCoCTxt">CEVA</span></label>
+                  <label><input type="radio" name="dCo" id="dCoP" value="partner"><span id="dCoPTxt">NCI / Grief</span></label>
+                </div>
+              </div>
+              <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+              <div class="err" id="dReqErr" role="alert" hidden></div>
+              <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+            </form>
+          </div>
+          <details style="margin-top:.7rem"><summary class="gate-p" style="cursor:pointer">Your user ID (for admins)</summary>
+            <div class="uid" style="margin-top:.5rem"><code id="dUid"></code><button type="button" class="btn" id="dCopy">Copy</button></div></details>
+          <div class="row-btns" style="margin-top:.7rem"><button type="button" class="btn ghost" id="dOut">Sign out</button></div>
+        </div>
+        <div class="gate-alt"><button type="button" class="btn ghost" id="gDemo">Preview with example issues</button></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- OPEN ITEMS BOARD -->
+  <section id="board" class="board" aria-label="Open inbound exceptions" hidden>
+    <header class="top gut">
+      <div>
+        <div class="brand">
+          <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+          <div>
+            <h1 class="b-title">Non-Conforming Inbound</h1>
+            <div class="sub" id="siteName">NCI / Grief</div>
+          </div>
+        </div>
+        <div class="status-line"><span class="b-live"><span class="dot" id="liveDot"></span><b id="liveTxt">Connecting…</b></span></div>
+      </div>
+      <div class="controls">
+        <div class="b-ctrl"><button type="button" id="btnFull">Full screen</button><button type="button" id="btnToEdit">Work items</button></div>
+        <div class="b-clock"><div class="t" id="clkTime">--:--</div><div class="d" id="clkDate"></div></div>
+      </div>
+    </header>
+    <div class="gut"><dl class="b-stats">
+        <div><dt>Open</dt><dd id="stOpen">0</dd><div class="s" id="ssOpen"></div></div>
+        <div><dt id="stCevaLbl">On CEVA</dt><dd id="stCeva">0</dd><div class="s" id="ssCeva"></div></div>
+        <div><dt id="stPartLbl">On NCI/Grief</dt><dd id="stPart">0</dd><div class="s" id="ssPart"></div></div>
+        <div id="tileLate"><dt>Overdue</dt><dd id="stLate">0</dd><div class="s" id="ssLate"></div></div>
+        <div id="tileP1"><dt>P1 open</dt><dd id="stP1">0</dd><div class="s" id="ssP1"></div></div>
+        <div><dt>Resolved today</dt><dd id="stRes">0</dd><div class="s" id="ssRes"></div></div>
+      </dl></div>
+    <main class="b-cols gut">
+      <section class="b-panel ceva" aria-labelledby="hCeva">
+        <header class="p-head"><h2 id="hCeva"><i aria-hidden="true"></i><span id="hCevaTxt">Waiting on CEVA</span></h2><span class="p-count" id="cntCeva"></span><span class="p-page" id="pgCeva"></span></header>
+        <div class="p-cols" aria-hidden="true"><span>Pri</span><span>Shipment · Carrier</span><span>Issue</span><span>Waiting</span><span>Last update</span><span>Raised by</span></div>
+        <div class="p-list" id="listCeva" role="list"></div>
+      </section>
+      <section class="b-panel partner" aria-labelledby="hPart">
+        <header class="p-head"><h2 id="hPart"><i aria-hidden="true"></i><span id="hPartTxt">Waiting on NCI / Grief</span></h2><span class="p-count" id="cntPart"></span><span class="p-page" id="pgPart"></span></header>
+        <div class="p-cols" aria-hidden="true"><span>Pri</span><span>Shipment · Carrier</span><span>Issue</span><span>Waiting</span><span>Last update</span><span>Raised by</span></div>
+        <div class="p-list" id="listPart" role="list"></div>
+      </section>
+    </main>
+    <footer class="b-foot gut">
+      <div class="legend" aria-label="Priority levels"><span class="l1"><b>P1</b>Critical</span><span class="l2"><b>P2</b>High</span><span class="l3"><b>P3</b>Standard</span><span><b id="legSla">24h</b>Overdue after</span></div>
+      <span class="b-live" style="margin-left:auto">Open items · oldest and most urgent first</span>
+    </footer>
+    <div class="demo-banner" id="demoBanner" hidden>Example issues · not live <button type="button" id="btnExitDemo">Exit preview</button></div>
+  </section>
+
+  <!-- WORK SCREEN -->
+  <section id="edit" class="edit" aria-label="Work inbound exceptions" hidden>
+    <header class="e-top gut">
+      <div class="logo-plate" style="height:2rem"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div class="e-title"><div class="a">Non-Conforming Inbound</div><div class="b"><span class="dot" id="eDot"></span><span id="eLive">Connecting…</span><span id="eMe"></span></div></div>
+      <button type="button" class="hbtn" id="btnNotif" title="Browser notifications" aria-pressed="false">🔔 <span class="t">Alerts off</span></button>
+    </header>
+    <div class="e-wrap gut">
+     <div class="e-main">
+      <div class="note" id="eAccess" hidden></div>
+      <div class="e-stats" id="eStats" aria-label="Issue counts. Press one to list those issues."></div>
+      <div class="e-bar">
+        <div class="tabs" role="tablist" aria-label="Issue lists">
+          <button type="button" class="tab mine" role="tab" data-tab="mine" id="tab-mine"><span id="tabMineTxt">Needs us</span> <span class="n" id="nMine">0</span></button>
+          <button type="button" class="tab" role="tab" data-tab="theirs" id="tab-theirs"><span id="tabTheirsTxt">Waiting on them</span> <span class="n" id="nTheirs">0</span></button>
+          <button type="button" class="tab" role="tab" data-tab="all" id="tab-all">All open <span class="n" id="nAll">0</span></button>
+          <button type="button" class="tab" role="tab" data-tab="resolved" id="tab-resolved">Resolved <span class="n" id="nRes">0</span></button>
+          <button type="button" class="tab" role="tab" data-tab="settings" id="tab-settings">Settings <span class="n" id="nSet" hidden>0</span></button>
+        </div>
+        <button type="button" class="btn primary" id="btnAdd">Raise issue</button>
+      </div>
+      <div class="filt" id="filt">
+        <input class="inp" id="fSearch" type="search" placeholder="Search shipment, PO, carrier, SKU…" autocomplete="off">
+        <select class="inp" id="fType"><option value="">All issue types</option></select>
+      </div>
+      <div class="e-list" id="eList" role="tabpanel"></div>
+
+      <div class="settings" id="setPanel" role="tabpanel" hidden>
+        <div class="set" id="setAccount">
+          <h3>Account</h3>
+          <p id="acctLine"></p>
+          <div class="grid2">
+            <div class="fld"><label for="cPass">New password</label><input class="inp" id="cPass" type="password" autocomplete="new-password" minlength="8"></div>
+            <div class="fld"><label for="cPass2">Type it again</label><input class="inp" id="cPass2" type="password" autocomplete="new-password"></div>
+          </div>
+          <div class="err" id="cErr" role="alert" hidden></div>
+          <div class="row-btns"><button type="button" class="btn primary" id="cSave">Change password</button><button type="button" class="btn ghost" id="acctOut">Sign out</button></div>
+        </div>
+        <div class="set">
+          <h3>Notifications</h3>
+          <p>With alerts on, this browser shows a notification when an issue lands on your company or the other company posts an update. The tab title also shows how many items need your company. Alerts are per device; turn them on wherever you work.</p>
+          <div class="row-btns"><button type="button" class="btn" id="sNotif">Turn alerts on</button><button type="button" class="btn ghost" id="sNotifTest">Send a test</button></div>
+          <p id="sNotifState"></p>
+        </div>
+        <div class="set" id="setAccess" hidden>
+          <h3>People and access</h3>
+          <p>People, user groups and access requests for every tool are managed on the <a href="../access/">Access page</a>.</p>
+        </div>
+        <div class="set" id="setRequests" hidden>
+          <h3>Access requests</h3>
+          <p>People who tapped “Request access” on the sign-in screen. Approving creates their login’s role right away; they’re let in on their next refresh. Declining removes the request and leaves them without access.</p>
+          <div class="people" id="reqList"></div>
+        </div>
+        <div class="set" id="setPeople" hidden>
+          <h3>People</h3>
+          <p>Most people should use “Request access” on the sign-in screen and get approved above. To add someone by hand, create their login in the Firebase console under Authentication → Users → Add user, then paste the User UID here. The company decides which items count as “Needs us” and which alerts they get.</p>
+          <div class="people" id="peopleList"></div>
+          <div class="grid2">
+            <div class="fld"><label for="pUid">User UID</label><input class="inp" id="pUid" maxlength="128" autocomplete="off" spellcheck="false"></div>
+            <div class="fld"><label for="pName">Name</label><input class="inp" id="pName" maxlength="40" autocomplete="off" placeholder="J. Ruiz"></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><span class="lab" id="lblCo">Company</span>
+              <div class="segm co" role="radiogroup" aria-labelledby="lblCo">
+                <label><input type="radio" name="pCo" id="pCoC" value="ceva" checked><span id="pCoCTxt">CEVA</span></label>
+                <label><input type="radio" name="pCo" id="pCoP" value="partner"><span id="pCoPTxt">NCI / Grief</span></label>
+              </div>
+            </div>
+            <div class="fld"><span class="lab" id="lblRole">Role</span>
+              <div class="segm" role="radiogroup" aria-labelledby="lblRole">
+                <label><input type="radio" name="pRole" id="pRoleV" value="viewer"><span>Viewer</span></label>
+                <label><input type="radio" name="pRole" id="pRoleU" value="user" checked><span>User</span></label>
+                <label><input type="radio" name="pRole" id="pRoleA" value="admin"><span>Admin</span></label>
+              </div>
+            </div>
+          </div>
+          <div class="err" id="pErr" role="alert" hidden></div>
+          <div class="row-btns"><button type="button" class="btn primary" id="pSave">Add or update person</button></div>
+        </div>
+        <div class="set" id="setAdmin" hidden>
+          <h3>Companies and emails</h3>
+          <p>Only admins see this section. Emails go out through the optional Firebase “Trigger Email” extension (see the README). Leave a box empty to send none for that company.</p>
+          <div class="grid2">
+            <div class="fld"><label for="sNameC">CEVA side shows as</label><input class="inp" id="sNameC" maxlength="30" placeholder="CEVA"></div>
+            <div class="fld"><label for="sNameP">Partner side shows as</label><input class="inp" id="sNameP" maxlength="30" placeholder="NCI / Grief"></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label for="sMailC">CEVA notification emails</label><textarea class="inp" id="sMailC" placeholder="one per line or comma-separated"></textarea></div>
+            <div class="fld"><label for="sMailP">Partner notification emails</label><textarea class="inp" id="sMailP" placeholder="one per line or comma-separated"></textarea></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label for="sSite">Site or lane name (above the board title)</label><input class="inp" id="sSite" maxlength="60" placeholder="NCI / Grief · Atlanta"></div>
+            <div class="fld"><label for="sSla">Overdue after (hours waiting)</label><input class="inp" id="sSla" type="number" min="1" max="720" inputmode="numeric" placeholder="24"></div>
+          </div>
+          <div class="row-btns"><button type="button" class="btn primary" id="sAdminSave">Save settings</button></div>
+        </div>
+        <div class="set">
+          <h3>Export</h3>
+          <p>Download every issue, open and resolved, as a spreadsheet file. Update threads are not included.</p>
+          <div class="row-btns"><button type="button" class="btn" id="sCsv">Download CSV</button></div>
+        </div>
+        <div class="set">
+          <h3>Wall display</h3>
+          <p>The wall display shows the open issues on a TV, read only. The preview fills it with example issues; nothing is saved and live data is unchanged.</p>
+          <div class="row-btns"><button type="button" class="btn" id="btnToBoard">Open the wall display</button><button type="button" class="btn" id="sDemo">Preview the display with example issues</button></div>
+        </div>
+        <div class="set" id="setClear" hidden>
+          <h3>Resolved issues</h3>
+          <p>Resolved issues stay in the Resolved tab and the export. Admins can delete those resolved more than 30 days ago to keep the list short.</p>
+          <div class="row-btns"><button type="button" class="btn danger" id="sClear">Delete old resolved issues</button></div>
+        </div>
+      </div>
+     </div>
+     <aside class="e-side" id="side" aria-label="Raise or work an issue">
+      <div class="side-hint" id="sideHint" hidden>Pick an issue in the list to see its details, updates and paperwork here.</div>
+
+    <!-- ISSUE FORM -->
+    <div class="sheet" id="sheet" hidden>
+      <form class="sheet-card" id="sheetForm" novalidate aria-labelledby="sheetTitle">
+        <div class="sheet-h"><h2 id="sheetTitle">Raise issue</h2><button type="button" class="btn ghost" id="fClose">Close</button></div>
+        <div class="grid2">
+          <div class="fld"><label for="fRef">Shipment / ASN / PO</label><input class="inp" id="fRef" maxlength="60" autocomplete="off" placeholder="ASN 77120 or PO 4500018832"></div>
+          <div class="fld"><label for="fBol">BOL / PRO</label><input class="inp" id="fBol" maxlength="40" autocomplete="off"></div>
+        </div>
+        <div class="grid2">
+          <div class="fld"><label for="fCarrier">Carrier</label><input class="inp" id="fCarrier" maxlength="40" autocomplete="off"></div>
+          <div class="fld"><label for="fTrailer">Trailer / container</label><input class="inp" id="fTrailer" maxlength="24" autocomplete="off"></div>
+        </div>
+        <div class="grid2">
+          <div class="fld"><label for="fType2">Issue type</label><select class="inp" id="fType2"></select></div>
+          <div class="fld"><label for="fRecvDate">Received / found on</label><input class="inp" type="date" id="fRecvDate"></div>
+        </div>
+        <div class="grid3">
+          <div class="fld"><label for="fSku">SKU / item</label><input class="inp" id="fSku" maxlength="40" autocomplete="off"></div>
+          <div class="fld"><label for="fQtyExp">Qty expected</label><input class="inp" id="fQtyExp" inputmode="decimal" maxlength="12" autocomplete="off"></div>
+          <div class="fld"><label for="fQtyRec">Qty received</label><input class="inp" id="fQtyRec" inputmode="decimal" maxlength="12" autocomplete="off"></div>
+        </div>
+        <details class="more" id="fMore">
+          <summary>Hold and paperwork <span>fills the over, short and damage sheet, the hold notice and the hold label</span></summary>
+          <div class="grid2">
+            <div class="fld"><label for="fDoc">Inbound delivery</label><input class="inp" id="fDoc" maxlength="20" autocomplete="off"></div>
+            <div class="fld"><label for="fHold">Hold location</label><input class="inp" id="fHold" maxlength="24" autocomplete="off" placeholder="Where the freight is held"></div>
+          </div>
+          <div class="grid2">
+            <div class="fld"><label for="fDisp">Decision</label><select class="inp" id="fDisp"></select></div>
+            <div class="fld"><label for="fPack">Packaging condition</label><select class="inp" id="fPack"></select></div>
+          </div>
+          <div class="grid3">
+            <div class="fld"><label for="fSup">Supplier / ship from</label><input class="inp" id="fSup" maxlength="50" autocomplete="off"></div>
+            <div class="fld"><label for="fSeal">Seal number</label><input class="inp" id="fSeal" maxlength="24" autocomplete="off"></div>
+            <div class="fld"><label for="fDoor">Door</label><input class="inp" id="fDoor" maxlength="12" autocomplete="off"></div>
+          </div>
+          <div class="grid3">
+            <div class="fld"><label for="fDriver">Driver name</label><input class="inp" id="fDriver" maxlength="40" autocomplete="off"></div>
+            <div class="fld"><label for="fPhoto">Photos taken</label><select class="inp" id="fPhoto"><option>No</option><option>Yes</option></select></div>
+            <div class="fld"><label for="fPod">Noted on delivery receipt</label><select class="inp" id="fPod"><option>No</option><option>Yes</option></select></div>
+          </div>
+        </details>
+        <div class="fld"><label for="fDesc">What happened</label><textarea class="inp" id="fDesc" maxlength="1000" placeholder="2 pallets of 6 arrived crushed; photos emailed to NCI receiving. Need disposition."></textarea></div>
+        <div class="fld"><span class="lab" id="lblPrio">Priority</span>
+          <div class="segm prio" role="radiogroup" aria-labelledby="lblPrio">
+            <label><input type="radio" name="fPrio" id="fPrio1" value="1"><span>P1 Critical</span></label>
+            <label><input type="radio" name="fPrio" id="fPrio2" value="2"><span>P2 High</span></label>
+            <label><input type="radio" name="fPrio" id="fPrio3" value="3"><span>P3 Standard</span></label>
+          </div>
+        </div>
+        <div class="fld"><span class="lab" id="lblBall">Who needs to act first</span>
+          <div class="segm co" role="radiogroup" aria-labelledby="lblBall">
+            <label><input type="radio" name="fBall" id="fBallC" value="ceva"><span id="fBallCTxt">CEVA</span></label>
+            <label><input type="radio" name="fBall" id="fBallP" value="partner"><span id="fBallPTxt">NCI / Grief</span></label>
+          </div>
+        </div>
+        <div class="err" id="fErr" role="alert" hidden></div>
+        <div class="sheet-f">
+          <button type="button" class="btn danger" id="fDelete" hidden>Delete</button>
+          <span class="sp"></span>
+          <button type="button" class="btn ghost" id="fCancel">Cancel</button>
+          <button type="submit" class="btn primary" id="fSave">Raise issue</button>
+        </div>
+      </form>
+    </div>
+
+    <!-- ISSUE DETAIL + UPDATE THREAD -->
+    <div class="sheet" id="detail" hidden>
+      <div class="sheet-card" role="dialog" aria-modal="true" aria-labelledby="dTitle">
+        <div class="sheet-h"><h2 id="dTitle">Issue</h2><button type="button" class="btn ghost" id="dEdit">Edit</button><button type="button" class="btn ghost" id="dClose">Close</button></div>
+        <div class="d-status" id="dStatus"></div>
+        <div class="d-grid" id="dGrid"></div>
+        <div class="d-desc" id="dDesc"></div>
+        <div class="row-btns" id="dDocs"><button type="button" class="btn" id="dOsd">Over, short and damage sheet and hold notice (PDF)</button><button type="button" class="btn" id="dLabel">Hold label, 4 x 6 (PDF)</button></div>
+        <div class="thread"><h3>Updates</h3><div id="dThread"></div></div>
+        <div class="compose" id="dCompose">
+          <div class="fld"><label for="dText" id="dTextLbl">Add an update</label><textarea class="inp" id="dText" maxlength="1000" placeholder="What was checked, decided or still needed…"></textarea></div>
+          <div class="err" id="dErr" role="alert" hidden></div>
+          <div class="row-btns">
+            <button type="button" class="btn primary" id="dPost">Post update</button>
+            <button type="button" class="btn hand" id="dHand">Hand to NCI / Grief</button>
+            <button type="button" class="btn go" id="dResolve">Resolve</button>
+            <button type="button" class="btn" id="dReopen" hidden>Reopen</button>
+          </div>
+        </div>
+      </div>
+    </div>
+     </aside>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" role="status" hidden></div>
+</div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jsbarcode/3.11.6/JsBarcode.all.min.js"></script>
+<script src="../assets/inbound-docs.js"></script>
+<script type="module">
+(function(){
+'use strict';
+const FB = 'https://www.gstatic.com/firebasejs/10.14.1/';
+const BASE_TITLE = document.title;
+const ROLE_LABEL = {viewer:'Viewer', user:'User', supervisor:'User', admin:'Admin'};
+const CO_DEFAULT = {ceva:'CEVA', partner:'NCI / Grief'};
+const TYPES = {short:'Shortage', over:'Overage', damage:'Damaged', wrong:'Wrong item / SKU', noasn:'No ASN / paperwork', label:'Label or barcode', late:'Late / missed appt', other:'Other'};
+const PRI = {1:{n:'P1',l:'Critical'},2:{n:'P2',l:'High'},3:{n:'P3',l:'Standard'}};
+const $ = s => document.querySelector(s);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad = n => String(n).padStart(2,'0');
+const ymd = d => d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate());
+const hm = d => pad(d.getHours()) + ':' + pad(d.getMinutes());
+const todayStr = () => ymd(new Date());
+const str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n || 200) : '';
+const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
+const FIT = window.matchMedia('(min-width:1000px) and (min-aspect-ratio:5/4)');
+/* Wide screens: the form and the open issue sit beside the list on the main page instead of over it. */
+const WIDE = window.matchMedia('(min-width:1100px)');
+const other = co => co === 'ceva' ? 'partner' : 'ceva';
+
+const S = {
+  view:'board', demo:false, demoIssues:[], tab:'mine', flag:'', search:'', typeF:'',
+  issues:[], settings:{}, people:[],
+  fb:null, authUser:null, role:null, company:'ceva', myName:'', ready:false, gate:'wait', unsubs:[], roleUnsub:null,
+  conn:'connecting', canWrite:null, canAdmin:false,
+  page:{ceva:0, partner:0}, editing:null, open:null, updates:[], updUnsub:null,
+  prev:null, notif:false, resetCode:null, resetEmail:'', requests:[], reqSeen:null, myReq:undefined, reqUnsub:null
+};
+
+/* ---------- helpers ---------- */
+const coName = k => str(S.settings.names && S.settings.names[k], 30) || CO_DEFAULT[k];
+const slaMs = () => (Number(S.settings.sla) >= 1 ? Number(S.settings.sla) : 24) * 3600e3;
+const waitSince = i => i.handedAt || i.openedAt || i.updatedAt;
+const isLate = (i, now) => i.status === 'open' && now - waitSince(i) > slaMs();
+const sameDay = (ms, ref) => ms && ymd(new Date(ms)) === ymd(new Date(ref));
+function fmtAge(ms){
+  const m = Math.max(0, Math.floor(ms/60000));
+  if(m < 60) return m + 'm';
+  const h = Math.floor(m/60);
+  if(h < 24) return h + 'h ' + pad(m%60) + 'm';
+  return Math.floor(h/24) + 'd ' + (h%24) + 'h';
+}
+function fmtShortDate(s){
+  if(!s) return '';
+  const [y,m,d] = s.split('-').map(Number);
+  return new Date(y, m-1, d).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+}
+function fmtWhen(ms){
+  if(!ms) return '';
+  const d = new Date(ms);
+  return sameDay(ms, Date.now()) ? d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'})
+    : d.toLocaleDateString(undefined, {month:'short', day:'numeric'}) + ' ' + d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'});
+}
+const typeLabel = t => TYPES[t] || TYPES.other;
+const titleOf = i => i.ref || i.bol || i.trailer || i.carrier || 'Unnamed shipment';
+
+/* ---------- data shaping ---------- */
+function person(p){
+  p = p || {};
+  return {uid:str(p.uid,128), name:str(p.name,40), company:p.company === 'partner' ? 'partner' : 'ceva'};
+}
+function norm(id, d){
+  d = d || {};
+  const p = Number(d.priority);
+  return {
+    id,
+    status:d.status === 'resolved' ? 'resolved' : 'open',
+    ball:d.ball === 'partner' ? 'partner' : 'ceva',
+    priority:[1,2,3].includes(p) ? p : 3,
+    type:TYPES[d.type] ? d.type : 'other',
+    ref:str(d.ref,60), bol:str(d.bol,40), carrier:str(d.carrier,40), trailer:str(d.trailer,24),
+    sku:str(d.sku,40), qtyExp:str(d.qtyExp,12), qtyRec:str(d.qtyRec,12), desc:str(d.desc,1000),
+    recvDate:/^\d{4}-\d{2}-\d{2}$/.test(d.recvDate) ? d.recvDate : '',
+    openedBy:person(d.openedBy), openedAt:num(d.openedAt), updatedAt:num(d.updatedAt), handedAt:num(d.handedAt),
+    lastText:str(d.lastText,1000), lastBy:str(d.lastBy,40), lastCompany:d.lastCompany === 'partner' ? 'partner' : 'ceva', lastAt:num(d.lastAt), lastKind:str(d.lastKind,12),
+    resolvedAt:num(d.resolvedAt), resolvedBy:str(d.resolvedBy,40), resolution:str(d.resolution,1000), nUpdates:num(d.nUpdates),
+    nci:nciOf(d.nci)
+  };
+}
+/* The hold and paperwork details of a non-conforming inbound, kept as one field (nci) on the issue. */
+function nciOf(n){
+  n = n && typeof n === 'object' ? n : {};
+  return {no:str(n.no,20), doc:str(n.doc,20), hold:str(n.hold,24), disp:str(n.disp,30), pack:str(n.pack,24), sup:str(n.sup,50), seal:str(n.seal,24), door:str(n.door,12), driver:str(n.driver,40), photo:n.photo === 'Yes' ? 'Yes' : 'No', pod:n.pod === 'Yes' ? 'Yes' : 'No'};
+}
+/* NCI-YYMMDD-xxxx: the day it was raised and the first four characters of its id, so two people raising one at once never get the same number. */
+function nciNo(id, at){
+  const d = new Date(at || Date.now()), p = n => String(n).padStart(2, '0');
+  return 'NCI-' + String(d.getFullYear()).slice(2) + p(d.getMonth() + 1) + p(d.getDate()) + '-' + String(id).replace(/[^A-Za-z0-9]/g, '').slice(0, 4).toUpperCase();
+}
+const noOf = i => i.nci.no || nciNo(i.id, i.openedAt);
+/* What the paperwork script draws from. */
+function docData(i){
+  const d = new Date(i.openedAt || Date.now()), p = n => String(n).padStart(2, '0'), n = i.nci;
+  return {no:noOf(i), at:d.getFullYear() + '-' + p(d.getMonth() + 1) + '-' + p(d.getDate()) + ' ' + p(d.getHours()) + ':' + p(d.getMinutes()), by:i.openedBy.name || '',
+    doc:n.doc, po:i.ref, sup:n.sup, carrier:i.carrier, trailer:i.trailer, pro:i.bol, seal:n.seal, door:n.door, date:i.recvDate, time:'',
+    types:[i.type], typeMap:TYPES, lines:[{p:i.sku, d:'', exp:i.qtyExp, rec:i.qtyRec, note:''}], prob:i.desc,
+    pack:n.pack, photo:n.photo, pod:n.pod, driver:n.driver, disp:n.disp || InboundDocs.DISP[0], hold:n.hold, owner:coName(i.ball), res:i.resolution};
+}
+async function savePaper(kind, id){
+  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === (id || S.open)); if(!i || !window.InboundDocs) return;
+  try{
+    await InboundDocs.ready('../assets/ceva-logo-black.png');
+    const n = docData(i);
+    if(kind === 'label') InboundDocs.save('CEVA ' + n.no + ' hold label.pdf', [InboundDocs.holdLabel(n)]);
+    else InboundDocs.save('CEVA ' + n.no + ' OSD sheet and hold notice.pdf', [InboundDocs.osdPage(n), InboundDocs.holdPage(n)]);
+    toast('Saved. Open the PDF and print at actual size.');
+  }catch(_){ toast('The PDF could not be made.'); }
+}
+const byWait = (a,b) => a.priority - b.priority || waitSince(a) - waitSince(b);
+function derive(list){
+  const now = Date.now();
+  const open = list.filter(i => i.status === 'open');
+  const ceva = open.filter(i => i.ball === 'ceva').sort(byWait);
+  const partner = open.filter(i => i.ball === 'partner').sort(byWait);
+  const resolved = list.filter(i => i.status === 'resolved').sort((a,b) => (b.resolvedAt||0) - (a.resolvedAt||0));
+  return {
+    now, open, ceva, partner, resolved,
+    mine: S.company === 'partner' ? partner : ceva,
+    theirs: S.company === 'partner' ? ceva : partner,
+    all: open.slice().sort(byWait),
+    late: open.filter(i => isLate(i, now)),
+    p1: open.filter(i => i.priority === 1),
+    resolvedToday: resolved.filter(i => sameDay(i.resolvedAt, now))
+  };
+}
+const boardIssues = () => S.demo ? S.demoIssues : S.issues;
+
+/* ---------- shared bits ---------- */
+function prioCell(i){
+  const p = PRI[i.priority];
+  return '<div class="c-prio"><span class="pn">' + p.n + '</span><span class="pl">' + p.l + '</span></div>';
+}
+function subLine(i, withBol){
+  const q = i.qtyExp || i.qtyRec ? 'Qty ' + (i.qtyExp || '?') + ' → ' + (i.qtyRec || '?') : '';
+  return [withBol && i.bol && i.ref ? i.bol : '', i.carrier, i.trailer, i.sku, q].filter(Boolean).join(' · ');
+}
+function lastLine(i){
+  if(!i.lastAt) return '<b>' + esc(i.openedBy.name || coName(i.openedBy.company)) + '</b> raised it';
+  const who = esc(i.lastBy || coName(i.lastCompany));
+  const t = i.lastText ? esc(i.lastText) : (i.lastKind === 'hand' ? 'handed over' : i.lastKind === 'resolve' ? 'resolved' : 'updated');
+  return '<b>' + who + '</b> ' + t;
+}
+function setConn(dotEl, txtEl, short){
+  let cls = '', txt = '';
+  if(S.demo && S.view === 'demo'){ txt = 'Example issues'; }
+  else if(S.conn === 'live'){
+    cls = 'ok';
+    const last = S.issues.reduce((m,i) => Math.max(m, i.updatedAt||0), 0);
+    txt = last ? 'Live · last change ' + fmtWhen(last) : 'Live';
+  }
+  else if(S.conn === 'offline'){ txt = short ? 'Offline' : 'Offline · showing the last saved list'; }
+  else if(S.conn === 'none'){ cls = 'bad'; txt = short ? 'Not connected' : 'Not connected to the database.'; }
+  else if(S.conn === 'error'){ cls = 'bad'; txt = short ? 'Connection lost' : 'Connection lost. Reload this page.'; }
+  else { txt = 'Connecting…'; }
+  dotEl.className = 'dot ' + cls; txtEl.textContent = txt;
+}
+function applyNames(){
+  const c = coName('ceva'), p = coName('partner'), me = coName(S.company), them = coName(other(S.company));
+  $('#stCevaLbl').textContent = 'On ' + c; $('#stPartLbl').textContent = 'On ' + p;
+  $('#hCevaTxt').textContent = 'Waiting on ' + c; $('#hPartTxt').textContent = 'Waiting on ' + p;
+  $('#tabMineTxt').textContent = 'Needs ' + me; $('#tabTheirsTxt').textContent = 'Waiting on ' + them;
+  $('#pCoCTxt').textContent = c; $('#pCoPTxt').textContent = p;
+  $('#fBallCTxt').textContent = c; $('#fBallPTxt').textContent = p;
+  $('#qCoCTxt').textContent = c; $('#qCoPTxt').textContent = p; $('#dCoCTxt').textContent = c; $('#dCoPTxt').textContent = p;
+  $('#legSla').textContent = Math.round(slaMs()/3600e3) + 'h';
+  const eb = $('#siteName'); eb.textContent = str(S.settings.siteName, 60) || 'NCI / Grief';
+  $('#gateSite').textContent = (str(S.settings.siteName, 60) || 'NCI / Grief') + ' · inbound exceptions';
+}
+
+/* ---------- BOARD ---------- */
+function boardRow(i, D){
+  const age = D.now - waitSince(i), late = isLate(i, D.now);
+  const sub = subLine(i, true);
+  return '<div class="row p' + i.priority + '" role="listitem">' +
+    prioCell(i) +
+    '<div class="c-unit"><div class="u-main">' + esc(titleOf(i)) + '</div>' +
+      (sub ? '<div class="u-sub">' + esc(sub) + '</div>' : '') + '</div>' +
+    '<div class="c-type"><span class="chip">' + esc(typeLabel(i.type)) + '</span></div>' +
+    '<div class="c-when' + (late ? ' late' : '') + '"><div class="v">' + esc(fmtAge(age)) + '</div><div class="s">' + (late ? '<span class="tag-late">Overdue</span>' : 'waiting') + '</div></div>' +
+    '<div class="c-last">' + lastLine(i) + '</div>' +
+    '<div class="c-who"><b>' + esc(i.openedBy.name || '—') + '</b> · ' + esc(coName(i.openedBy.company)) + '</div>' +
+  '</div>';
+}
+function boardEmpty(key){
+  if(S.conn === 'none' && !S.demo) return '<div class="empty"><strong>Not connected</strong><span>This screen needs to be signed in with access to this tool.</span></div>';
+  return '<div class="empty"><strong>Nothing waiting on ' + esc(coName(key)) + '</strong><span>Issues handed to ' + esc(coName(key)) + ' show here, oldest and most urgent first.</span></div>';
+}
+function renderPanel(key, items, D){
+  const sfx = key === 'ceva' ? 'Ceva' : 'Part';
+  const list = $('#list' + sfx), cnt = $('#cnt' + sfx), pg = $('#pg' + sfx);
+  cnt.textContent = items.length ? String(items.length) : '';
+  if(!items.length){ list.innerHTML = boardEmpty(key); pg.textContent = ''; return; }
+  let slice = items, pages = 1;
+  if(FIT.matches){
+    list.innerHTML = '';
+    const fs = parseFloat(getComputedStyle(list).fontSize) || 16;
+    const rowH = 3.7*fs, gap = .35*fs, avail = list.clientHeight - .5*fs;
+    const cap = Math.max(1, Math.floor((avail + gap) / (rowH + gap)));
+    pages = Math.ceil(items.length / cap);
+    const page = S.page[key] % pages; S.page[key] = page;
+    slice = items.slice(page*cap, page*cap + cap);
+  }
+  list.innerHTML = slice.map(i => boardRow(i, D)).join('');
+  pg.textContent = pages > 1 ? 'Page ' + (S.page[key] + 1) + ' of ' + pages : '';
+}
+function renderBoard(){
+  const D = derive(boardIssues());
+  applyNames();
+  $('#stOpen').textContent = D.open.length;
+  $('#stCeva').textContent = D.ceva.length;
+  $('#stPart').textContent = D.partner.length;
+  $('#stLate').textContent = D.late.length;
+  $('#stP1').textContent = D.p1.length;
+  $('#stRes').textContent = D.resolvedToday.length;
+  $('#tileLate').className = D.late.length ? 'warn' : 'ok';
+  $('#tileP1').className = D.p1.length ? 'hot' : 'ok';
+  const oldest = list => list.length ? 'oldest waiting ' + fmtAge(D.now - waitSince(list[list.length - 1] && list.slice().sort((a,b) => waitSince(a) - waitSince(b))[0])) : 'nothing waiting';
+  const weekAgo = D.now - 7*864e5;
+  $('#ssOpen').textContent = D.p1.length + ' P1 · ' + D.late.length + ' overdue';
+  $('#ssCeva').textContent = oldest(D.ceva);
+  $('#ssPart').textContent = oldest(D.partner);
+  $('#ssLate').textContent = 'after ' + Math.round(slaMs()/3600e3) + 'h waiting · target 0';
+  $('#ssP1').textContent = D.p1.filter(i => i.ball === 'ceva').length + ' on ' + coName('ceva') + ' · ' + D.p1.filter(i => i.ball === 'partner').length + ' on ' + coName('partner');
+  $('#ssRes').textContent = D.resolved.filter(i => i.resolvedAt > weekAgo).length + ' this week';
+  setConn($('#liveDot'), $('#liveTxt'));
+  $('#demoBanner').hidden = !S.demo;
+  renderPanel('ceva', D.ceva, D);
+  renderPanel('partner', D.partner, D);
+  tickClock();
+}
+function tickClock(){
+  const d = new Date();
+  $('#clkTime').innerHTML = esc(d.toLocaleTimeString(undefined, {hour:'numeric', minute:'2-digit'}));
+  $('#clkDate').textContent = d.toLocaleDateString(undefined, {weekday:'short', month:'short', day:'numeric'});
+}
+
+/* ---------- WORK SCREEN ---------- */
+const readOnly = () => S.canWrite === false;
+function matches(i){
+  if(S.typeF && i.type !== S.typeF) return false;
+  if(!S.search) return true;
+  const q = S.search.toLowerCase();
+  return [i.ref, i.bol, i.carrier, i.trailer, i.sku, i.desc, i.lastText, i.openedBy.name].some(v => v && v.toLowerCase().includes(q));
+}
+const PAPER = () => !!(window.InboundDocs && window.jspdf);
+function card(i, D){
+  const sub = subLine(i), mine = i.status === 'open' && i.ball === S.company;
+  const meta = [];
+  meta.push('<span class="chip">' + esc(typeLabel(i.type)) + '</span>');
+  if(i.status === 'open'){
+    meta.push('<span class="chip ' + i.ball + '">' + esc(mine ? 'Needs ' + coName(i.ball) : 'Waiting on ' + coName(i.ball)) + '</span>');
+    const age = D.now - waitSince(i);
+    meta.push('<span class="' + (isLate(i, D.now) ? 'late' : '') + '">' + (isLate(i, D.now) ? 'Overdue · ' : '') + 'waiting <b>' + esc(fmtAge(age)) + '</b></span>');
+  } else {
+    meta.push('<span class="chip resolved">Resolved</span>');
+    meta.push('<span><b>' + esc(fmtWhen(i.resolvedAt)) + '</b>' + (i.resolvedBy ? ' by ' + esc(i.resolvedBy) : '') + '</span>');
+  }
+  if(i.recvDate) meta.push('<span>Found <b>' + esc(fmtShortDate(i.recvDate)) + '</b></span>');
+  meta.push('<span>' + (i.nUpdates || 0) + ' update' + (i.nUpdates === 1 ? '' : 's') + '</span>');
+  return '<article class="card p' + i.priority + (mine ? ' mine' : '') + (i.id === S.open ? ' sel' : '') + '" data-open="' + esc(i.id) + '" tabindex="0" role="button" aria-label="Open ' + esc(titleOf(i)) + '">' + prioCell(i) +
+    '<div class="card-b">' +
+      '<div class="card-top"><div class="card-id"><div class="u-main">' + esc(titleOf(i)) + (i.bol && i.ref ? '<span class="b">' + esc(i.bol) + '</span>' : '') + '</div>' +
+        (sub ? '<div class="u-sub">' + esc(sub) + '</div>' : '') + '</div>' +
+        '<div class="card-acts">' + (PAPER() ? '<button type="button" class="btn ghost" data-paper="osd" data-id="' + esc(i.id) + '" title="Save the over, short and damage sheet and the hold notice as a PDF">OS&amp;D sheet</button><button type="button" class="btn ghost" data-paper="label" data-id="' + esc(i.id) + '" title="Save the 4 x 6 hold label as a PDF">Hold label</button>' : '') +
+        '<button type="button" class="btn ghost" data-open="' + esc(i.id) + '">Open</button></div></div>' +
+      '<div class="meta">' + meta.join('') + '</div>' +
+      '<div class="card-last">' + lastLine(i) + (i.lastAt ? ' <span style="color:var(--faint)">· ' + esc(fmtWhen(i.lastAt)) + '</span>' : '') + '</div>' +
+    '</div></article>';
+}
+const EMPTY = {
+  mine:['Nothing needs your company right now','Issues the other side hands over, or raises for you, land here.'],
+  theirs:['Nothing waiting on the other company','Raise an issue or hand one over and it shows here until they answer.'],
+  all:['No open issues','Tap Raise issue when an inbound shipment is short, over, damaged or missing paperwork.'],
+  resolved:['Nothing resolved yet','Resolved issues keep their full update history here.']
+};
+function renderEdit(){
+  const D = derive(S.issues);
+  applyNames();
+  setConn($('#eDot'), $('#eLive'), true);
+  $('#eMe').textContent = S.authUser ? '· ' + (S.myName || S.authUser.email || '') + ' · ' + coName(S.company) : '';
+  $('#nMine').textContent = D.mine.length;
+  $('#nTheirs').textContent = D.theirs.length;
+  $('#nAll').textContent = D.all.length;
+  $('#nRes').textContent = D.resolved.length;
+  const ns = $('#nSet'); ns.textContent = S.requests.length; ns.hidden = !(S.canAdmin && S.requests.length);
+  document.querySelectorAll('.tab').forEach(t => t.setAttribute('aria-selected', String(t.dataset.tab === S.tab)));
+  const acc = $('#eAccess');
+  if(S.conn === 'none'){ acc.hidden = false; acc.textContent = 'Not connected to the database. Reload the page.'; }
+  else if(readOnly()){ acc.hidden = false; acc.textContent = 'This account is a Viewer, so it can see issues but not change them. Ask the admin to make it a User.'; }
+  else if(S.conn === 'offline'){ acc.hidden = false; acc.textContent = 'Offline. Changes you make now save on this device and sync when the network is back.'; }
+  else acc.hidden = true;
+  $('#btnAdd').hidden = readOnly() || S.conn === 'none';
+  const nb = $('#btnNotif'); nb.querySelector('.t').textContent = S.notif ? 'Alerts on' : 'Alerts off'; nb.classList.toggle('on', S.notif); nb.setAttribute('aria-pressed', String(S.notif));
+  const isSet = S.tab === 'settings';
+  { const on = k => !isSet && (S.flag ? S.flag === k : S.tab === k), tile = (k, n, l, c) => '<button type="button" data-stat="' + k + '" aria-pressed="' + on(k) + '" class="' + (c || '') + '"><b>' + n + '</b><span>' + esc(l) + '</span></button>';
+    $('#eStats').innerHTML = tile('mine', D.mine.length, 'Needs ' + coName(S.company)) + tile('theirs', D.theirs.length, 'Waiting on ' + coName(other(S.company))) + tile('all', D.all.length, 'All open')
+      + tile('late', D.late.length, 'Overdue', D.late.length ? 'hot' : '') + tile('p1', D.p1.length, 'P1 open', D.p1.length ? 'warn' : '') + tile('today', D.resolvedToday.length, 'Resolved today'); }
+  sideDefault();
+  $('#setPanel').hidden = !isSet; $('#eList').hidden = isSet; $('#filt').hidden = isSet;
+  if(isSet){ fillSettings(false); return; }
+  const items = D[S.tab === 'mine' ? 'mine' : S.tab === 'theirs' ? 'theirs' : S.tab === 'all' ? 'all' : 'resolved'].filter(matches)
+    .filter(i => S.flag === 'late' ? isLate(i, D.now) : S.flag === 'p1' ? i.priority === 1 : S.flag === 'today' ? sameDay(i.resolvedAt, D.now) : true);
+  const el = $('#eList');
+  el.setAttribute('aria-labelledby', 'tab-' + S.tab);
+  if(!items.length){
+    const e = EMPTY[S.tab];
+    el.innerHTML = (S.search || S.typeF || S.flag) ? '<div class="e-empty"><strong>No matches</strong>' + (S.flag ? 'Nothing is ' + (S.flag === 'late' ? 'overdue' : S.flag === 'p1' ? 'open at P1' : 'resolved today') + ' right now.' : 'Clear the search or the type filter to see everything in this list.') + '</div>'
+      : '<div class="e-empty"><strong>' + e[0] + '</strong>' + e[1] + '</div>';
+    return;
+  }
+  el.innerHTML = items.map(i => card(i, D)).join('');
+}
+
+/* ---------- settings panel ---------- */
+function setVal(el, v, force){ if(force || (document.activeElement !== el && !el.dataset.dirty)) el.value = v; }
+function fillSettings(force){
+  const admin = S.canAdmin && S.conn !== 'none';
+  $('#setAdmin').hidden = !admin; $('#setPeople').hidden = true; $('#setClear').hidden = !admin;
+  $('#setRequests').hidden = true; // people are managed on the Access page
+  $('#setAccess').hidden = !S.isAdmin;
+  if(admin){
+    renderRequests();
+    const em = S.settings.emails || {};
+    setVal($('#sNameC'), str(S.settings.names && S.settings.names.ceva, 30), force);
+    setVal($('#sNameP'), str(S.settings.names && S.settings.names.partner, 30), force);
+    setVal($('#sMailC'), (Array.isArray(em.ceva) ? em.ceva : []).join('\n'), force);
+    setVal($('#sMailP'), (Array.isArray(em.partner) ? em.partner : []).join('\n'), force);
+    setVal($('#sSite'), str(S.settings.siteName, 60), force);
+    setVal($('#sSla'), S.settings.sla ? String(S.settings.sla) : '', force);
+    renderPeople();
+  }
+  $('#acctLine').textContent = S.authUser ? 'Signed in as ' + (S.authUser.email || 'this device') + ' · ' + (S.myName ? S.myName + ' · ' : '') + coName(S.company) + ' · ' + (S.who || ROLE_LABEL[S.role] || 'no role') : '';
+  $('#sNotif').textContent = S.notif ? 'Turn alerts off' : 'Turn alerts on';
+  $('#sNotifState').textContent = !('Notification' in window) ? 'This browser can’t show notifications.'
+    : Notification.permission === 'denied' ? 'Notifications are blocked for this site in the browser settings.'
+    : S.notif ? 'Alerts are on for this device.' : 'Alerts are off for this device.';
+  const clr = $('#sClear');
+  if(!clr.dataset.armed) clr.textContent = 'Delete resolved issues older than 30 days (' + oldResolved().length + ')';
+  document.querySelectorAll('#setAdmin input,#setAdmin textarea,#setAdmin button,#setPeople input,#setPeople button').forEach(x => { x.disabled = readOnly() || S.conn === 'none'; });
+}
+['sNameC','sNameP','sMailC','sMailP','sSite','sSla'].forEach(id => $('#' + id).addEventListener('input', e => { e.target.dataset.dirty = '1'; }));
+const oldResolved = () => S.issues.filter(i => i.status === 'resolved' && i.resolvedAt && Date.now() - i.resolvedAt > 30*864e5);
+const parseEmails = v => [...new Set(v.split(/[\n,;]+/).map(s => s.trim().toLowerCase()).filter(s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s)))].slice(0, 25);
+
+/* ---------- people (admin) ---------- */
+function renderPeople(){
+  const el = $('#peopleList');
+  const me = S.authUser && S.authUser.uid;
+  if(!S.people.length){ el.innerHTML = '<div class="person"><div class="who"><span>Nobody added yet.</span></div></div>'; return; }
+  const order = {admin:0, user:1, supervisor:1, viewer:2};
+  const rank = p => (p.role in order) ? order[p.role] : 3;
+  el.innerHTML = S.people.slice().sort((a,b) => String(a.company||'ceva').localeCompare(String(b.company||'ceva')) || rank(a) - rank(b) || String(a.name||'').localeCompare(String(b.name||''))).map(p =>
+    '<div class="person"><div class="who"><b>' + esc(str(p.name,40) || 'Unnamed') + (p.id === me ? ' (you)' : '') + '</b><span>' + esc(str(p.email,80) || p.id) + '</span></div>' +
+    '<span class="chip ' + (p.company === 'partner' ? 'partner' : 'ceva') + '">' + esc(coName(p.company === 'partner' ? 'partner' : 'ceva')) + '</span>' +
+    '<span class="role-chip' + (p.role === 'admin' ? ' admin' : '') + '">' + esc(ROLE_LABEL[p.role] || 'No role') + '</span>' +
+    '<button type="button" class="btn ghost" data-pedit="' + esc(p.id) + '">Edit</button>' +
+    (p.id === me ? '' : '<button type="button" class="btn danger" data-pdel="' + esc(p.id) + '">Remove</button>') +
+    '</div>').join('');
+}
+function renderRequests(){
+  const el = $('#reqList');
+  if(!S.requests.length){ el.innerHTML = ''; return; }
+  el.innerHTML = S.requests.slice().sort((a,b) => (a.at||0) - (b.at||0)).map(r =>
+    '<div class="person"><div class="who"><b>' + esc(str(r.name,40) || 'No name') + '</b><span>' + esc(str(r.email,80)) + (r.note ? ' · ' + esc(str(r.note,120)) : '') + (r.at ? ' · ' + esc(fmtWhen(num(r.at))) : '') + '</span></div>' +
+    '<span class="chip ' + (r.company === 'partner' ? 'partner' : 'ceva') + '">' + esc(coName(r.company === 'partner' ? 'partner' : 'ceva')) + '</span>' +
+    '<select class="inp" style="width:auto;min-height:2.4rem" data-reqrole="' + esc(r.id) + '" aria-label="Role"><option value="viewer">Viewer</option><option value="user" selected>User</option><option value="admin">Admin</option></select>' +
+    '<button type="button" class="btn go" data-approve="' + esc(r.id) + '">Approve</button>' +
+    '<button type="button" class="btn danger" data-decline="' + esc(r.id) + '">Decline</button>' +
+    '</div>').join('');
+}
+function approve(id){
+  const r = S.requests.find(x => x.id === id); if(!r || !S.fb) return;
+  const sel = document.querySelector('[data-reqrole="' + id + '"]');
+  const role = sel && ROLE_LABEL[sel.value] ? sel.value : 'user';
+  const company = r.company === 'partner' ? 'partner' : 'ceva';
+  const {Fs, fs} = S.fb, b = Fs.writeBatch(fs);
+  b.set(Fs.doc(fs, 'roles', id), {role, company, name:str(r.name,40), email:str(r.email,80), updatedAt:Date.now()});
+  b.delete(Fs.doc(fs, 'requests', id));
+  if(commit(b.commit())) toast((str(r.name,40) || r.email || 'Person') + ' approved as ' + ROLE_LABEL[role] + ' · ' + coName(company));
+}
+function peopleErr(t){ const e = $('#pErr'); e.textContent = t || ''; e.hidden = !t; }
+$('#pSave').addEventListener('click', () => {
+  const uid = $('#pUid').value.trim(), name = str($('#pName').value, 40);
+  const role = document.querySelector('input[name="pRole"]:checked').value;
+  const company = document.querySelector('input[name="pCo"]:checked').value;
+  if(!/^[A-Za-z0-9_-]{6,128}$/.test(uid)) return peopleErr('Paste the User UID from Firebase: Authentication → Users, UID column.');
+  if(S.authUser && uid === S.authUser.uid && role !== 'admin') return peopleErr('You can’t remove your own admin access. Ask another admin to change it.');
+  peopleErr('');
+  const prev = S.people.find(p => p.id === uid) || {};
+  if(commit(S.fb.Fs.setDoc(S.fb.Fs.doc(S.fb.fs, 'roles', uid), Object.assign({}, prev.role ? {role:prev.role} : {}, {role, company, name, updatedAt:Date.now()})))){
+    $('#pUid').value = ''; $('#pName').value = ''; $('#pRoleU').checked = true; $('#pCoC').checked = true;
+    toast((name || 'Person') + ' saved as ' + ROLE_LABEL[role] + ' · ' + coName(company));
+  }
+});
+
+/* ---------- writes ---------- */
+/* Writes apply on this device at once and sync when the network allows. A write the server refuses rolls back and shows a message. */
+function writeErr(e){
+  const code = e && e.code;
+  if(code === 'permission-denied') return 'Your account can’t make that change. Ask the admin to set you up as a User.';
+  if(code === 'resource-exhausted') return 'The tool hit its daily free limit. Changes work again tomorrow.';
+  return 'Couldn’t save. Check the connection and try again.';
+}
+function commit(p){ if(p && typeof p.catch === 'function') p.catch(e => toast(writeErr(e))); return true; }
+const me = () => ({uid:S.authUser ? S.authUser.uid : '', name:S.myName || (S.authUser && S.authUser.email) || '', company:S.company});
+function queueMail(toCompany, subject, text, issueId){
+  const em = S.settings.emails || {};
+  const to = Array.isArray(em[toCompany]) ? em[toCompany].filter(Boolean) : [];
+  if(!to.length || !S.fb) return;
+  const {Fs, fs} = S.fb;
+  Fs.setDoc(Fs.doc(Fs.collection(fs, 'mail')), {to, message:{subject, text}, issueId, at:Date.now()}).catch(() => {});
+}
+function issueLink(id){ return location.origin + location.pathname + '#work/' + id; }
+function mailFor(i, headline, body){
+  const txt = headline + '\n\n' + 'Shipment: ' + titleOf(i) + (i.bol ? ' · BOL ' + i.bol : '') + '\nCarrier: ' + (i.carrier || '—') + (i.trailer ? ' · ' + i.trailer : '') +
+    '\nIssue: ' + typeLabel(i.type) + ' · ' + PRI[i.priority].n + (i.sku ? '\nSKU: ' + i.sku : '') + (i.qtyExp || i.qtyRec ? '\nQty expected ' + (i.qtyExp || '?') + ', received ' + (i.qtyRec || '?') : '') +
+    '\n\n' + body + '\n\nOpen it: ' + issueLink(i.id);
+  return txt;
+}
+/* Post an update and patch the issue in one batch so the list and the thread never disagree. */
+function post(i, kind, text, patch){
+  if(!S.fb || !S.authUser) return false;
+  const {Fs, fs} = S.fb, now = Date.now(), who = me();
+  const b = Fs.writeBatch(fs);
+  const upd = {by:who.uid, byName:who.name, company:who.company, text:str(text,1000), at:now, kind};
+  if(patch && patch.ball) upd.to = patch.ball;
+  b.set(Fs.doc(Fs.collection(fs, 'issues', i.id, 'updates')), upd);
+  b.update(Fs.doc(fs, 'issues', i.id), Object.assign({lastText:upd.text, lastBy:who.name, lastCompany:who.company, lastAt:now, lastKind:kind, updatedAt:now, nUpdates:(i.nUpdates||0) + 1}, patch || {}));
+  return commit(b.commit());
+}
+function postUpdate(i, text){
+  if(post(i, 'note', text)){
+    queueMail(other(S.company), 'Update on ' + titleOf(i) + ' (' + typeLabel(i.type) + ')', mailFor(i, me().name + ' at ' + coName(S.company) + ' posted an update.', text), i.id);
+    toast('Update posted');
+  }
+}
+function handOff(i, text){
+  const to = other(i.ball);
+  if(post(i, 'hand', text, {ball:to, handedAt:Date.now()})){
+    queueMail(to, 'Action needed: ' + titleOf(i) + ' (' + typeLabel(i.type) + ')', mailFor(i, me().name + ' at ' + coName(S.company) + ' handed this to ' + coName(to) + '.', text), i.id);
+    toast('Handed to ' + coName(to));
+  }
+}
+function resolve(i, text){
+  if(post(i, 'resolve', text, {status:'resolved', resolvedAt:Date.now(), resolvedBy:me().name, resolution:str(text,1000)})){
+    queueMail(other(S.company), 'Resolved: ' + titleOf(i) + ' (' + typeLabel(i.type) + ')', mailFor(i, me().name + ' at ' + coName(S.company) + ' marked this resolved.', text), i.id);
+    toast('Resolved');
+  }
+}
+function reopen(i, text){
+  const to = other(S.company);
+  if(post(i, 'reopen', text, {status:'open', ball:to, handedAt:Date.now(), resolvedAt:null, resolution:''})){
+    queueMail(to, 'Reopened: ' + titleOf(i) + ' (' + typeLabel(i.type) + ')', mailFor(i, me().name + ' at ' + coName(S.company) + ' reopened this. It is now waiting on ' + coName(to) + '.', text), i.id);
+    toast('Reopened · waiting on ' + coName(to));
+  }
+}
+
+/* The Inbound flow page opens this tool with a load's details in the address (?new=1&doc=...), to raise a non-conforming inbound
+   for that load. The form opens filled in once, and the address is cleaned so a reload does not open it again. */
+let PRE = null;
+try{ const q = new URLSearchParams(location.search); if(q.get('new')){ const g = (k, n) => str(q.get(k) || '', n);
+  PRE = {ref:g('po',60), bol:'', carrier:g('carrier',40), trailer:g('trailer',24), type:'short', recvDate:/^\d{4}-\d{2}-\d{2}$/.test(g('date',10)) ? g('date',10) : todayStr(),
+    sku:g('sku',40), qtyExp:g('exp',12), qtyRec:'', desc:'', priority:3, nci:nciOf({doc:g('doc',20), door:g('door',12)})};
+  history.replaceState(null, '', location.pathname + location.hash); } }catch(_){}
+function fromLoad(){ if(!PRE || !S.ready || readOnly()) return; const p = PRE; PRE = null; setTimeout(() => { if(S.view !== 'edit') setView('edit'); openSheet(null, p); }, 50); }
+
+/* ---------- issue form ---------- */
+function fillTypes(){
+  const opts = Object.keys(TYPES).map(k => '<option value="' + k + '">' + TYPES[k] + '</option>').join('');
+  $('#fType2').innerHTML = opts;
+  $('#fType').innerHTML = '<option value="">All issue types</option>' + opts;
+  if(window.InboundDocs){ $('#fDisp').innerHTML = InboundDocs.DISP.map(k => '<option>' + k + '</option>').join(''); $('#fPack').innerHTML = InboundDocs.PACK.map(k => '<option>' + k + '</option>').join(''); }
+}
+function openSheet(id, pre, quiet){
+  if(readOnly()) return;
+  if(!$('#detail').hidden && WIDE.matches) closeDetail(true);
+  $('#sideHint').hidden = true;
+  const i = id ? S.issues.find(x => x.id === id) : (pre || null);
+  S.editing = i && !pre ? i.id : null;
+  $('#sheetTitle').textContent = S.editing ? 'Edit issue' : 'Raise issue';
+  $('#fSave').textContent = S.editing ? 'Save' : 'Raise issue';
+  { const n = i ? i.nci : nciOf(null); $('#fDoc').value = n.doc; $('#fHold').value = n.hold; $('#fDisp').value = n.disp || InboundDocs.DISP[0]; $('#fPack').value = n.pack || 'Good'; $('#fSup').value = n.sup; $('#fSeal').value = n.seal; $('#fDoor').value = n.door; $('#fDriver').value = n.driver; $('#fPhoto').value = n.photo; $('#fPod').value = n.pod; $('#fMore').open = !!(pre || n.doc || n.hold || n.seal || n.door || n.driver || n.sup); }
+  $('#fRef').value = i ? i.ref : ''; $('#fBol').value = i ? i.bol : '';
+  $('#fCarrier').value = i ? i.carrier : ''; $('#fTrailer').value = i ? i.trailer : '';
+  $('#fType2').value = i ? i.type : 'short';
+  $('#fRecvDate').value = i ? i.recvDate : todayStr();
+  $('#fSku').value = i ? i.sku : ''; $('#fQtyExp').value = i ? i.qtyExp : ''; $('#fQtyRec').value = i ? i.qtyRec : '';
+  $('#fDesc').value = i ? i.desc : '';
+  $('#fPrio' + (i ? i.priority : 3)).checked = true;
+  (i && !pre ? (i.ball === 'partner' ? $('#fBallP') : $('#fBallC')) : (S.company === 'partner' ? $('#fBallC') : $('#fBallP'))).checked = true;
+  $('#lblBall').textContent = S.editing ? 'Waiting on' : 'Who needs to act first';
+  $('#fErr').hidden = true;
+  const del = $('#fDelete'); del.hidden = !(S.editing && S.canAdmin); del.dataset.armed = ''; del.classList.remove('armed'); del.textContent = 'Delete';
+  $('#fSave').disabled = false;
+  $('#sheet').hidden = false;
+  $('#fClose').textContent = WIDE.matches && !S.editing ? 'Clear' : 'Close'; $('#fCancel').textContent = WIDE.matches && !S.editing ? 'Clear' : 'Cancel';
+  if(!quiet) setTimeout(() => (i ? $('#fDesc') : $('#fRef')).focus(), 30);
+}
+function closeSheet(){ $('#sheet').hidden = true; S.editing = null; sideDefault(); }
+/* On a wide screen the side of the main page is never empty: with no issue open it holds the blank form, ready to type in. */
+function sideDefault(){
+  if(S.view !== 'edit' || !S.ready) return;
+  const wide = WIDE.matches, free = $('#sheet').hidden && $('#detail').hidden;
+  if(wide && free && !readOnly() && S.conn !== 'none'){ openSheet(null, null, true); return; }
+  $('#sideHint').hidden = !(wide && $('#sheet').hidden && $('#detail').hidden);
+}
+WIDE.addEventListener('change', () => { if(!WIDE.matches && !$('#sheet').hidden && !S.editing && !$('#fRef').value && !$('#fDesc').value) $('#sheet').hidden = true; render(); });
+function formErr(t){ const e = $('#fErr'); e.textContent = t; e.hidden = false; }
+$('#sheetForm').addEventListener('submit', e => {
+  e.preventDefault();
+  if(!S.fb || !S.authUser) return formErr('Not connected. Reload the page and try again.');
+  const {Fs, fs} = S.fb, now = Date.now();
+  const data = {
+    ref:str($('#fRef').value,60), bol:str($('#fBol').value,40), carrier:str($('#fCarrier').value,40), trailer:str($('#fTrailer').value,24),
+    type:TYPES[$('#fType2').value] ? $('#fType2').value : 'other', recvDate:$('#fRecvDate').value || todayStr(),
+    sku:str($('#fSku').value,40), qtyExp:str($('#fQtyExp').value,12), qtyRec:str($('#fQtyRec').value,12), desc:str($('#fDesc').value,1000),
+    priority:Number(document.querySelector('input[name="fPrio"]:checked').value),
+    ball:document.querySelector('input[name="fBall"]:checked').value,
+    updatedAt:now
+  };
+  const nci = nciOf({doc:$('#fDoc').value, hold:$('#fHold').value, disp:$('#fDisp').value, pack:$('#fPack').value, sup:$('#fSup').value, seal:$('#fSeal').value, door:$('#fDoor').value, driver:$('#fDriver').value, photo:$('#fPhoto').value, pod:$('#fPod').value});
+  if(!data.ref && !data.bol && !data.trailer && nci.doc) data.ref = 'Delivery ' + nci.doc;
+  if(!data.ref && !data.bol && !data.trailer) return formErr('Enter the shipment, ASN, PO, BOL or trailer so both sides can find it.');
+  if(!data.desc) return formErr('Describe what happened so the other company can act on it.');
+  const prev = S.editing ? S.issues.find(x => x.id === S.editing) : null;
+  if(prev){
+    nci.no = noOf(prev);
+    const patch = Object.assign({}, data, {nci});
+    if(prev.ball !== data.ball) patch.handedAt = now;
+    const nowOpen = Object.assign({}, prev, patch);
+    post(prev, 'edit', (prev.ball !== data.ball ? 'Now waiting on ' + coName(data.ball) + '. ' : '') + 'Details edited.', patch);
+    if(prev.ball !== data.ball) queueMail(data.ball, 'Action needed: ' + titleOf(nowOpen) + ' (' + typeLabel(nowOpen.type) + ')', mailFor(nowOpen, me().name + ' at ' + coName(S.company) + ' moved this to ' + coName(data.ball) + '.', data.desc), prev.id);
+    closeSheet(); toast('Saved');
+    return;
+  }
+  const who = me();
+  const ref = Fs.doc(Fs.collection(fs, 'issues'));
+  nci.no = nciNo(ref.id, now);
+  const doc = Object.assign(data, {nci, status:'open', openedBy:who, openedAt:now, handedAt:now, lastText:'', lastBy:who.name, lastCompany:who.company, lastAt:0, lastKind:'open', resolvedAt:null, resolvedBy:'', resolution:'', nUpdates:0});
+  commit(Fs.setDoc(ref, doc));
+  const full = norm(ref.id, doc);
+  if(data.ball !== S.company) queueMail(data.ball, 'New inbound issue: ' + titleOf(full) + ' (' + typeLabel(full.type) + ')', mailFor(full, who.name + ' at ' + coName(S.company) + ' raised an issue that needs ' + coName(data.ball) + '.', data.desc), ref.id);
+  closeSheet(); toast('Issue raised' + (data.ball !== S.company ? ' · ' + coName(data.ball) + ' notified' : ''));
+  S.tab = data.ball === S.company ? 'mine' : 'theirs'; S.flag = ''; render();
+  /* Straight to the new issue, where its paperwork buttons are. */
+  const nid = ref.id; let tries = 0; (function show(){ if(S.issues.some(x => x.id === nid)) openDetail(nid, false); else if(++tries < 20) setTimeout(show, 150); })();
+});
+$('#fDelete').addEventListener('click', e => {
+  const b = e.currentTarget;
+  if(!b.dataset.armed){ b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Tap again to delete'; setTimeout(() => { b.dataset.armed = ''; b.classList.remove('armed'); b.textContent = 'Delete'; }, 4000); return; }
+  if(!S.editing || !S.fb) return;
+  const id = S.editing;
+  commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'issues', id)));
+  closeSheet(); if(S.open === id) closeDetail(); toast('Deleted');
+});
+$('#dOsd').addEventListener('click', () => savePaper('osd'));
+$('#dLabel').addEventListener('click', () => savePaper('label'));
+$('#fClose').addEventListener('click', closeSheet);
+$('#fCancel').addEventListener('click', closeSheet);
+$('#sheet').addEventListener('click', e => { if(e.target.id === 'sheet') closeSheet(); });
+
+/* ---------- detail sheet + thread ---------- */
+function openDetail(id, focusText){
+  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === id); if(!i) return;
+  S.open = id;
+  if(S.updUnsub){ S.updUnsub(); S.updUnsub = null; }
+  S.updates = [];
+  if(S.fb && !S.demo){
+    const {Fs, fs} = S.fb;
+    S.updUnsub = Fs.onSnapshot(Fs.query(Fs.collection(fs, 'issues', id, 'updates'), Fs.orderBy('at', 'asc'), Fs.limit(500)), snap => {
+      S.updates = snap.docs.map(d => Object.assign({id:d.id}, d.data()));
+      renderDetail();
+    }, () => {});
+  }
+  $('#dText').value = ''; $('#dErr').hidden = true;
+  if(WIDE.matches){ $('#sheet').hidden = true; S.editing = null; }
+  $('#sideHint').hidden = true;
+  renderDetail();
+  $('#detail').hidden = false;
+  if(S.view === 'edit') renderEdit();
+  if(!FIT.matches) try{ location.hash = 'work/' + id; }catch(_){}
+  setTimeout(() => { if(focusText && !readOnly()) $('#dText').focus(); else if(!WIDE.matches) $('#dClose').focus(); }, 30);
+}
+function closeDetail(keep){
+  keep = keep === true;
+  $('#detail').hidden = true; S.open = null;
+  if(S.updUnsub){ S.updUnsub(); S.updUnsub = null; }
+  if(/^#work\//.test(location.hash)) try{ history.replaceState(null, '', '#work'); }catch(_){}
+  if(!keep && S.view === 'edit') renderEdit();
+}
+function renderDetail(){
+  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === S.open);
+  if(!i){ if(S.open) { closeDetail(); toast('That issue was deleted'); } return; }
+  const now = Date.now(), open = i.status === 'open';
+  $('#dTitle').textContent = titleOf(i) + (i.bol && i.ref ? ' · ' + i.bol : '');
+  $('#dStatus').innerHTML = '<span class="chip">' + PRI[i.priority].n + ' ' + PRI[i.priority].l + '</span><span class="chip">' + esc(typeLabel(i.type)) + '</span>' +
+    (open ? '<span class="chip ' + i.ball + '">Waiting on ' + esc(coName(i.ball)) + '</span><span class="big' + (isLate(i, now) ? ' err' : '') + '">' + (isLate(i, now) ? 'Overdue · ' : '') + esc(fmtAge(now - waitSince(i))) + ' waiting</span>'
+         : '<span class="chip resolved">Resolved</span><span class="big">' + esc(fmtWhen(i.resolvedAt)) + (i.resolvedBy ? ' by ' + esc(i.resolvedBy) : '') + '</span>');
+  const g = [];
+  const cell = (k, v) => { if(v) g.push('<div><span class="k">' + k + '</span><span class="v">' + esc(v) + '</span></div>'); };
+  cell('NCI number', noOf(i)); cell('Inbound delivery', i.nci.doc); cell('Hold location', i.nci.hold); cell('Decision', i.nci.disp);
+  $('#dDocs').hidden = !window.InboundDocs || !window.jspdf;
+  cell('Carrier', i.carrier); cell('Trailer / container', i.trailer); cell('BOL / PRO', i.bol); cell('SKU / item', i.sku);
+  cell('Qty expected', i.qtyExp); cell('Qty received', i.qtyRec); cell('Found on', i.recvDate ? fmtShortDate(i.recvDate) : '');
+  cell('Raised by', (i.openedBy.name || '—') + ' · ' + coName(i.openedBy.company) + (i.openedAt ? ' · ' + fmtWhen(i.openedAt) : ''));
+  $('#dGrid').innerHTML = g.join('');
+  $('#dDesc').textContent = i.desc;
+  const th = $('#dThread');
+  if(!S.updates.length) th.innerHTML = '<div class="e-empty">' + (S.demo ? 'Updates show here on the live tool.' : 'No updates yet.') + '</div>';
+  else th.innerHTML = S.updates.map(u => {
+    const sys = u.kind !== 'note';
+    const verb = u.kind === 'hand' ? 'handed to ' + coName(u.to === 'ceva' ? 'ceva' : 'partner') : u.kind === 'resolve' ? 'resolved' : u.kind === 'reopen' ? 'reopened' : u.kind === 'edit' ? 'edited details' : '';
+    return '<div class="upd ' + (u.company === 'partner' ? 'partner' : 'ceva') + (sys ? ' sys' : '') + '"><i aria-hidden="true"></i><div class="upd-b">' +
+      '<div class="upd-h"><b>' + esc(str(u.byName,40) || 'Someone') + '</b><span>' + esc(coName(u.company === 'partner' ? 'partner' : 'ceva')) + '</span>' + (verb ? '<span>' + verb + '</span>' : '') + '<span>' + esc(fmtWhen(num(u.at))) + '</span></div>' +
+      (u.text ? '<div class="upd-t">' + esc(str(u.text,1000)) + '</div>' : '') + '</div></div>';
+  }).join('');
+  const can = !readOnly() && !S.demo && S.conn !== 'none';
+  $('#dCompose').hidden = !can;
+  $('#dEdit').hidden = !can;
+  if(can){
+    $('#dTextLbl').textContent = open ? 'Add an update' : 'Why reopen?';
+    $('#dPost').hidden = !open; $('#dHand').hidden = !open; $('#dResolve').hidden = !open; $('#dReopen').hidden = open;
+    const hb = $('#dHand'); hb.textContent = 'Hand to ' + coName(other(i.ball)); hb.className = 'btn hand' + (other(i.ball) === 'ceva' ? ' to-ceva' : '');
+  }
+}
+function detailErr(t){ const e = $('#dErr'); e.textContent = t; e.hidden = !t; }
+function curIssue(){ return S.issues.find(x => x.id === S.open); }
+$('#dPost').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Type the update first.'); detailErr(''); postUpdate(i, t); $('#dText').value = ''; });
+$('#dHand').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say what ' + coName(other(i.ball)) + ' needs to do.'); detailErr(''); handOff(i, t); $('#dText').value = ''; });
+$('#dResolve').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say how it was resolved (disposition, credit, re-ship…).'); detailErr(''); resolve(i, t); $('#dText').value = ''; });
+$('#dReopen').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say why it is being reopened.'); detailErr(''); reopen(i, t); $('#dText').value = ''; });
+$('#dEdit').addEventListener('click', () => { const id = S.open; closeDetail(true); openSheet(id); });
+$('#dClose').addEventListener('click', () => closeDetail());
+$('#detail').addEventListener('click', e => { if(e.target.id === 'detail') closeDetail(); });
+document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(!$('#sheet').hidden) closeSheet(); else if(!$('#detail').hidden) closeDetail(); });
+
+/* ---------- work screen events ---------- */
+$('#edit').addEventListener('click', e => {
+  const t = e.target.closest('[data-stat],[data-paper],[data-tab],[data-open],[data-pedit],[data-pdel],[data-approve],[data-decline]');
+  if(!t) return;
+  if(t.dataset.paper) return savePaper(t.dataset.paper, t.dataset.id);
+  if(t.dataset.stat){ const k = t.dataset.stat; S.flag = k === 'late' || k === 'p1' || k === 'today' ? k : ''; S.tab = k === 'late' || k === 'p1' ? 'all' : k === 'today' ? 'resolved' : k; try{ localStorage.setItem('inbTab', S.tab); }catch(_){} render(); return; }
+  if(t.dataset.approve) return approve(t.dataset.approve);
+  if(t.dataset.decline){
+    if(!t.dataset.armed){ t.dataset.armed = '1'; t.classList.add('armed'); t.textContent = 'Tap again'; setTimeout(() => renderRequests(), 4000); return; }
+    commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'requests', t.dataset.decline))); toast('Request declined'); return;
+  }
+  if(t.dataset.pedit){
+    const p = S.people.find(x => x.id === t.dataset.pedit); if(!p) return;
+    $('#pUid').value = p.id; $('#pName').value = str(p.name, 40);
+    ({admin:$('#pRoleA'), viewer:$('#pRoleV')}[p.role] || $('#pRoleU')).checked = true;
+    (p.company === 'partner' ? $('#pCoP') : $('#pCoC')).checked = true;
+    peopleErr(''); $('#pName').focus(); return;
+  }
+  if(t.dataset.pdel){
+    if(!t.dataset.armed){ t.dataset.armed = '1'; t.classList.add('armed'); t.textContent = 'Tap again'; setTimeout(() => renderPeople(), 4000); return; }
+    commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'roles', t.dataset.pdel))); toast('Removed'); return;
+  }
+  if(t.dataset.tab){ S.tab = t.dataset.tab; S.flag = ''; try{ localStorage.setItem('inbTab', S.tab); }catch(_){} render(); if(S.tab === 'settings') fillSettings(true); return; }
+  if(t.dataset.open) return openDetail(t.dataset.open, t.tagName !== 'BUTTON');
+});
+$('#edit').addEventListener('keydown', e => { if((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[data-open]')){ e.preventDefault(); openDetail(e.target.dataset.open, true); } });
+$('#btnAdd').addEventListener('click', () => { if(S.tab === 'resolved' || S.tab === 'settings') S.tab = 'theirs'; S.flag = ''; if(S.open) closeDetail(true); $('#sheet').hidden = true; render(); openSheet(null); });
+$('#fSearch').addEventListener('input', e => { S.search = e.target.value.trim(); render(); });
+$('#fType').addEventListener('change', e => { S.typeF = e.target.value; render(); });
+$('#acctOut').addEventListener('click', () => { if(S.fb) S.fb.F.signOut(S.fb.auth); });
+$('#sDemo').addEventListener('click', () => setView('demo'));
+$('#sAdminSave').addEventListener('click', () => {
+  if(!S.fb) return;
+  const sla = Math.min(720, Math.max(1, Number($('#sSla').value) || 24));
+  const patch = {
+    names:{ceva:str($('#sNameC').value,30) || CO_DEFAULT.ceva, partner:str($('#sNameP').value,30) || CO_DEFAULT.partner},
+    emails:{ceva:parseEmails($('#sMailC').value), partner:parseEmails($('#sMailP').value)},
+    siteName:str($('#sSite').value,60), sla,
+    updatedAt:Date.now()
+  };
+  if(commit(S.fb.Fs.setDoc(S.fb.Fs.doc(S.fb.fs, 'admin', 'settings'), Object.assign({}, S.settings, patch)))){
+    ['sNameC','sNameP','sMailC','sMailP','sSite','sSla'].forEach(id => delete $('#' + id).dataset.dirty);
+    toast('Settings saved');
+  }
+});
+$('#sClear').addEventListener('click', e => {
+  const b = e.currentTarget, old = oldResolved();
+  if(!old.length) return toast('Nothing older than 30 days');
+  if(!b.dataset.armed){ b.dataset.armed = '1'; b.classList.add('armed'); b.textContent = 'Tap again to delete ' + old.length; setTimeout(() => { b.dataset.armed = ''; b.classList.remove('armed'); fillSettings(false); }, 4000); return; }
+  old.forEach(i => commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'issues', i.id))));
+  b.dataset.armed = ''; b.classList.remove('armed'); fillSettings(false);
+  toast('Deleted ' + old.length + ' resolved issue' + (old.length === 1 ? '' : 's'));
+});
+$('#sCsv').addEventListener('click', () => {
+  const cols = ['id','status','waitingOn','priority','type','ref','bol','carrier','trailer','sku','qtyExpected','qtyReceived','foundOn','description','raisedBy','raisedByCompany','raisedAt','lastUpdateAt','lastUpdateBy','lastUpdate','resolvedAt','resolvedBy','resolution','updates'];
+  const iso = ms => ms ? new Date(ms).toISOString() : '';
+  const q = v => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+  const rows = S.issues.slice().sort((a,b) => (b.openedAt||0) - (a.openedAt||0)).map(i => [i.id, i.status, coName(i.ball), i.priority, typeLabel(i.type), i.ref, i.bol, i.carrier, i.trailer, i.sku, i.qtyExp, i.qtyRec, i.recvDate, i.desc, i.openedBy.name, coName(i.openedBy.company), iso(i.openedAt), iso(i.lastAt), i.lastBy, i.lastText, iso(i.resolvedAt), i.resolvedBy, i.resolution, i.nUpdates]);
+  const csv = [cols].concat(rows).map(r => r.map(q).join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob(['﻿' + csv], {type:'text/csv;charset=utf-8'}));
+  a.download = 'inbound-exceptions-' + todayStr() + '.csv'; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+/* ---------- notifications ---------- */
+/* Browser alerts for this device: fired when an issue lands on my company or the other company posts. Email goes through queueMail. */
+function setNotif(on){
+  S.notif = on; try{ localStorage.setItem('inbNotif', on ? '1' : '0'); }catch(_){}
+  render();
+}
+async function toggleNotif(){
+  if(S.notif) return setNotif(false);
+  if(!('Notification' in window)) return toast('This browser can’t show notifications.');
+  let perm = Notification.permission;
+  if(perm === 'default'){ try{ perm = await Notification.requestPermission(); }catch(_){ perm = 'denied'; } }
+  if(perm !== 'granted') return toast('Notifications are blocked. Allow them for this site in the browser settings.');
+  setNotif(true); toast('Alerts on for this device');
+}
+function notify(title, body, tag){
+  if(!S.notif || !('Notification' in window) || Notification.permission !== 'granted') return;
+  try{ const n = new Notification(title, {body, tag, icon:'../assets/ceva-logo.svg'}); n.onclick = () => { window.focus(); if(tag === 'req'){ S.tab = 'settings'; setView('edit'); } else if(tag && tag !== 'test' && tag !== 'many'){ S.view === 'edit' || setView('edit'); openDetail(tag, false); } n.close(); }; }catch(_){}
+}
+function diffNotify(list, fromCache){
+  const prev = S.prev;
+  S.prev = new Map(list.map(i => [i.id, {ball:i.ball, status:i.status, lastAt:i.lastAt, lastCompany:i.lastCompany, openedBy:i.openedBy.company}]));
+  if(!prev || fromCache) return;
+  const hits = [];
+  list.forEach(i => {
+    const p = prev.get(i.id);
+    if(!p){ if(i.openedBy.company !== S.company) hits.push([i, 'New issue' + (i.ball === S.company ? ' needs ' + coName(S.company) : ''), i.desc]); return; }
+    if(i.lastAt !== p.lastAt && i.lastCompany !== S.company){
+      const what = i.lastKind === 'hand' ? 'Handed to ' + coName(i.ball) : i.lastKind === 'resolve' ? 'Resolved' : i.lastKind === 'reopen' ? 'Reopened' : 'Update';
+      hits.push([i, what + ' · ' + (i.lastBy || coName(i.lastCompany)), i.lastText]);
+    }
+  });
+  if(!hits.length) return;
+  if(hits.length > 3) return notify(hits.length + ' inbound issues changed', hits.map(h => titleOf(h[0])).join(', '), 'many');
+  hits.forEach(h => notify(h[1] + ' · ' + titleOf(h[0]), h[2] || typeLabel(h[0].type), h[0].id));
+}
+function badge(){
+  const n = S.ready ? derive(S.issues).mine.length : 0;
+  document.title = (n ? '(' + n + ') ' : '') + BASE_TITLE;
+}
+$('#btnNotif').addEventListener('click', toggleNotif);
+$('#sNotif').addEventListener('click', toggleNotif);
+$('#sNotifTest').addEventListener('click', () => { if(!S.notif) return toast('Turn alerts on first.'); notify('Test alert · ' + coName(S.company), 'Alerts from the inbound tool look like this.', 'test'); });
+
+/* ---------- toast ---------- */
+let toastT;
+function toast(t){ const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { el.hidden = true; }, 2800); }
+
+/* ---------- demo issues (local only) ---------- */
+function makeDemo(){
+  const now = Date.now(), H = 3600e3;
+  let n = 0;
+  const P = (name, company) => ({uid:'demo', name, company});
+  const I = (o, openedH, handedH) => norm('demo' + (n++), Object.assign({openedAt:now - openedH*H, handedAt:now - (handedH == null ? openedH : handedH)*H, updatedAt:now - (handedH == null ? openedH : handedH)*H, lastAt:handedH == null ? 0 : now - handedH*H, recvDate:ymd(new Date(now - openedH*H))}, o));
+  return [
+    I({status:'open', ball:'ceva', priority:1, type:'damage', ref:'ASN 77120', bol:'BOL 33891', carrier:'Schneider', trailer:'TRL 8841', sku:'GR-55-DRUM', qtyExp:'120', qtyRec:'118', desc:'2 drums punctured on pallet 4. Photos taken at door 6. Need disposition before putaway.', openedBy:P('M. Tran','ceva'), lastBy:'D. Patel', lastCompany:'partner', lastKind:'hand', lastText:'Scrap the 2 drums, credit memo to follow. Please confirm the lot numbers.', nUpdates:3}, 30, 2),
+    I({status:'open', ball:'ceva', priority:3, type:'label', ref:'PO 4500018790', carrier:'J.B. Hunt', trailer:'99017', sku:'NC-2210', desc:'Case labels are for PO ...18791. Product matches ...18790 packing list.', openedBy:P('K. Bell','ceva'), lastBy:'K. Bell', lastCompany:'ceva', lastKind:'note', lastText:'Holding at staging lane 3 until NCI confirms which PO to receive against.', nUpdates:1}, 5, 5),
+    I({status:'open', ball:'ceva', priority:2, type:'wrong', ref:'ASN 77135', carrier:'Averitt', trailer:'25510', sku:'GR-30-LID', qtyExp:'400', qtyRec:'400', desc:'Received GR-30-LID-BLK, ASN says GR-30-LID-WHT.', openedBy:P('D. Patel','partner'), lastBy:'D. Patel', lastCompany:'partner', lastKind:'hand', lastText:'Black lids are acceptable for this customer. Receive as substitute, we will fix the ASN.', nUpdates:2}, 50, 27),
+    I({status:'open', ball:'partner', priority:1, type:'short', ref:'PO 4500018832', bol:'BOL 55102', carrier:'Old Dominion', trailer:'53214', sku:'GR-55-DRUM', qtyExp:'96', qtyRec:'80', desc:'16 drums short against the ASN. Seal intact, trailer sealed at origin. Line-down part for the customer.', openedBy:P('A. Ortiz','ceva'), lastBy:'A. Ortiz', lastCompany:'ceva', lastKind:'hand', lastText:'Need to know if the 16 ship on the next load or if the ASN should be corrected.', nUpdates:1}, 9, 9),
+    I({status:'open', ball:'partner', priority:2, type:'noasn', ref:'PRO 7781-2290', carrier:'Estes', trailer:'4471', desc:'Carrier arrived with 6 pallets and no ASN in the system. Paperwork references NCI order 88412.', openedBy:P('K. Bell','ceva'), lastBy:'K. Bell', lastCompany:'ceva', lastKind:'note', lastText:'Unloaded to hold area H2. Waiting on ASN before receipt.', nUpdates:1}, 20, 20),
+    I({status:'open', ball:'partner', priority:3, type:'over', ref:'ASN 77140', carrier:'R+L Carriers', sku:'NC-1100', qtyExp:'50', qtyRec:'55', desc:'5 extra cases. Received 50, 5 on hold.', openedBy:P('M. Tran','ceva'), lastBy:'M. Tran', lastCompany:'ceva', lastKind:'hand', lastText:'Return, receive, or hold? 5 cases in H1.', nUpdates:1}, 70, 70),
+    I({status:'open', ball:'partner', priority:3, type:'late', ref:'PO 4500018866', carrier:'FedEx Freight', desc:'Appointment missed yesterday 14:00; carrier says load not picked up at origin.', openedBy:P('A. Ortiz','ceva'), lastBy:'A. Ortiz', lastCompany:'ceva', lastKind:'open', lastText:'', nUpdates:0}, 3),
+    I({status:'resolved', ball:'partner', priority:2, type:'short', ref:'PO 4500018801', carrier:'Southeastern', sku:'GR-20-PAIL', qtyExp:'200', qtyRec:'190', desc:'10 pails short.', openedBy:P('J. Ruiz','ceva'), lastBy:'S. Kim', lastCompany:'partner', lastKind:'resolve', lastText:'Shipped the 10 on ASN 77151, received today.', resolvedAt:now - 2*H, resolvedBy:'S. Kim', resolution:'Shipped the 10 on ASN 77151, received today.', nUpdates:4}, 60, 2),
+    I({status:'resolved', ball:'ceva', priority:3, type:'damage', ref:'ASN 77102', carrier:'Werner', trailer:'6620', sku:'NC-2210', qtyExp:'300', qtyRec:'300', desc:'Stretch wrap torn, 3 cases dented, product intact.', openedBy:P('M. Tran','ceva'), lastBy:'M. Tran', lastCompany:'ceva', lastKind:'resolve', lastText:'Received all 300 per NCI instruction, carrier claim not needed.', resolvedAt:now - 6*H, resolvedBy:'M. Tran', resolution:'Received all 300 per NCI instruction, carrier claim not needed.', nUpdates:2}, 40, 6)
+  ];
+}
+
+/* ---------- views ---------- */
+let wakeLock = null;
+async function keepAwake(){
+  if(S.view === 'edit' || wakeLock || !navigator.wakeLock) return;
+  try{ wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); }catch(_){}
+}
+function applyTheme(){ /* dark only, matching the KPI dashboard */ }
+function setView(v, fromHash){
+  S.view = v; S.demo = v === 'demo';
+  if(S.demo) S.demoIssues = makeDemo();
+  S.page = {ceva:0, partner:0};
+  if(v !== 'demo'){ try{ localStorage.setItem('inbView', v); }catch(_){} }
+  const want = v === 'edit' ? 'work' : v;
+  if(!fromHash && !(location.hash || '').startsWith('#' + want)){ try{ location.hash = want; }catch(_){} }
+  if(v !== 'edit' && S.open) closeDetail();
+  applyVisibility(); render(); keepAwake(); poke();
+  window.scrollTo(0,0);
+}
+function applyVisibility(){
+  const gated = !S.ready && S.view !== 'demo';
+  $('#gate').hidden = !gated;
+  $('#board').hidden = gated || S.view === 'edit';
+  $('#edit').hidden = gated || S.view !== 'edit';
+  applyTheme();
+}
+function showGate(state, msg){
+  S.gate = state;
+  $('#gateWait').hidden = state !== 'wait';
+  if(state === 'wait') $('#gateWait').textContent = msg || 'Connecting…';
+  $('#gateSetup').hidden = state !== 'setup';
+  $('#gateLogin').hidden = state !== 'login';
+  $('#gateReset').hidden = state !== 'reset';
+  if(state === 'reset') $('#rEmail').textContent = S.resetEmail || 'your account';
+  $('#gateRequest').hidden = state !== 'request';
+  $('#gateDenied').hidden = state !== 'denied';
+  if(state === 'denied'){
+    const em = (S.authUser && S.authUser.email) || 'this account';
+    $('#dEmail').textContent = em; $('#dEmailP').textContent = em; $('#dUid').textContent = (S.authUser && S.authUser.uid) || '';
+    const pending = !!S.myReq;
+    $('#dPending').hidden = !pending; $('#dNone').hidden = pending || S.myReq === undefined;
+    if(S.myReq === undefined) $('#dNone').hidden = true;
+  }
+  applyVisibility();
+}
+function viewFromHash(){
+  const h = (location.hash || '').slice(1);
+  if(h === 'board' || h === 'demo') return h;
+  if(h === 'work' || h.startsWith('work/') || h === 'edit') return 'edit';
+  return null;
+}
+const issueFromHash = () => { const m = /^#work\/([A-Za-z0-9_-]+)$/.exec(location.hash || ''); return m ? m[1] : null; };
+window.addEventListener('hashchange', () => {
+  const v = viewFromHash(); if(v && v !== S.view) setView(v, true);
+  const id = issueFromHash(); if(id && id !== S.open && S.ready) openDetail(id, false);
+  if(!id && S.open && !$('#detail').hidden) closeDetail();
+});
+$('#btnToEdit').addEventListener('click', () => setView('edit'));
+$('#btnToBoard').addEventListener('click', () => setView('board'));
+$('#btnExitDemo').addEventListener('click', () => { S.tab = 'settings'; setView('edit'); });
+$('#btnFull').addEventListener('click', () => {
+  const el = document.documentElement;
+  try{
+    if(document.fullscreenElement) document.exitFullscreen();
+    else if(el.requestFullscreen) el.requestFullscreen().catch(() => toast('Full screen isn’t available here. Use the browser’s full-screen key.'));
+    else toast('Full screen isn’t available here. Use the browser’s full-screen key.');
+  }catch(_){ toast('Full screen isn’t available here.'); }
+});
+
+/* idle: hide controls + cursor on the board */
+let idleT;
+function poke(){ const b = $('#board'); b.classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if(FIT.matches) b.classList.add('idle'); }, 5000); }
+['pointermove','pointerdown','keydown'].forEach(ev => document.addEventListener(ev, poke, {passive:true}));
+
+function render(){
+  if(!S.ready && S.view !== 'demo') return;
+  if(S.view === 'edit') renderEdit(); else renderBoard();
+  if(S.open && !$('#detail').hidden) renderDetail();
+  badge();
+}
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'visible'){ keepAwake(); render(); } });
+let rT; window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(render, 150); });
+setInterval(() => { if(S.view !== 'edit') tickClock(); }, 1000);
+setInterval(render, 30000);
+setInterval(() => { if(S.view !== 'edit' && FIT.matches){ S.page.ceva++; S.page.partner++; renderBoard(); } }, 12000);
+
+/* ---------- boot ---------- */
+(function boot(){
+  fillTypes();
+  try{ const t = localStorage.getItem('inbTab'); if(['mine','theirs','all','resolved','settings'].includes(t)) S.tab = t; }catch(_){}
+  try{ S.notif = localStorage.getItem('inbNotif') === '1' && 'Notification' in window && Notification.permission === 'granted'; }catch(_){}
+  let v = viewFromHash();
+  /* The working page is the main page. The wall display only opens when asked for (Settings, or #board in the address). */
+  if(v !== 'board' && v !== 'edit' && v !== 'demo') v = 'edit';
+  setView(v, true);
+})();
+
+/* ---------- sign-in gate ---------- */
+$('#gateLogin').addEventListener('submit', async e => {
+  e.preventDefault();
+  const email = $('#lEmail').value.trim(), pass = $('#lPass').value, err = $('#lErr');
+  err.hidden = true;
+  if(!email || !pass){ err.textContent = 'Enter your email and password.'; err.hidden = false; return; }
+  if(!S.fb) return;
+  $('#lGo').disabled = true;
+  try{ await S.fb.F.signInWithEmailAndPassword(S.fb.auth, email, pass); $('#lPass').value = ''; }
+  catch(x){
+    const c = x && x.code;
+    err.textContent = c === 'auth/too-many-requests' ? 'Too many tries. Wait a few minutes, then try again.'
+      : c === 'auth/network-request-failed' ? 'No connection. Check the network and try again.'
+      : 'That email and password don’t match an account on this tool.';
+    err.hidden = false;
+  }finally{ $('#lGo').disabled = false; }
+});
+$('#dOut').addEventListener('click', () => { if(S.fb) S.fb.F.signOut(S.fb.auth); });
+$('#lForgot').addEventListener('click', async () => {
+  const email = $('#lEmail').value.trim(), err = $('#lErr');
+  err.hidden = true;
+  if(!email){ err.textContent = 'Type your email above first, then tap this again.'; err.hidden = false; $('#lEmail').focus(); return; }
+  if(!S.fb) return;
+  try{ await S.fb.F.sendPasswordResetEmail(S.fb.auth, email); toast('Reset link sent to ' + email + '. Check spam too; the link expires, so use it soon.'); }
+  catch(x){
+    const c = x && x.code;
+    err.textContent = c === 'auth/user-not-found' || c === 'auth/invalid-email' ? 'No login exists for that email. Ask your admin to create one.'
+      : c === 'auth/too-many-requests' ? 'Too many requests. Wait a few minutes, then try again.'
+      : 'Couldn’t send the reset link. Check the connection and try again.';
+    err.hidden = false;
+  }
+});
+$('#dCopy').addEventListener('click', () => {
+  const uid = $('#dUid').textContent;
+  const sel = () => { const r = document.createRange(); r.selectNodeContents($('#dUid')); const s = getSelection(); s.removeAllRanges(); s.addRange(r); };
+  try{ navigator.clipboard.writeText(uid).then(() => toast('User ID copied'), sel); }catch(_){ sel(); }
+});
+$('#gDemo').addEventListener('click', () => setView('demo'));
+/* Request access: create the login and file a request for the admins. */
+function reqErrMsg(c){
+  return c === 'auth/email-already-in-use' ? 'That email already has a login. Go back and sign in, or use Forgot password.'
+    : c === 'auth/invalid-email' ? 'That doesn’t look like an email address.'
+    : c === 'auth/weak-password' ? 'Use a password of at least 8 characters.'
+    : c === 'auth/network-request-failed' ? 'No connection. Check the network and try again.'
+    : 'Couldn’t send the request. Try again in a moment.';
+}
+function fileRequest(user, name, company, note){
+  const {Fs, fs} = S.fb;
+  return Fs.setDoc(Fs.doc(fs, 'requests', user.uid), {name:str(name,40), email:str(user.email || '',80), company, note:str(note,120), at:Date.now()});
+}
+$('#lRequest').addEventListener('click', () => { $('#qEmail').value = $('#lEmail').value; showGate('request'); setTimeout(() => $('#qName').focus(), 30); });
+$('#qBack').addEventListener('click', () => showGate('login'));
+$('#gateRequest').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = str($('#qName').value,40), email = $('#qEmail').value.trim(), pass = $('#qPass').value, err = $('#qErr');
+  const company = document.querySelector('input[name="qCo"]:checked').value, note = str($('#qNote').value,120);
+  err.hidden = true;
+  const bad = !name ? 'Enter your name so the admin knows who is asking.' : !email ? 'Enter your work email.' : pass.length < 8 ? 'Use a password of at least 8 characters.' : '';
+  if(bad){ err.textContent = bad; err.hidden = false; return; }
+  if(!S.fb) return;
+  $('#qGo').disabled = true;
+  S.pendingReq = {name, company, note};
+  try{ await S.fb.F.createUserWithEmailAndPassword(S.fb.auth, email, pass); $('#qPass').value = ''; }
+  catch(x){ S.pendingReq = null; err.textContent = reqErrMsg(x && x.code); err.hidden = false; }
+  finally{ $('#qGo').disabled = false; }
+});
+$('#dRequest').addEventListener('submit', async e => {
+  e.preventDefault();
+  const name = str($('#dName').value,40), company = document.querySelector('input[name="dCo"]:checked').value, note = str($('#dNote').value,120), err = $('#dReqErr');
+  err.hidden = true;
+  if(!name){ err.textContent = 'Enter your name so the admin knows who is asking.'; err.hidden = false; return; }
+  if(!S.fb || !S.authUser) return;
+  $('#dReqGo').disabled = true;
+  try{ await fileRequest(S.authUser, name, company, note); toast('Request sent'); }
+  catch(x){ err.textContent = reqErrMsg(x && x.code); err.hidden = false; }
+  finally{ $('#dReqGo').disabled = false; }
+});
+function watchMyRequest(user){
+  if(S.reqUnsub){ S.reqUnsub(); S.reqUnsub = null; }
+  S.myReq = undefined;
+  if(!user){ return; }
+  const {Fs, fs} = S.fb;
+  S.reqUnsub = Fs.onSnapshot(Fs.doc(fs, 'requests', user.uid), snap => {
+    S.myReq = snap.exists() ? (snap.data() || {}) : null;
+    if(S.gate === 'denied') showGate('denied');
+  }, () => { S.myReq = null; if(S.gate === 'denied') showGate('denied'); });
+}
+
+/* Password reset handled on this page. Firebase's reset email points here when the project's
+   email action URL is set to this page (Authentication → Templates → Customize action URL). */
+function passErr(el, p1, p2){
+  if(p1.length < 8) return 'Use at least 8 characters.';
+  if(p1 !== p2) return 'The two passwords don’t match.';
+  return '';
+}
+$('#gateReset').addEventListener('submit', async e => {
+  e.preventDefault();
+  const p1 = $('#rPass').value, p2 = $('#rPass2').value, err = $('#rErr');
+  const bad = passErr(err, p1, p2); err.textContent = bad; err.hidden = !bad; if(bad) return;
+  if(!S.fb || !S.resetCode) return;
+  $('#rGo').disabled = true;
+  try{
+    await S.fb.F.confirmPasswordReset(S.fb.auth, S.resetCode, p1);
+    const email = S.resetEmail; S.resetCode = null;
+    try{ history.replaceState(null, '', location.pathname + '#work'); }catch(_){}
+    if(email){ await S.fb.F.signInWithEmailAndPassword(S.fb.auth, email, p1); toast('Password set. You’re signed in.'); }
+    else { showGate('login'); toast('Password set. Sign in with it now.'); }
+  }catch(x){
+    const c = x && x.code;
+    err.textContent = c === 'auth/expired-action-code' || c === 'auth/invalid-action-code' ? 'This reset link has expired or was already used. Request a new one from the sign-in screen.'
+      : c === 'auth/weak-password' ? 'Pick a stronger password.' : 'Couldn’t set the password. Check the connection and try again.';
+    err.hidden = false;
+  }finally{ $('#rGo').disabled = false; }
+});
+$('#cSave').addEventListener('click', async () => {
+  const p1 = $('#cPass').value, p2 = $('#cPass2').value, err = $('#cErr');
+  const bad = passErr(err, p1, p2); err.textContent = bad; err.hidden = !bad; if(bad) return;
+  if(!S.fb || !S.fb.auth.currentUser) return;
+  try{ await S.fb.F.updatePassword(S.fb.auth.currentUser, p1); $('#cPass').value = ''; $('#cPass2').value = ''; toast('Password changed'); }
+  catch(x){
+    err.textContent = (x && x.code) === 'auth/requires-recent-login' ? 'For safety, sign out and sign in again, then change the password within a few minutes.' : 'Couldn’t change the password. Check the connection and try again.';
+    err.hidden = false;
+  }
+});
+
+/* ---------- Firebase ---------- */
+function stopData(){ S.unsubs.forEach(u => { try{ u(); }catch(_){} }); S.unsubs = []; if(S.updUnsub){ S.updUnsub(); S.updUnsub = null; } }
+function startData(){
+  const {Fs, fs} = S.fb;
+  stopData();
+  S.prev = null;
+  S.unsubs.push(Fs.onSnapshot(Fs.query(Fs.collection(fs, 'issues'), Fs.limit(2000)), {includeMetadataChanges:true}, snap => {
+    S.issues = snap.docs.map(d => norm(d.id, d.data()));
+    S.conn = snap.metadata.fromCache ? 'offline' : 'live';
+    diffNotify(S.issues, snap.metadata.fromCache || snap.metadata.hasPendingWrites);
+    render();
+    const id = issueFromHash(); if(id && !S.open && S.view === 'edit') openDetail(id, false);
+  }, () => { S.conn = 'error'; render(); }));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs, 'admin', 'settings'), s => { S.settings = s.exists() ? (s.data() || {}) : {}; applyTheme(); render(); }, () => {}));
+  if(false){ // people are managed on the Access page
+    S.unsubs.push(Fs.onSnapshot(Fs.collection(fs, 'roles'), snap => {
+      S.people = snap.docs.map(d => Object.assign({}, d.data(), {id:d.id}));
+      if(S.view === 'edit' && S.tab === 'settings') renderPeople();
+    }, () => {}));
+    S.reqSeen = null;
+    S.unsubs.push(Fs.onSnapshot(Fs.collection(fs, 'requests'), snap => {
+      S.requests = snap.docs.map(d => Object.assign({}, d.data(), {id:d.id}));
+      if(S.reqSeen && !snap.metadata.fromCache){
+        S.requests.filter(r => !S.reqSeen.has(r.id)).forEach(r => notify('Access request · ' + (str(r.name,40) || r.email), coName(r.company === 'partner' ? 'partner' : 'ceva') + (r.note ? ' · ' + str(r.note,120) : ''), 'req'));
+      }
+      if(!snap.metadata.fromCache) S.reqSeen = new Set(S.requests.map(r => r.id));
+      render();
+    }, () => {}));
+  } else { S.people = []; S.requests = []; }
+}
+(async function connect(){
+  const cfg = window.FIREBASE_CONFIG;
+  if(!cfg || !cfg.apiKey || /PASTE/i.test(cfg.apiKey + cfg.projectId)){ showGate('setup'); return; }
+  let A, F, Fs;
+  try{ [A, F, Fs] = await Promise.all([import(FB + 'firebase-app.js'), import(FB + 'firebase-auth.js'), import(FB + 'firebase-firestore.js')]); }
+  catch(_){ showGate('wait', 'Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.'); return; }
+  const app = A.initializeApp(cfg);
+  const auth = F.getAuth(app);
+  let fs;
+  try{ fs = Fs.initializeFirestore(app, {localCache: Fs.persistentLocalCache({tabManager: Fs.persistentMultipleTabManager()})}); }
+  catch(_){ fs = Fs.getFirestore(app); }
+  S.fb = {auth, F, Fs, fs};
+  const qs = new URLSearchParams(location.search);
+  if(qs.get('mode') === 'resetPassword' && qs.get('oobCode')){
+    S.resetCode = qs.get('oobCode');
+    try{ S.resetEmail = await F.verifyPasswordResetCode(auth, S.resetCode); }
+    catch(_){ S.resetCode = null; try{ history.replaceState(null, '', location.pathname + location.hash); }catch(__){} toast('That reset link has expired or was already used. Request a new one below.'); }
+  }
+  F.onAuthStateChanged(auth, user => {
+    if(S.roleUnsub){ S.roleUnsub(); S.roleUnsub = null; }
+    stopData();
+    S.authUser = user; S.role = null; S.ready = false; S.issues = []; S.people = []; S.requests = []; S.open = null; $('#detail').hidden = true;
+    badge();
+    watchMyRequest(user);
+    if(!user){ showGate(S.resetCode ? 'reset' : 'login'); if(S.resetCode) setTimeout(() => $('#rPass').focus(), 30); return; }
+    if(S.pendingReq){ const q = S.pendingReq; S.pendingReq = null; fileRequest(user, q.name, q.company, q.note).then(() => toast('Request sent. An admin will approve it.'), () => toast('Signed up, but the request didn’t send. Fill in the form below.')); }
+    showGate('wait', 'Checking access…');
+    S.roleUnsub = CevaAccess.watch(Fs, fs, user.uid, 'inbound', snap => {
+      const d = snap.exists() ? (snap.data() || {}) : {};
+      const role = d.role;
+      if(d.noAccess){ S.role = null; S.ready = false; stopData(); showGate('wait', CevaAccess.NO_ACCESS); return; }
+      if(!ROLE_LABEL[role]){
+        if(snap.metadata.fromCache){ showGate('wait', 'Waiting for the network…'); return; }
+        S.role = null; S.ready = false; stopData(); showGate('denied'); return;
+      }
+      const company = d.company === 'partner' ? 'partner' : 'ceva';
+      const changed = !S.ready || role !== S.role || company !== S.company;
+      S.role = role; S.company = company; S.myName = str(d.name, 40);
+      S.canWrite = role !== 'viewer'; S.canAdmin = role === 'admin'; S.isAdmin = !!d.isAdmin; S.who = d.groupName + ' · ' + CevaAccess.LEVEL_LABEL[d.level];
+      if(changed){ S.ready = true; startData(); showGate('ready'); }
+      fromLoad();
+      render();
+    }, () => { S.ready = false; stopData(); showGate('denied'); });
+  });
+})();
+})();
+</script>
+</body>
+</html>
