@@ -12,6 +12,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Inbound flow | [`inbound-flow/`](inbound-flow/) | Shows every inbound delivery received into the GR-ZONE as a load, from the SAP warehouse task export: the pallets made from it, the putaway order and task of each pallet and how far the putaway is. The receipt is carried into the Putaway audit, and a non-conforming inbound can be raised from a load. |
 | Putaway audit | [`putaway-audit/`](putaway-audit/) | Lists every putaway out of the GR-ZONE from the SAP warehouse task export, prints an audit sheet, takes the audit results and tracks the errors by associate. |
 | Picking audit | [`picking-audit/`](picking-audit/) | Lists every pick out of a storage bin from the SAP warehouse task export, prints a correct bins form and a variance form, takes the variances and tracks them by associate. |
+| Bin to bin move audit | [`move-audit/`](move-audit/) | Lists every move from one bin to another from the SAP warehouse task export, prints an audit sheet, takes the errors found and tracks them by associate. |
 | HU consolidation | [`consolidation/`](consolidation/) | Works out from the SAP stock export how to get each SKU onto as few handling units as possible: which partial handling units to merge, a printed move sheet, and tracking of what is done. |
 | Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
 | Cycle count resolution | [`cycle-counts/`](cycle-counts/) | How cycle counts really end, from the SAP physical inventory export: first pass accuracy, recounts and what happened to every variance, by SKU, counter and aisle for any dates. Builds the CEVA workbook to share with the customer. |
@@ -23,7 +24,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Rewards board | [`rewards/`](rewards/) | Rewards people for taking part, not for productivity numbers: points for 5S, bin checks, the Safety Committee and Employee Engagement meetings, weekend support and the like, with a leaderboard, badges and a TV view for the floor. |
 | Overtime tracker | [`overtime/`](overtime/) | Overtime hours per employee per week from the weekly Kronos export, for billing. Every week is kept, a week loaded again replaces itself, and totals show by employer, by employee and by week. Open to the CEVA White Collar group and admins only. |
 | Inventory operations dashboard | [`dashboard/`](dashboard/) | One page across inventory operations: stock on hand, cycle count accuracy, pick and putaway accuracy, open inventory differences, HU consolidation, overdue actions and tasks confirmed. It adds up what the other tools hold and links each part to its tool. |
-| Data upload | [`data/`](data/) | One place to load the SAP warehouse task export. The file is read once and every tool that uses it (warehouse transactions, inventory differences, putaway audit, picking audit) is updated together. Also takes the SAP stock export for HU consolidation. Shows what each tool holds now. |
+| Data upload | [`data/`](data/) | One place to load the SAP warehouse task export. The file is read once and every tool that uses it (warehouse transactions, inventory differences, putaway audit, picking audit, bin to bin move audit) is updated together. Also takes the SAP stock export for HU consolidation. Shows what each tool holds now. |
 | Access and people | [`access/`](access/) | One page to sign in, request access, see what your user group opens in each tool and change your password. Admins approve requests, place people in user groups and set each group's access to each tool here. |
 | Warehouse transactions | [`transactions/`](transactions/) | Dashboard of SAP EWM warehouse tasks: completed work by hour, activity, process type and associate, open task aging, and trends over time. A supervisor loads the SAP export and everyone signed in sees it. |
 
@@ -360,6 +361,24 @@ Lists the picks from the SAP warehouse task export so the pick locations can be 
 **Roles.** Viewers see everything. Groups with Edit on the tool enter audit results and close out an audit; loading an export follows the Data upload level.
 
 **Data.** `pickdays/{YYYY-MM-DD}` holds the picks confirmed on each date, `pickaud/{task|bin}` the audit result on each one. Loading adds to the list and never removes a line. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
+
+## Bin to bin move audit
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/move-audit/`
+
+Lists the moves from one bin to another from the SAP warehouse task export so the destination bins can be audited on the floor, and tracks the errors found by associate. It is fed by the same load as the Putaway audit and the Picking audit: load the export on the Data upload page or inside any tool and this list updates.
+
+- **What a bin to bin move is:** a confirmed internal warehouse movement that took stock out of one bin and put it into a different one, with both bins, the handling unit and the associate who confirmed it into the destination bin. SAP can list a move as two lines with the same task number (one with the source bin, one with the destination bin); they are joined. Moves out of the goods receipt zone are putaways and stay in the Putaway audit. Moves that stay in one bin, lines with only one bin and open tasks are left out. SAP often names no product on a move of a whole handling unit, so those lines show the handling unit only.
+- **Moves:** show the latest day, one chosen day, 7 days, 30 days or everything; search; filter by associate or by result; sort by any heading (destination bin order by default, to walk the bins).
+- **Print audit sheet:** prints the list as shown (landscape, CEVA document style) with a Correct box per line and room to write the quantity found and what was found.
+- **Entering what was found:** every move counts as correct unless an error is entered. Select a line and choose what was wrong (not in the destination bin, still in the source bin, wrong quantity, wrong product, label or handling unit, damaged, other), with the quantity found and notes. **Save and next** moves down the list.
+- **Close out:** once the errors from the sheets are entered, the Close out tab shows the errors entered for the chosen dates and which dates are not closed out yet. **Close out** records that the audit for those dates is finished, after a dialog asks to confirm that every error has been entered.
+- **Errors by associate:** moves, correct, errors and error rate (errors out of all moves shown) for each associate, plus errors by type. Select an associate to see their lines.
+- **Export to Excel:** every line with its audit result, quantity found and notes, and a By associate tab.
+
+**Roles.** Groups with View on the tool see everything. Groups with Edit enter audit results and close out an audit; loading an export follows the Data upload level. Existing groups start with no access to a new tool, so an admin sets the level on the Access page.
+
+**Data.** `movedays/{YYYY-MM-DD}` holds the moves confirmed on each date. `moveaud/{YYYY-MM-DD}` holds the audit of that date in one document (the errors entered and who closed it out), so a close out is one save per date and the page reads one document per date. The page follows the latest 31 dates and brings in the rest only when asked. Publish [`firestore.rules`](firestore.rules) after merging, or loading and saving will be refused.
 
 ## Rewards board
 

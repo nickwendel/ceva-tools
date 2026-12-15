@@ -38,6 +38,7 @@ const TOOLS=[
   {key:"differences",name:"Inventory differences",href:"inventory-differences/",view:"View the differences",edit:"Work the differences",full:"Work differences, remove days, set thresholds"},
   {key:"putaway",name:"Putaway audit",href:"putaway-audit/",view:"View putaways and errors",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"picking",name:"Picking audit",href:"picking-audit/",view:"View picks and variances",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
+  {key:"moves",name:"Bin to bin move audit",href:"move-audit/",view:"View moves and errors",edit:"Print sheets, enter audit results and close out",full:"Enter audit results, remove days and results"},
   {key:"consolidation",name:"HU consolidation",href:"consolidation/",view:"View the SKUs to consolidate",edit:"Print sheets and set status",full:"Set status, remove the loaded data"},
   {key:"invview",name:"Inventory view",href:"inventory-view/",view:"View the locations, the map and the opportunities",edit:"View, and export to Excel",full:"View, export, remove the loaded data"},
   {key:"cyclecount",name:"Cycle count resolution",href:"cycle-counts/",view:"View first pass accuracy, recounts and how variances end",edit:"View, export to Excel and build the customer workbook",full:"View, export, remove the loaded counts"},

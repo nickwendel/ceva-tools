@@ -4,6 +4,7 @@
      Inventory differences    invdays/{YYYY-MM-DD} (the task lines with a difference, added to what is already there)
      Putaway audit            putdays/{YYYY-MM-DD} (the putaways out of the goods receipt zone, added to what is already there)
      Picking audit            pickdays/{YYYY-MM-DD} (the picks out of a storage bin, added to what is already there)
+     Bin to bin move audit    movedays/{YYYY-MM-DD} (the moves from one bin to another, added to what is already there)
      Task release times       reldays/{YYYY-MM-DD} (counts of tasks released and confirmed by functional area and hour, per confirmation date)
      Inbound flow             inbdays/{YYYY-MM-DD} (the goods receipts into the GR-ZONE and the pallet and putaway task lines made
                               from them, by the date the line was created, added to what is already there)
@@ -329,6 +330,40 @@ async function savePicks(ctx,d,say){
     const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
     await Fs.setDoc(Fs.doc(fs,"pickdays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
     if(dates.length>3)say("Saving picks, day "+(++i)+" of "+dates.length+"…")}
+  return {found:d.rows.length,added,days:dates.length,minDay:d.minDay,maxDay:d.maxDay}}
+
+/* ---------- Bin to bin move audit ----------
+   A bin to bin move is a confirmed internal warehouse movement that took stock out of one bin and put it into a different one.
+   SAP can list a move as two lines with the same task number, one holding only the bin the stock left and one holding only the bin
+   it went to (the second confirmed later, under another warehouse order); those are joined here when joinLegs has not already done it.
+   Left out: moves out of the goods receipt zone (they are putaways, in the Putaway audit), moves that stay in one bin, lines with
+   only one bin and open tasks. The associate and time are those of the confirmation into the destination bin. Takes the result of parseTasks. */
+const moveKey=r=>r.t+"|"+r.s;
+function parseMoves(d){
+  const out=new Map(),tos=new Map(),used=new Set();let minDay=Infinity,maxDay=-1;
+  const mv=r=>r[12]==="C"&&typ(r)==="Internal move"&&r[17]>=0;
+  for(const r of d.rows)if(mv(r)&&!r[8]&&r[9])(tos.get(r[11])||tos.set(r[11],[]).get(r[11])).push(r);
+  for(const r of d.rows){
+    if(!mv(r)||!r[8])continue;let e=r;
+    if(!r[9]){e=(tos.get(r[11])||[]).find(x=>!used.has(x)&&x[6]===r[6]&&x[4]===r[4]);if(!e)continue;used.add(e)}
+    const dest=e[9];if(dest===r[8]||isGR(r[8]))continue;
+    const cf=Math.max(e[17],r[17]),dt=Math.floor(cf/86400),q=Math.round(e[4]*1000)/1000,tg=Math.round((r[16]||0)*1000)/1000;
+    const row={t:r[11],p:r[6]||e[6],d:r[7]||e[7]||"",q,s:r[8],b:dest,by:e[1],dt,tm:cf-dt*86400,pt:r[3],wo:r[10]||""};
+    if(tg&&tg!==q)row.tg=tg;if(e!==r&&r[1]!==e[1])row.by0=r[1];
+    const hu=huTo(e)||huFrom(r);if(hu)row.hu=hu;
+    if(dt<minDay)minDay=dt;if(dt>maxDay)maxDay=dt;
+    out.set(moveKey(row),row)}
+  return {file:d.file,rows:[...out.values()],minDay,maxDay}}
+/* Loading adds to a day and refreshes the moves it already holds. Nothing is removed, so audit results keep their line. */
+async function saveMoves(ctx,d,say){
+  const {Fs,fs}=ctx,m=new Map();for(const r of d.rows){const k=iso(r.dt);(m.get(k)||m.set(k,[]).get(k)).push(r)}
+  const dates=[...m.keys()].sort();let added=0,i=0;
+  for(const date of dates){
+    const snap=await Fs.getDoc(Fs.doc(fs,"movedays",date));let old=[];if(snap.exists()){try{old=JSON.parse(snap.data().rows||"[]")}catch(_){}}
+    const all=new Map(old.map(r=>[moveKey(r),r]));for(const r of m.get(date)){const k=moveKey(r);if(!all.has(k))added++;all.set(k,keepHu(r,all.get(k)))}
+    const rows=JSON.stringify([...all.values()]);if(rows.length>900000)throw new Error("too-big");
+    await Fs.setDoc(Fs.doc(fs,"movedays",date),{date,n:all.size,rows,file:d.file,by:ctx.uid,byName:ctx.byName,at:Date.now()});
+    if(dates.length>3)say("Saving bin to bin moves, day "+(++i)+" of "+dates.length+"…")}
   return {found:d.rows.length,added,days:dates.length,minDay:d.minDay,maxDay:d.maxDay}}
 
 /* ---------- Inventory view: picks by location and by product ----------
@@ -660,6 +695,7 @@ function failText(e,what){
   if(e&&e.message==="too-big")return what==="tasks"?"One day in this file has too many task lines to save. Split the export into smaller date ranges and load them one at a time."
     :what==="putaways"?"One day in this file has too many putaways to save. Tell the tool owner."
     :what==="picks"?"One day in this file has too many picks to save. Tell the tool owner."
+    :what==="moves"?"One day in this file has too many bin to bin moves to save. Tell the tool owner."
     :what==="stock"?"This export has too many handling units to save in one piece. Tell the tool owner."
     :what==="inbound"?"One day in this file has too many inbound lines to save. Tell the tool owner."
     :what==="release"?"One day in this file has too much work to save for the task release times. Tell the tool owner."
@@ -709,6 +745,9 @@ async function loadAll(ctx,buf,name,say){
   const pk=parsePicks(d);
   if(!pk.rows.length)out.picks={found:0,added:0,days:0};
   else{say("Saving "+nf(pk.rows.length)+" picks…");try{out.picks=await savePicks(ctx,pk,say)}catch(e){out.picks={error:failText(e,"picks")}}}
+  const mo=parseMoves(d);
+  if(!mo.rows.length)out.moves={found:0,added:0,days:0};
+  else{say("Saving "+nf(mo.rows.length)+" bin to bin moves…");try{out.moves=await saveMoves(ctx,mo,say)}catch(e){out.moves={error:failText(e,"moves")}}}
   const rl=parseRelease(d);
   if(!rl.n)out.release={n:0,days:0};
   else{say("Saving release times…");try{out.release=await saveRelease(ctx,rl,say)}catch(e){out.release={error:failText(e,"release")}}}
@@ -760,6 +799,10 @@ function describe(r){
   if(k){if(k.error)out.push({tool:"Picking audit",ok:false,text:k.error});
     else out.push({tool:"Picking audit",ok:true,text:k.found?"Found "+nf(k.found)+" "+(k.found===1?"pick":"picks")+" out of storage bins. "+(k.added?nf(k.added)+(k.added===1?" is":" are")+" new to the list.":"All of them were already on the list.")
       :"This file has no confirmed picks out of a storage bin, so nothing was added."})}
+  const mo=r.moves;
+  if(mo){if(mo.error)out.push({tool:"Bin to bin move audit",ok:false,text:mo.error});
+    else out.push({tool:"Bin to bin move audit",ok:true,text:mo.found?"Found "+nf(mo.found)+" bin to bin "+(mo.found===1?"move":"moves")+". "+(mo.added?nf(mo.added)+(mo.added===1?" is":" are")+" new to the list.":"All of them were already on the list.")
+      :"This file has no confirmed moves from one bin to another, so nothing was added."})}
   const rl=r.release;
   if(rl)out.push(rl.error?{tool:"Task release times",ok:false,text:rl.error}:{tool:"Task release times",ok:true,text:rl.n?"Read the release and confirm time of "+nf(rl.n)+" tasks confirmed on "+(rl.days===1?mdyDay(rl.maxDay):nf(rl.days)+" days, "+mdyDay(rl.minDay)+" to "+mdyDay(rl.maxDay))+".":"This file has no confirmed tasks for the functional areas, so nothing was added."});
   const ib=r.inbound;
@@ -770,5 +813,5 @@ function describe(r){
   return out}
 const summary=r=>describe(r).map(x=>x.tool+": "+x.text).join(" ");
 
-window.SapExport={inbound:INB,parseInbound,parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView,parseRelease,relArea,relShift,REL_AREAS,REL_QUEUED,REL_BINS};
+window.SapExport={inbound:INB,parseInbound,parseCost,loadAll,describe,summary,typ,readSheets,parseTasks,parseDiffs,parsePutaways,parsePicks,parseMoves,parseStock,planSku,fullQty,parseCounts,parseBins,mdyDay,parseCountLines,mergeCountLines,readCountLines,parsePickView,parseRelease,relArea,relShift,REL_AREAS,REL_QUEUED,REL_BINS};
 })();
