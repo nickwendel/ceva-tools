@@ -200,6 +200,28 @@ details.more summary{cursor:pointer;font-weight:700}details.more summary span{fo
 .e-title .b{font-size:12px;margin-top:.25rem}
 @media (max-width:520px){.hbtn#btnNotif .t{display:none}.hbtn#btnNotif{padding:0 .7rem}.e-title .b #eMe{display:none}.e-top .logo-plate{display:none}}
 .e-wrap{width:100%;max-width:860px;margin:0 auto;padding-block:1rem 5rem;display:flex;flex-direction:column;gap:1rem}
+.e-main{display:flex;flex-direction:column;gap:1rem;min-width:0}
+.e-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem}
+@media (min-width:640px){.e-stats{grid-template-columns:repeat(6,minmax(0,1fr))}}
+.e-stats button{appearance:none;text-align:left;background:var(--card);border:1px solid var(--line);border-left:3px solid var(--kpi,var(--line-light));border-radius:var(--radius);padding:.6rem .8rem;color:inherit;font:inherit;cursor:pointer;min-width:0}
+.e-stats button:hover{border-color:var(--line-light);border-left-color:var(--kpi,var(--line-light))}
+.e-stats button[aria-pressed="true"]{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 1px var(--kpi,var(--line-light))}
+.e-stats b{display:block;font:800 1.6rem/1 var(--f);font-variant-numeric:tabular-nums}
+.e-stats span{display:block;margin-top:.3rem;font:700 10px/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.e-stats .hot b{color:#ff6b61}.e-stats .warn b{color:var(--warn)}
+.card.sel{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.card-acts{display:flex;gap:.35rem;flex:none;flex-wrap:wrap;justify-content:flex-end}
+.card-acts .btn{min-height:2rem;padding:0 .6rem;font-size:11px}
+.side-hint{background:var(--card);border:1px dashed var(--line-light);border-radius:14px;padding:1.4rem;color:var(--muted);line-height:1.5}
+.e-side .side-hint{display:none}
+@media (min-width:1100px){
+  .e-wrap{max-width:1560px;display:grid;grid-template-columns:minmax(0,1fr) minmax(430px,600px);align-items:start;gap:1.2rem;padding-bottom:2rem}
+  .e-side{position:sticky;top:4.6rem;max-height:calc(100vh - 5.4rem);overflow:auto;border-radius:14px}
+  .e-side .sheet{position:static;background:none;display:block}
+  .e-side .sheet-card{max-width:none;max-height:none;overflow:visible;border-radius:14px}
+  .e-side .side-hint{display:block}
+  .e-main .tabs{flex-wrap:wrap;overflow:visible}
+}
 .note{padding:.8rem 1rem;color:var(--muted);line-height:1.45;font-size:12.5px;border-left:3px solid var(--warn)}
 .e-bar{display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
 .tabs{display:flex;gap:4px;overflow-x:auto;flex:1 1 auto;min-width:0;padding-bottom:2px}
@@ -429,10 +451,11 @@ details.more summary{cursor:pointer;font-weight:700}details.more summary span{fo
       <div class="logo-plate" style="height:2rem"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
       <div class="e-title"><div class="a">Non-Conforming Inbound</div><div class="b"><span class="dot" id="eDot"></span><span id="eLive">Connecting…</span><span id="eMe"></span></div></div>
       <button type="button" class="hbtn" id="btnNotif" title="Browser notifications" aria-pressed="false">🔔 <span class="t">Alerts off</span></button>
-      <button type="button" class="hbtn" id="btnToBoard">Board</button>
     </header>
     <div class="e-wrap gut">
+     <div class="e-main">
       <div class="note" id="eAccess" hidden></div>
+      <div class="e-stats" id="eStats" aria-label="Issue counts. Press one to list those issues."></div>
       <div class="e-bar">
         <div class="tabs" role="tablist" aria-label="Issue lists">
           <button type="button" class="tab mine" role="tab" data-tab="mine" id="tab-mine"><span id="tabMineTxt">Needs us</span> <span class="n" id="nMine">0</span></button>
@@ -524,9 +547,9 @@ details.more summary{cursor:pointer;font-weight:700}details.more summary span{fo
           <div class="row-btns"><button type="button" class="btn" id="sCsv">Download CSV</button></div>
         </div>
         <div class="set">
-          <h3>Preview</h3>
-          <p>See the board filled with example issues. Nothing is saved and live data is unchanged.</p>
-          <div class="row-btns"><button type="button" class="btn" id="sDemo">Preview board with example issues</button></div>
+          <h3>Wall display</h3>
+          <p>The wall display shows the open issues on a TV, read only. The preview fills it with example issues; nothing is saved and live data is unchanged.</p>
+          <div class="row-btns"><button type="button" class="btn" id="btnToBoard">Open the wall display</button><button type="button" class="btn" id="sDemo">Preview the display with example issues</button></div>
         </div>
         <div class="set" id="setClear" hidden>
           <h3>Resolved issues</h3>
@@ -534,7 +557,9 @@ details.more summary{cursor:pointer;font-weight:700}details.more summary span{fo
           <div class="row-btns"><button type="button" class="btn danger" id="sClear">Delete old resolved issues</button></div>
         </div>
       </div>
-    </div>
+     </div>
+     <aside class="e-side" id="side" aria-label="Raise or work an issue">
+      <div class="side-hint" id="sideHint" hidden>Pick an issue in the list to see its details, updates and paperwork here.</div>
 
     <!-- ISSUE FORM -->
     <div class="sheet" id="sheet" hidden>
@@ -623,6 +648,8 @@ details.more summary{cursor:pointer;font-weight:700}details.more summary span{fo
         </div>
       </div>
     </div>
+     </aside>
+    </div>
   </section>
 
   <div class="toast" id="toast" role="status" hidden></div>
@@ -651,10 +678,12 @@ const todayStr = () => ymd(new Date());
 const str = (v, n) => typeof v === 'string' ? v.trim().slice(0, n || 200) : '';
 const num = v => typeof v === 'number' && isFinite(v) ? v : 0;
 const FIT = window.matchMedia('(min-width:1000px) and (min-aspect-ratio:5/4)');
+/* Wide screens: the form and the open issue sit beside the list on the main page instead of over it. */
+const WIDE = window.matchMedia('(min-width:1100px)');
 const other = co => co === 'ceva' ? 'partner' : 'ceva';
 
 const S = {
-  view:'board', demo:false, demoIssues:[], tab:'mine', search:'', typeF:'',
+  view:'board', demo:false, demoIssues:[], tab:'mine', flag:'', search:'', typeF:'',
   issues:[], settings:{}, people:[],
   fb:null, authUser:null, role:null, company:'ceva', myName:'', ready:false, gate:'wait', unsubs:[], roleUnsub:null,
   conn:'connecting', canWrite:null, canAdmin:false,
@@ -731,8 +760,8 @@ function docData(i){
     types:[i.type], typeMap:TYPES, lines:[{p:i.sku, d:'', exp:i.qtyExp, rec:i.qtyRec, note:''}], prob:i.desc,
     pack:n.pack, photo:n.photo, pod:n.pod, driver:n.driver, disp:n.disp || InboundDocs.DISP[0], hold:n.hold, owner:coName(i.ball), res:i.resolution};
 }
-async function savePaper(kind){
-  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === S.open); if(!i || !window.InboundDocs) return;
+async function savePaper(kind, id){
+  const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === (id || S.open)); if(!i || !window.InboundDocs) return;
   try{
     await InboundDocs.ready('../assets/ceva-logo-black.png');
     const n = docData(i);
@@ -877,6 +906,7 @@ function matches(i){
   const q = S.search.toLowerCase();
   return [i.ref, i.bol, i.carrier, i.trailer, i.sku, i.desc, i.lastText, i.openedBy.name].some(v => v && v.toLowerCase().includes(q));
 }
+const PAPER = () => !!(window.InboundDocs && window.jspdf);
 function card(i, D){
   const sub = subLine(i), mine = i.status === 'open' && i.ball === S.company;
   const meta = [];
@@ -891,11 +921,12 @@ function card(i, D){
   }
   if(i.recvDate) meta.push('<span>Found <b>' + esc(fmtShortDate(i.recvDate)) + '</b></span>');
   meta.push('<span>' + (i.nUpdates || 0) + ' update' + (i.nUpdates === 1 ? '' : 's') + '</span>');
-  return '<article class="card p' + i.priority + (mine ? ' mine' : '') + '" data-open="' + esc(i.id) + '" tabindex="0" role="button" aria-label="Open ' + esc(titleOf(i)) + '">' + prioCell(i) +
+  return '<article class="card p' + i.priority + (mine ? ' mine' : '') + (i.id === S.open ? ' sel' : '') + '" data-open="' + esc(i.id) + '" tabindex="0" role="button" aria-label="Open ' + esc(titleOf(i)) + '">' + prioCell(i) +
     '<div class="card-b">' +
       '<div class="card-top"><div class="card-id"><div class="u-main">' + esc(titleOf(i)) + (i.bol && i.ref ? '<span class="b">' + esc(i.bol) + '</span>' : '') + '</div>' +
         (sub ? '<div class="u-sub">' + esc(sub) + '</div>' : '') + '</div>' +
-        '<button type="button" class="btn ghost" data-open="' + esc(i.id) + '">Open</button></div>' +
+        '<div class="card-acts">' + (PAPER() ? '<button type="button" class="btn ghost" data-paper="osd" data-id="' + esc(i.id) + '" title="Save the over, short and damage sheet and the hold notice as a PDF">OS&amp;D sheet</button><button type="button" class="btn ghost" data-paper="label" data-id="' + esc(i.id) + '" title="Save the 4 x 6 hold label as a PDF">Hold label</button>' : '') +
+        '<button type="button" class="btn ghost" data-open="' + esc(i.id) + '">Open</button></div></div>' +
       '<div class="meta">' + meta.join('') + '</div>' +
       '<div class="card-last">' + lastLine(i) + (i.lastAt ? ' <span style="color:var(--faint)">· ' + esc(fmtWhen(i.lastAt)) + '</span>' : '') + '</div>' +
     '</div></article>';
@@ -925,14 +956,19 @@ function renderEdit(){
   $('#btnAdd').hidden = readOnly() || S.conn === 'none';
   const nb = $('#btnNotif'); nb.querySelector('.t').textContent = S.notif ? 'Alerts on' : 'Alerts off'; nb.classList.toggle('on', S.notif); nb.setAttribute('aria-pressed', String(S.notif));
   const isSet = S.tab === 'settings';
+  { const on = k => !isSet && (S.flag ? S.flag === k : S.tab === k), tile = (k, n, l, c) => '<button type="button" data-stat="' + k + '" aria-pressed="' + on(k) + '" class="' + (c || '') + '"><b>' + n + '</b><span>' + esc(l) + '</span></button>';
+    $('#eStats').innerHTML = tile('mine', D.mine.length, 'Needs ' + coName(S.company)) + tile('theirs', D.theirs.length, 'Waiting on ' + coName(other(S.company))) + tile('all', D.all.length, 'All open')
+      + tile('late', D.late.length, 'Overdue', D.late.length ? 'hot' : '') + tile('p1', D.p1.length, 'P1 open', D.p1.length ? 'warn' : '') + tile('today', D.resolvedToday.length, 'Resolved today'); }
+  sideDefault();
   $('#setPanel').hidden = !isSet; $('#eList').hidden = isSet; $('#filt').hidden = isSet;
   if(isSet){ fillSettings(false); return; }
-  const items = D[S.tab === 'mine' ? 'mine' : S.tab === 'theirs' ? 'theirs' : S.tab === 'all' ? 'all' : 'resolved'].filter(matches);
+  const items = D[S.tab === 'mine' ? 'mine' : S.tab === 'theirs' ? 'theirs' : S.tab === 'all' ? 'all' : 'resolved'].filter(matches)
+    .filter(i => S.flag === 'late' ? isLate(i, D.now) : S.flag === 'p1' ? i.priority === 1 : S.flag === 'today' ? sameDay(i.resolvedAt, D.now) : true);
   const el = $('#eList');
   el.setAttribute('aria-labelledby', 'tab-' + S.tab);
   if(!items.length){
     const e = EMPTY[S.tab];
-    el.innerHTML = (S.search || S.typeF) ? '<div class="e-empty"><strong>No matches</strong>Clear the search or the type filter to see everything in this list.</div>'
+    el.innerHTML = (S.search || S.typeF || S.flag) ? '<div class="e-empty"><strong>No matches</strong>' + (S.flag ? 'Nothing is ' + (S.flag === 'late' ? 'overdue' : S.flag === 'p1' ? 'open at P1' : 'resolved today') + ' right now.' : 'Clear the search or the type filter to see everything in this list.') + '</div>'
       : '<div class="e-empty"><strong>' + e[0] + '</strong>' + e[1] + '</div>';
     return;
   }
@@ -1099,8 +1135,10 @@ function fillTypes(){
   $('#fType').innerHTML = '<option value="">All issue types</option>' + opts;
   if(window.InboundDocs){ $('#fDisp').innerHTML = InboundDocs.DISP.map(k => '<option>' + k + '</option>').join(''); $('#fPack').innerHTML = InboundDocs.PACK.map(k => '<option>' + k + '</option>').join(''); }
 }
-function openSheet(id, pre){
+function openSheet(id, pre, quiet){
   if(readOnly()) return;
+  if(!$('#detail').hidden && WIDE.matches) closeDetail(true);
+  $('#sideHint').hidden = true;
   const i = id ? S.issues.find(x => x.id === id) : (pre || null);
   S.editing = i && !pre ? i.id : null;
   $('#sheetTitle').textContent = S.editing ? 'Edit issue' : 'Raise issue';
@@ -1119,9 +1157,18 @@ function openSheet(id, pre){
   const del = $('#fDelete'); del.hidden = !(S.editing && S.canAdmin); del.dataset.armed = ''; del.classList.remove('armed'); del.textContent = 'Delete';
   $('#fSave').disabled = false;
   $('#sheet').hidden = false;
-  setTimeout(() => (i ? $('#fDesc') : $('#fRef')).focus(), 30);
+  $('#fClose').textContent = WIDE.matches && !S.editing ? 'Clear' : 'Close'; $('#fCancel').textContent = WIDE.matches && !S.editing ? 'Clear' : 'Cancel';
+  if(!quiet) setTimeout(() => (i ? $('#fDesc') : $('#fRef')).focus(), 30);
 }
-function closeSheet(){ $('#sheet').hidden = true; S.editing = null; }
+function closeSheet(){ $('#sheet').hidden = true; S.editing = null; sideDefault(); }
+/* On a wide screen the side of the main page is never empty: with no issue open it holds the blank form, ready to type in. */
+function sideDefault(){
+  if(S.view !== 'edit' || !S.ready) return;
+  const wide = WIDE.matches, free = $('#sheet').hidden && $('#detail').hidden;
+  if(wide && free && !readOnly() && S.conn !== 'none'){ openSheet(null, null, true); return; }
+  $('#sideHint').hidden = !(wide && $('#sheet').hidden && $('#detail').hidden);
+}
+WIDE.addEventListener('change', () => { if(!WIDE.matches && !$('#sheet').hidden && !S.editing && !$('#fRef').value && !$('#fDesc').value) $('#sheet').hidden = true; render(); });
 function formErr(t){ const e = $('#fErr'); e.textContent = t; e.hidden = false; }
 $('#sheetForm').addEventListener('submit', e => {
   e.preventDefault();
@@ -1158,7 +1205,9 @@ $('#sheetForm').addEventListener('submit', e => {
   const full = norm(ref.id, doc);
   if(data.ball !== S.company) queueMail(data.ball, 'New inbound issue: ' + titleOf(full) + ' (' + typeLabel(full.type) + ')', mailFor(full, who.name + ' at ' + coName(S.company) + ' raised an issue that needs ' + coName(data.ball) + '.', data.desc), ref.id);
   closeSheet(); toast('Issue raised' + (data.ball !== S.company ? ' · ' + coName(data.ball) + ' notified' : ''));
-  S.tab = data.ball === S.company ? 'mine' : 'theirs'; render();
+  S.tab = data.ball === S.company ? 'mine' : 'theirs'; S.flag = ''; render();
+  /* Straight to the new issue, where its paperwork buttons are. */
+  const nid = ref.id; let tries = 0; (function show(){ if(S.issues.some(x => x.id === nid)) openDetail(nid, false); else if(++tries < 20) setTimeout(show, 150); })();
 });
 $('#fDelete').addEventListener('click', e => {
   const b = e.currentTarget;
@@ -1188,15 +1237,20 @@ function openDetail(id, focusText){
     }, () => {});
   }
   $('#dText').value = ''; $('#dErr').hidden = true;
+  if(WIDE.matches){ $('#sheet').hidden = true; S.editing = null; }
+  $('#sideHint').hidden = true;
   renderDetail();
   $('#detail').hidden = false;
+  if(S.view === 'edit') renderEdit();
   if(!FIT.matches) try{ location.hash = 'work/' + id; }catch(_){}
-  setTimeout(() => { if(focusText && !readOnly()) $('#dText').focus(); else $('#dClose').focus(); }, 30);
+  setTimeout(() => { if(focusText && !readOnly()) $('#dText').focus(); else if(!WIDE.matches) $('#dClose').focus(); }, 30);
 }
-function closeDetail(){
+function closeDetail(keep){
+  keep = keep === true;
   $('#detail').hidden = true; S.open = null;
   if(S.updUnsub){ S.updUnsub(); S.updUnsub = null; }
   if(/^#work\//.test(location.hash)) try{ history.replaceState(null, '', '#work'); }catch(_){}
+  if(!keep && S.view === 'edit') renderEdit();
 }
 function renderDetail(){
   const i = (S.demo ? S.demoIssues : S.issues).find(x => x.id === S.open);
@@ -1239,15 +1293,17 @@ $('#dPost').addEventListener('click', () => { const i = curIssue(), t = str($('#
 $('#dHand').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say what ' + coName(other(i.ball)) + ' needs to do.'); detailErr(''); handOff(i, t); $('#dText').value = ''; });
 $('#dResolve').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say how it was resolved (disposition, credit, re-ship…).'); detailErr(''); resolve(i, t); $('#dText').value = ''; });
 $('#dReopen').addEventListener('click', () => { const i = curIssue(), t = str($('#dText').value,1000); if(!i) return; if(!t) return detailErr('Say why it is being reopened.'); detailErr(''); reopen(i, t); $('#dText').value = ''; });
-$('#dEdit').addEventListener('click', () => { const id = S.open; closeDetail(); openSheet(id); });
-$('#dClose').addEventListener('click', closeDetail);
+$('#dEdit').addEventListener('click', () => { const id = S.open; closeDetail(true); openSheet(id); });
+$('#dClose').addEventListener('click', () => closeDetail());
 $('#detail').addEventListener('click', e => { if(e.target.id === 'detail') closeDetail(); });
 document.addEventListener('keydown', e => { if(e.key !== 'Escape') return; if(!$('#sheet').hidden) closeSheet(); else if(!$('#detail').hidden) closeDetail(); });
 
 /* ---------- work screen events ---------- */
 $('#edit').addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-open],[data-pedit],[data-pdel],[data-approve],[data-decline]');
+  const t = e.target.closest('[data-stat],[data-paper],[data-tab],[data-open],[data-pedit],[data-pdel],[data-approve],[data-decline]');
   if(!t) return;
+  if(t.dataset.paper) return savePaper(t.dataset.paper, t.dataset.id);
+  if(t.dataset.stat){ const k = t.dataset.stat; S.flag = k === 'late' || k === 'p1' || k === 'today' ? k : ''; S.tab = k === 'late' || k === 'p1' ? 'all' : k === 'today' ? 'resolved' : k; try{ localStorage.setItem('inbTab', S.tab); }catch(_){} render(); return; }
   if(t.dataset.approve) return approve(t.dataset.approve);
   if(t.dataset.decline){
     if(!t.dataset.armed){ t.dataset.armed = '1'; t.classList.add('armed'); t.textContent = 'Tap again'; setTimeout(() => renderRequests(), 4000); return; }
@@ -1264,11 +1320,11 @@ $('#edit').addEventListener('click', e => {
     if(!t.dataset.armed){ t.dataset.armed = '1'; t.classList.add('armed'); t.textContent = 'Tap again'; setTimeout(() => renderPeople(), 4000); return; }
     commit(S.fb.Fs.deleteDoc(S.fb.Fs.doc(S.fb.fs, 'roles', t.dataset.pdel))); toast('Removed'); return;
   }
-  if(t.dataset.tab){ S.tab = t.dataset.tab; try{ localStorage.setItem('inbTab', S.tab); }catch(_){} render(); if(S.tab === 'settings') fillSettings(true); return; }
+  if(t.dataset.tab){ S.tab = t.dataset.tab; S.flag = ''; try{ localStorage.setItem('inbTab', S.tab); }catch(_){} render(); if(S.tab === 'settings') fillSettings(true); return; }
   if(t.dataset.open) return openDetail(t.dataset.open, t.tagName !== 'BUTTON');
 });
 $('#edit').addEventListener('keydown', e => { if((e.key === 'Enter' || e.key === ' ') && e.target.matches('.card[data-open]')){ e.preventDefault(); openDetail(e.target.dataset.open, true); } });
-$('#btnAdd').addEventListener('click', () => { if(S.tab === 'resolved' || S.tab === 'settings') S.tab = 'theirs'; render(); openSheet(null); });
+$('#btnAdd').addEventListener('click', () => { if(S.tab === 'resolved' || S.tab === 'settings') S.tab = 'theirs'; S.flag = ''; if(S.open) closeDetail(true); $('#sheet').hidden = true; render(); openSheet(null); });
 $('#fSearch').addEventListener('input', e => { S.search = e.target.value.trim(); render(); });
 $('#fType').addEventListener('change', e => { S.typeF = e.target.value; render(); });
 $('#acctOut').addEventListener('click', () => { if(S.fb) S.fb.F.signOut(S.fb.auth); });
@@ -1464,8 +1520,8 @@ setInterval(() => { if(S.view !== 'edit' && FIT.matches){ S.page.ceva++; S.page.
   try{ const t = localStorage.getItem('inbTab'); if(['mine','theirs','all','resolved','settings'].includes(t)) S.tab = t; }catch(_){}
   try{ S.notif = localStorage.getItem('inbNotif') === '1' && 'Notification' in window && Notification.permission === 'granted'; }catch(_){}
   let v = viewFromHash();
-  if(!v){ try{ v = localStorage.getItem('inbView'); }catch(_){} }
-  if(v !== 'board' && v !== 'edit' && v !== 'demo') v = window.innerWidth >= 1000 ? 'board' : 'edit';
+  /* The working page is the main page. The wall display only opens when asked for (Settings, or #board in the address). */
+  if(v !== 'board' && v !== 'edit' && v !== 'demo') v = 'edit';
   setView(v, true);
 })();
 
