@@ -4,8 +4,8 @@ rules_version = '2';
 // Covers every tool: the receiving dock board, the NCI/Grief inbound exceptions tool, the
 // warehouse transactions dashboard, the inventory differences tool, the putaway audit tool, the
 // picking audit tool, the HU consolidation tool, the part number lookup, the inventory action
-// tracker, the cycle count requests, the training documents library, the overtime tracker and the wall to
-// wall inventory tool.
+// tracker, the cycle count requests, the training documents library, the overtime tracker, the wall to
+// wall inventory tool and the wall to wall count control (a page in the CEVA Ops app).
 // Deployed with `firebase deploy --only firestore:rules`, or paste into
 // Firebase console → Firestore Database → Rules → Publish.
 //
@@ -21,7 +21,7 @@ rules_version = '2';
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
 // Tool keys: dock, inbound, transactions, release, differences, putaway, picking, moves, consolidation, invview, cyclecount, countreq, parts, tracker,
-// training, rewards, overtime, w2w, cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report; both label tools share kitzones), data. Loading a SAP export writes data for several tools at once, so it follows the
+// training, rewards, overtime, w2w, w2wctl (the wall to wall count control in CEVA Ops: CEVA White Collar and admins only), cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report; both label tools share kitzones), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
 // Keep in step with assets/access.js, which the pages use to show the same levels.
@@ -833,6 +833,33 @@ service cloud.firestore {
     }
 
     // ───────── Shared ─────────
+    // ───────── Wall to wall count control (a page in the CEVA Ops app) ─────────
+
+    // CEVA's own control book for the wall to wall count, run beside the customer's tool. It is not for the
+    // customer, so the group is checked as well as the level (the same way as the overtime tracker): only the
+    // CEVA White Collar group and admins get in, whatever level another group is given on the Access page.
+    //   w2wc/meta    count start, zones left out, file names, who loaded each file and when, and for each data
+    //                set its generation and number of pieces
+    //   w2wc/audit   the test counts and the sign-offs
+    //   w2wc/{set}-{generation}-{i}   the data sets (base, cost, docs, tasks, lenovo): gzipped JSON, base64, in
+    //                pieces. The baseline (base) is written and removed with full access only.
+    match /w2wc/{docId} {
+      function piece() { return docId.matches('(base|cost|docs|tasks|lenovo)-[0-9a-z]{1,12}-[0-9]{1,3}'); }
+      function basePiece() { return docId.matches('base-.*'); }
+      allow read: if canView('w2wctl') && otGroup();
+      allow create, update: if canEdit('w2wctl') && otGroup()
+        && ((docId == 'meta' && request.resource.data.by == request.auth.uid && request.resource.data.size() <= 16)
+          || (docId == 'audit' && request.resource.data.by == request.auth.uid
+              && request.resource.data.tests is string && request.resource.data.tests.size() <= 600000
+              && request.resource.data.signs is map && request.resource.data.signs.size() <= 6
+              && request.resource.data.size() <= 6)
+          || (piece() && (!basePiece() || canFull('w2wctl'))
+              && request.resource.data.d is string && request.resource.data.d.size() <= 900000
+              && request.resource.data.size() == 1));
+      allow delete: if canEdit('w2wctl') && otGroup()
+        && (piece() ? (!basePiece() || canFull('w2wctl')) : canFull('w2wctl'));
+    }
+
     // admin/brand (dock board site name and TV colors), admin/settings (inbound company names, emails, SLA)
     match /admin/{docId} {
       allow read: if known();
@@ -844,7 +871,7 @@ service cloud.firestore {
     // published rules are the ones in the repository: a refused read means an older file is published.
     // Change the id here and RULES_VERSION in assets/access.js together, every time this file changes.
     match /rulesver/{ver} {
-      allow get: if known() && ver == 'r2026-12-15a';
+      allow get: if known() && ver == 'r2026-12-17a';
       allow list, write: if false;
     }
 
