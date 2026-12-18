@@ -15,7 +15,8 @@
    admin) until an admin places them in a group.
 
    A tool with `only` is closed to every group that is not listed there, whatever level is set: the overtime tracker because
-   it holds pay data, the wall to wall count control because it is CEVA's own control book and not for the customer.
+   it holds pay data, the wall to wall count control because it is CEVA's own control book and not for the customer,
+   posting change value because it names users against stock value.
    Admin always has them. Accounts with no group need the old admin role.
 
    "cost" (Inventory cost) is not a page. It sets who sees unit cost and value inside the inventory tools (see assets/cost.js).
@@ -53,13 +54,14 @@ const TOOLS=[
   {key:"rewards",name:"Rewards board",href:"rewards/",view:"View the board",edit:"Log who took part in an activity",full:"Log and remove entries, set the activities, points and names"},
   {key:"overtime",name:"Overtime tracker",href:"overtime/",only:["ceva-white"],view:"View overtime hours by week and by employee",edit:"View, and load the weekly Kronos export",full:"View, load, remove weeks, set the billing rates"},
   {key:"w2wctl",name:"Wall to wall count control",href:"../CEVA_Opps/#/inventory/count-control",only:["ceva-white"],view:"View the count control book: progress, value, variances, reconciliation and the audit file",edit:"View, load the count documents and the other files, enter test counts and sign-offs",full:"Also load or replace the baseline and clear everything for a new count"},
+  {key:"postchg",name:"Posting change value",href:"../CEVA_Opps/#/inventory/posting-changes",only:["ceva-white"],view:"View posting changes by user and value, the trends and the log",edit:"View, and load the posting change export and a cost file",full:"View, load, and remove the saved files"},
   {key:"cost",name:"Inventory cost",href:"data/",view:"See unit cost and value in the inventory tools",edit:"See cost, and load the cost file",full:"See cost, load and remove the cost file"},
   {key:"data",name:"Data upload",href:"data/",view:"See what is loaded",edit:"Load SAP exports for every tool",full:"Load SAP exports for every tool"}
 ];
 /* The version of firestore.rules this site expects. The rules let an account read rulesver/{this value} and no other id there,
    so the System check page can tell whether the rules published in Firebase are the ones in the repository.
    Change it here and in firestore.rules (match /rulesver) in the same pull request, every time the rules change. */
-const RULES_VERSION="r2026-12-17a";
+const RULES_VERSION="r2026-12-18a";
 const LEVELS=["none","view","edit","full"];
 const LEVEL_LABEL={none:"No access",view:"View",edit:"Edit",full:"Full"};
 const ADMIN="admin",ADMIN_NAME="Admin";
