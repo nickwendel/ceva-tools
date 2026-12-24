@@ -196,7 +196,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
 .bz{display:grid;grid-template-columns:10.5em 1fr;gap:.6em;align-items:start}
 .bz>b{font:700 .85em/1.6 var(--f);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bz>div{display:flex;flex-wrap:wrap;gap:4px}
-.tile{width:2.5em;height:1.7em;border-radius:4px;border:1px solid var(--line-light);background:var(--row);color:var(--muted);font:700 .72em/1 var(--f);cursor:pointer;padding:0;font-variant-numeric:tabular-nums}
+.tile{min-width:2.5em;padding:0 .35em;height:1.7em;border-radius:4px;border:1px solid var(--line-light);background:var(--row);color:var(--muted);font:700 .72em/1 var(--f);cursor:pointer;font-variant-numeric:tabular-nums}
 .tile:hover{filter:brightness(1.3)}
 .tile.o{border-color:var(--info);color:var(--info)}
 .tile.s1{background:rgba(232,163,61,.3);border-color:var(--warn);color:#fff}
@@ -425,7 +425,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
           </div>
           <div class="ag" id="planTiles"></div>
           <div id="planNotes"></div>
-          <p class="hint" style="margin-top:.6em">A zone is one aisle. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. These and aisles 50 and up are not physical locations, so they start unticked; tick one to count it anyway. A zone can also be removed after the count has started, from Count sheets.</p>
+          <p class="hint" style="margin-top:.6em">A zone is one aisle. Each count sheet is named after the locations on it: aisle, then the first and last bay, so <b>01-02/05</b> is aisle 01, bays 02 to 05, and <b>01-06</b> is bay 06 alone. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. These and aisles 50 and up are not physical locations, so they start unticked; tick one to count it anyway. A zone can also be removed after the count has started, from Count sheets.</p>
           <div class="scroll"><table id="tPlan"></table></div>
           <div class="co-bar"><p id="planText"></p><button type="button" class="btn primary" id="bStart">Start the count</button></div>
         </div>
@@ -507,12 +507,19 @@ const isOpen=e=>!!e&&e.st==="open";
 const allSheets=e=>Object.entries(e&&e.sh||{}).map(([id,x])=>Object.assign({id},x)).sort((a,b)=>a.no-b.no);
 const sheetList=e=>allSheets(e).filter(x=>!x.x),asideList=e=>allSheets(e).filter(x=>x.x);
 const nonLoc=(e,x)=>{const n=e.zones[x.z]||"",m=/^Aisle (\d+)$/.exec(n);return n.startsWith("Other, ")||(!!m&&+m[1]>=50)};
-const sheetNo=x=>"Sheet "+p3(x.no);
+/* A sheet is named after the locations it covers (nm, set when the count starts): aisle and bay run, 01-02/05 = aisle 01, bays 02
+   to 05; one bay is 01-02; locations outside the aisles are the storage type and a number, 9010-01. Counts set up before the
+   names keep their numbers. */
+const nameOf=x=>x.nm||p3(x.no),sheetNo=x=>x.nm?x.nm:"Sheet "+p3(x.no);
+const NM=new WeakMap(),nmOf=(e,no)=>{let m=NM.get(e.sh);if(!m){m=new Map();Object.values(e.sh).forEach(x=>m.set(x.no,nameOf(x)));NM.set(e.sh,m)}return m.get(no)||p3(no)};
+/* what a tile on the board shows: the bays, since the row already names the aisle */
+const tileTxt=x=>x.nm?x.nm.slice(x.nm.indexOf("-")+1):x.no;
+const hasVal=e=>CevaCost.on&&!!e&&!!e.tot&&e.tot.val!=null;
 const span=x=>x.f===x.t?x.f:x.f+" to "+x.t;
 function statusOf(x){return x.s===0?(x.pr?["so","Out for counting"]:["s0","Not started"]):x.s===1?["s1","Partly entered"]:x.s===2?["s2","Recount needed"]:x.d?["sv","Complete, "+cnt(x.d,"variance")]:["s3","Complete"]}
 const statKey=x=>x.s===0?(x.pr?"out":"new"):x.s===3?(x.d?"var":"done"):x.s===1?"part":"re";
-function totals(L){const t={n:L.length,bn:0,r:0,su:0,c:0,m:0,v:0,d:0,bd:0,nv:0,av:0,n0:0,out:0,n1:0,n2:0,n3:0};
-  for(const x of L){for(const k of ["bn","r","su","c","m","v","d","bd","nv","av"])t[k]+=x[k]||0;if(x.s===0){t.n0++;if(x.pr)t.out++}else t["n"+x.s]++}
+function totals(L){const t={n:L.length,bn:0,r:0,su:0,c:0,m:0,v:0,d:0,bd:0,nv:0,av:0,n0:0,out:0,n1:0,n2:0,n3:0,sv:0,svd:0};
+  for(const x of L){t.sv+=x.sv||0;if(x.s===3)t.svd+=x.sv||0;for(const k of ["bn","r","su","c","m","v","d","bd","nv","av"])t[k]+=x[k]||0;if(x.s===0){t.n0++;if(x.pr)t.out++}else t["n"+x.s]++}
   t.nv=r3(t.nv);t.av=r3(t.av);t.su=r3(t.su);return t}
 
 function parseSheet(d){let book=[],c=null;try{book=JSON.parse(d.book||"[]")}catch(_){}try{c=d.cnt?JSON.parse(d.cnt):null}catch(_){}
@@ -576,7 +583,7 @@ function buildPlan(){const F=S.files;if(!F.bins||!F.stock){S.plan=null;return}
     let x=l.lines.get(r.p);if(!x){x={p:r.p,d:r.d,q:0,hs:new Set(),n:0};l.lines.set(r.p,x)}x.q=r3(x.q+r.q);if(r.h)x.hs.add(r.h);x.n+=r.n}
   const Z=new Map();
   for(const l of L.values()){const m=RACK.exec(l.b);let id,name,k;
-    if(m){id="A"+m[1];name=/^\d+$/.test(m[1])?"Aisle "+m[1]:m[1];k=(/^\d+$/.test(m[1])?"0"+m[1].padStart(6,"0"):"1"+m[1]);l.bay=+m[2];l.lv=m[3];l.pos=+m[4]}
+    if(m){l.bs=m[2];id="A"+m[1];name=/^\d+$/.test(m[1])?"Aisle "+m[1]:m[1];k=(/^\d+$/.test(m[1])?"0"+m[1].padStart(6,"0"):"1"+m[1]);l.bay=+m[2];l.lv=m[3];l.pos=+m[4]}
     else{id="T"+l.t;name="Other, type "+(l.t||"none");k="2"+l.t}
     let z=Z.get(id);if(!z){z={id,name,k,rack:!!m,L:[]};Z.set(id,z)}z.L.push(l)}
   const zones=[...Z.values()].sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0);
@@ -588,20 +595,23 @@ function buildPlan(){const F=S.files;if(!F.bins||!F.stock){S.plan=null;return}
       if(l.lines.size)z.stock++;z.rows+=Math.max(1,l.lines.size);l.lines.forEach(x=>z.units+=x.q)}
     flush();if(cur)z.sheets.push(cur);z.units=r3(z.units)}
   S.plan={zones,extra,size}}
+function sheetName(z,s,si){if(!z.rack)return (z.id.slice(1)||"NONE")+"-"+String(si+1).padStart(2,"0");
+  const a=z.id.slice(1),f=s.L[0].bs,t=s.L[s.L.length-1].bs;return a+"-"+f+(t===f?"":"/"+t)}
 const planOn=()=>S.plan?S.plan.zones.filter(z=>!S.off.has(z.id)):[];
 async function startCount(){const P=S.plan,on=planOn(),name=str($("sName").value,60),cur=ev();
   if(!S.isFull||!P||S.busy)return;
   if(!name){toast("Give the count a name first.");$("sName").focus();return}
   if(!on.length){toast("Tick at least one zone.");return}
   if(S.evs.some(e=>e.st!=="closed")){toast("Close or delete the count that is open before starting a new one.");return}
-  const {Fs,fs}=S.fb,now=Date.now(),id="w"+now.toString(36),sh={},docs=[],skus=new Set();let no=0,bins=0,rows=0,units=0,stock=0;
-  on.forEach((z,zi)=>z.sheets.forEach(s=>{no++;const sid="S"+p3(no),book=[];let su=0;
-    for(const l of s.L){if(!l.lines.size)book.push([l.b,l.t,"","",0,0]);else{stock++;[...l.lines.values()].sort((a,b)=>a.p<b.p?-1:1).forEach(x=>{book.push([l.b,l.t,x.p,x.d,x.q,x.hs.size||x.n||0]);su+=x.q;skus.add(x.p)})}}
-    su=r3(su);bins+=s.L.length;rows+=book.length;units+=su;
-    sh[sid]={no,z:zi,f:s.L[0].b,t:s.L[s.L.length-1].b,bn:s.L.length,r:book.length,su,c:0,m:0,v:0,d:0,bd:0,nv:0,av:0,s:0,who:"",pr:0,u:0};
+  const {Fs,fs}=S.fb,now=Date.now(),id="w"+now.toString(36),sh={},docs=[],skus=new Set(),CO=CevaCost.on,used=new Set();let no=0,bins=0,rows=0,units=0,stock=0,val=0,nc=0;
+  on.forEach((z,zi)=>z.sheets.forEach((s,si)=>{no++;const sid="S"+p3(no),book=[];let su=0,sv=0;
+    let nm=sheetName(z,s,si);for(let k=2;used.has(nm);k++)nm=sheetName(z,s,si)+" ("+k+")";used.add(nm);
+    for(const l of s.L){if(!l.lines.size)book.push([l.b,l.t,"","",0,0]);else{stock++;[...l.lines.values()].sort((a,b)=>a.p<b.p?-1:1).forEach(x=>{book.push([l.b,l.t,x.p,x.d,x.q,x.hs.size||x.n||0]);su+=x.q;skus.add(x.p);if(CO){const v=CevaCost.ext(x.p,x.q);if(v==null)nc++;else sv+=v}})}}
+    su=r3(su);sv=Math.round(sv);bins+=s.L.length;rows+=book.length;units+=su;val+=sv;
+    sh[sid]={no,nm,z:zi,f:s.L[0].b,t:s.L[s.L.length-1].b,bn:s.L.length,r:book.length,su,c:0,m:0,v:0,d:0,bd:0,nv:0,av:0,s:0,who:"",pr:0,u:0};if(CO)sh[sid].sv=sv;
     docs.push([sid,{no,z:zi,book:JSON.stringify(book),cnt:"",who1:"",who2:"",u:0,by:"",byName:""}])}));
   const ref=Fs.doc(fs,COL,id),doc={name,st:"building",at:now,by:S.authUser.uid,byName:S.myName,size:P.size,files:{bins:str(S.files.bins.name,80),stock:str(S.files.stock.name,80)},
-    zones:on.map(z=>z.name),tot:{sheets:no,bins,rows,units:r3(units),skus:skus.size,stock},sh,u:now};
+    zones:on.map(z=>z.name),tot:Object.assign({sheets:no,bins,rows,units:r3(units),skus:skus.size,stock},CO?{val,nc}:{}),sh,u:now};
   S.busy="Saving the count…";render();
   try{await Fs.setDoc(ref,doc);
     for(let i=0;i<docs.length;i+=200){S.busy="Saving count sheets "+(i+1)+" to "+Math.min(i+200,docs.length)+" of "+docs.length+"…";render();
@@ -632,6 +642,7 @@ function render(){if(!S.role||!S.evs)return;
   if(e)$("stats").innerHTML=[["Locations counted",pct(T.bd,T.bn)||"0%",fmt(T.bd)+" of "+fmt(T.bn)],["Sheets complete",fmt(T.n3)+" / "+fmt(T.n),T.n1?cnt(T.n1,"sheet")+" partly entered":" "],
     ["Out for counting",fmt(T.out),cnt(T.n0-T.out,"sheet")+" not printed yet"],["Recounts needed",fmt(T.v),T.n2?"on "+cnt(T.n2,"sheet"):" ",T.v?"warn":""],
     ["Variance lines",fmt(T.d),"confirmed by a recount",T.d?"hot":""],["Net variance",sgn(T.nv),fmt(T.av)+" units absolute"]]
+    .concat(hasVal(e)?[["Value counted",CevaCost.big(T.svd),"of "+CevaCost.big(T.sv)+" system value, on complete sheets"]]:[])
     .map(k=>`<div class="${k[3]||""}"><dt>${k[0]}</dt><dd>${k[1]}</dd><div class="sub">${esc(k[2])}</div></div>`).join("");
   if(S.view==="center"&&e)drawCenter(e,L);
   if(S.view==="sheets"&&e)drawSheets(e,L);
@@ -648,9 +659,9 @@ function drawCenter(e,L){
   const byZ=e.zones.map((n,i)=>({n,i,L:L.filter(x=>x.z===i)})).filter(z=>z.L.length);
   $("cBoard").textContent=cnt(L.length,"sheet");
   $("board").innerHTML=byZ.map(z=>`<div class="bz"><b title="${esc(z.n)}">${esc(z.n)}</b><div>${z.L.map(x=>{const st=statusOf(x);
-    return `<button type="button" class="tile ${x.s===0?(x.pr?"o":""):"s"+x.s}${x.s===3&&x.d?" v":""}" data-id="${x.id}" title="${esc(sheetNo(x)+" · "+span(x)+" · "+st[1]+(x.who?" · "+x.who:""))}">${x.no}</button>`}).join("")}</div></div>`).join("");
-  $("tZones").innerHTML="<thead><tr><th>Zone</th><th>Sheets</th><th>Complete</th><th class='t'>Locations counted</th><th>Out</th><th>Recounts needed</th><th>Variance lines</th><th>Net units</th></tr></thead><tbody>"
-    +byZ.map(z=>{const t=totals(z.L);return `<tr class="click" data-z="${z.i}"><td class="n">${esc(z.n)}</td><td>${t.n}</td><td>${t.n3}</td><td class="t">${bar(t.bd,t.bn)}${fmt(t.bd)} of ${fmt(t.bn)}</td><td>${t.out}</td><td>${t.v||""}</td><td class="${t.d?"neg":""}">${t.d||""}</td><td class="${t.nv<0?"neg":t.nv>0?"pos":""}">${t.c?sgn(t.nv):""}</td></tr>`}).join("")+"</tbody>";
+    return `<button type="button" class="tile ${x.s===0?(x.pr?"o":""):"s"+x.s}${x.s===3&&x.d?" v":""}" data-id="${x.id}" title="${esc(sheetNo(x)+" · "+span(x)+" · "+st[1]+(x.who?" · "+x.who:""))}">${esc(tileTxt(x))}</button>`}).join("")}</div></div>`).join("");
+  $("tZones").innerHTML="<thead><tr><th>Zone</th><th>Sheets</th><th>Complete</th><th class='t'>Locations counted</th><th>Out</th><th>Recounts needed</th><th>Variance lines</th><th>Net units</th>"+(hasVal(e)?"<th>System value</th><th>Value counted</th>":"")+"</tr></thead><tbody>"
+    +byZ.map(z=>{const t=totals(z.L);return `<tr class="click" data-z="${z.i}"><td class="n">${esc(z.n)}</td><td>${t.n}</td><td>${t.n3}</td><td class="t">${bar(t.bd,t.bn)}${fmt(t.bd)} of ${fmt(t.bn)}</td><td>${t.out}</td><td>${t.v||""}</td><td class="${t.d?"neg":""}">${t.d||""}</td><td class="${t.nv<0?"neg":t.nv>0?"pos":""}">${t.c?sgn(t.nv):""}</td>${hasVal(e)?`<td>${CevaCost.big(t.sv)}</td><td>${t.svd?CevaCost.big(t.svd):""}</td>`:""}</tr>`}).join("")+"</tbody>";
   const W=new Map();L.forEach(x=>{const k=x.who||"";if(!W.has(k))W.set(k,[]);W.get(k).push(x)});
   $("tWho").innerHTML="<thead><tr><th>Assigned to</th><th>Sheets</th><th>Complete</th><th class='t'>Locations counted</th><th>Recounts needed</th><th>Variance lines</th></tr></thead><tbody>"
     +[...W.entries()].sort((a,b)=>!a[0]-!b[0]||a[0].localeCompare(b[0])).map(([k,l])=>{const t=totals(l);return `<tr><td class="n">${k?esc(k):'<span style="color:var(--faint)">Not assigned</span>'}</td><td>${t.n}</td><td>${t.n3}</td><td class="t">${bar(t.bd,t.bn)}${fmt(t.bd)} of ${fmt(t.bn)}</td><td>${t.v||""}</td><td class="${t.d?"neg":""}">${t.d||""}</td></tr>`}).join("")+"</tbody>"}
@@ -668,9 +679,9 @@ function drawSheets(e,L){const F=filtered(e,L),ed=S.canEdit&&isOpen(e),nSel=F.fi
   $("bRemove").hidden=!(S.isFull&&isOpen(e));$("bRemove").textContent="Remove from the count ("+n+")";
   $("bAssign").textContent="Assign ("+n+")";$("bPrint").textContent="Print count sheets ("+n+")";
   const nr=(nSel?F.filter(x=>S.sel.has(x.id)):F).filter(x=>x.v).length;$("bRecount").textContent="Print recount sheets ("+nr+")";$("bRecount").disabled=!nr;
-  $("tSheets").innerHTML=`<thead><tr><th style="width:2em"><input type="checkbox" id="selAll" aria-label="Tick every sheet listed"${F.length&&nSel===F.length?" checked":""}></th><th class="t">Sheet</th><th class="t">Zone</th><th class="t">Locations</th><th>Lines</th><th class="t">Status</th><th class="t">Counted</th><th>Recounts</th><th>Variances</th><th class="t">Assigned to</th><th class="t">Printed</th><th class="t">Last saved</th></tr></thead><tbody>`
-    +(F.length?F.map(x=>{const st=statusOf(x);return `<tr class="click${S.sel.has(x.id)?" sel":""}" data-id="${x.id}"><td><input type="checkbox" data-pick="${x.id}"${S.sel.has(x.id)?" checked":""} aria-label="Tick ${sheetNo(x)}"></td><td class="t n">${sheetNo(x)}</td><td class="t">${esc(e.zones[x.z])}</td><td class="t">${esc(span(x))} <span style="color:var(--faint)">(${x.bn})</span></td><td>${x.r}</td><td class="t"><span class="pill ${st[0]}">${st[1]}</span></td><td class="t">${bar(x.c,x.r)}${x.c} of ${x.r}</td><td>${x.v||""}</td><td class="${x.d?"neg":""}">${x.d||""}</td><td class="t">${esc(x.who||"")}</td><td class="t">${x.pr?stamp(x.pr):""}</td><td class="t">${x.u?stamp(x.u):""}</td></tr>`}).join("")
-      :'<tr><td colspan="12" class="t" style="color:var(--muted)">No sheet matches.</td></tr>')+"</tbody>"}
+  $("tSheets").innerHTML=`<thead><tr><th style="width:2em"><input type="checkbox" id="selAll" aria-label="Tick every sheet listed"${F.length&&nSel===F.length?" checked":""}></th><th class="t">Sheet</th><th class="t">Zone</th><th class="t">Locations</th><th>Lines</th>${hasVal(e)?"<th>System value</th>":""}<th class="t">Status</th><th class="t">Counted</th><th>Recounts</th><th>Variances</th><th class="t">Assigned to</th><th class="t">Printed</th><th class="t">Last saved</th></tr></thead><tbody>`
+    +(F.length?F.map(x=>{const st=statusOf(x);return `<tr class="click${S.sel.has(x.id)?" sel":""}" data-id="${x.id}"><td><input type="checkbox" data-pick="${x.id}"${S.sel.has(x.id)?" checked":""} aria-label="Tick ${sheetNo(x)}"></td><td class="t n">${sheetNo(x)}</td><td class="t">${esc(e.zones[x.z])}</td><td class="t">${esc(span(x))} <span style="color:var(--faint)">(${x.bn})</span></td><td>${x.r}</td>${hasVal(e)?`<td>${x.sv?CevaCost.money(x.sv).replace(/\.00$/,""):""}</td>`:""}<td class="t"><span class="pill ${st[0]}">${st[1]}</span></td><td class="t">${bar(x.c,x.r)}${x.c} of ${x.r}</td><td>${x.v||""}</td><td class="${x.d?"neg":""}">${x.d||""}</td><td class="t">${esc(x.who||"")}</td><td class="t">${x.pr?stamp(x.pr):""}</td><td class="t">${x.u?stamp(x.u):""}</td></tr>`}).join("")
+      :'<tr><td colspan="13" class="t" style="color:var(--muted)">No sheet matches.</td></tr>')+"</tbody>"}
 const VSEG=[["open","Recount needed"],["var","Confirmed variance"],["all","Both"]];
 function drawVar(e,L){const ids=L.filter(x=>x.v||x.d).map(x=>x.id),sig=S.evId+"|"+ids.map(id=>id+":"+e.sh[id].u).join(",");
   $("varSeg").innerHTML=VSEG.map(v=>`<button type="button" data-s="${v[0]}" aria-pressed="${S.vSeg===v[0]}">${v[1]}</button>`).join("");
@@ -682,14 +693,14 @@ function drawVar(e,L){const ids=L.filter(x=>x.v||x.d).map(x=>x.id),sig=S.evId+"|
   const CO=CevaCost.on,VV=CO?R.reduce((t,x)=>{x._v=CevaCost.ext(x.p,x.diff);if(x._v!=null){t.n+=x._v;t.a+=Math.abs(x._v)}return t},{n:0,a:0}):null;
   $("varHint").textContent=!S.vRows?"Reading the sheets with a variance…":(R.length>MAX_SHOW?"Showing the first "+MAX_SHOW+" by size. The Excel export has them all.":CO?"Largest value first. Select a line to open its sheet.":"Largest difference first. Select a line to open its sheet.")+(CO&&R.length?" These lines are worth "+CevaCost.money(VV.n)+" net, "+CevaCost.money(VV.a)+" in absolute value.":"");
   R.sort((a,b)=>(CO?Math.abs(b._v||0)-Math.abs(a._v||0):0)||Math.abs(b.diff)-Math.abs(a.diff)||a.no-b.no);
-  $("tVar").innerHTML="<thead><tr><th>Sheet</th><th class='t'>Location</th><th class='t'>Part number</th><th class='t'>Description</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th>"+(CO?"<th>Unit cost</th><th>Value</th>":"")+"<th class='t'>Status</th><th class='t'>Note</th></tr></thead><tbody>"
-    +(R.length?R.slice(0,MAX_SHOW).map(x=>`<tr class="click" data-id="${x.sid}"><td class="n">${p3(x.no)}</td><td class="t n">${esc(x.b)}</td><td class="t">${esc(x.p)||'<span style="color:var(--faint)">none</span>'}</td><td class="t note">${esc(x.d||(x.f||x.e?"Not in SAP at this location":""))}</td><td>${fmt(x.sys)}</td><td>${fmt(x.c1)}</td><td>${x.c2==null?"":fmt(x.c2)}</td><td class="${x.diff<0?"neg":"pos"} n">${sgn(x.diff)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(x.p))}</td><td class="${x.diff<0?"neg":"pos"}">${CevaCost.money(x._v)}</td>`:""}<td class="t"><span class="pill ${x.st==="var"?"sv":"s2"}">${x.st==="var"?"Confirmed":"Recount needed"}</span></td><td class="t note">${esc(x.n)}</td></tr>`).join("")
+  $("tVar").innerHTML="<thead><tr><th class='t'>Sheet</th><th class='t'>Location</th><th class='t'>Part number</th><th class='t'>Description</th><th>System</th><th>Count</th><th>Recount</th><th>Difference</th>"+(CO?"<th>Unit cost</th><th>Value</th>":"")+"<th class='t'>Status</th><th class='t'>Note</th></tr></thead><tbody>"
+    +(R.length?R.slice(0,MAX_SHOW).map(x=>`<tr class="click" data-id="${x.sid}"><td class="t n">${esc(nmOf(e,x.no))}</td><td class="t n">${esc(x.b)}</td><td class="t">${esc(x.p)||'<span style="color:var(--faint)">none</span>'}</td><td class="t note">${esc(x.d||(x.f||x.e?"Not in SAP at this location":""))}</td><td>${fmt(x.sys)}</td><td>${fmt(x.c1)}</td><td>${x.c2==null?"":fmt(x.c2)}</td><td class="${x.diff<0?"neg":"pos"} n">${sgn(x.diff)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(x.p))}</td><td class="${x.diff<0?"neg":"pos"}">${CevaCost.money(x._v)}</td>`:""}<td class="t"><span class="pill ${x.st==="var"?"sv":"s2"}">${x.st==="var"?"Confirmed":"Recount needed"}</span></td><td class="t note">${esc(x.n)}</td></tr>`).join("")
       :`<tr><td colspan="${CO?12:10}" class="t" style="color:var(--muted)">${S.vRows?"Nothing here. Lines show once a count differs from the system quantity.":"Reading…"}</td></tr>`)+"</tbody>"}
 function drawClose(e,L,T){const open=isOpen(e),left=T.n0+T.n1+T.n2;
   $("clHint").textContent=e.st==="closed"?"Closed":left?cnt(left,"sheet")+" still open":"Ready to close";
   $("clChecks").innerHTML=[[T.n0,"sheet has","sheets have"," not been counted","Every sheet has counts entered"],[T.n1,"sheet is","sheets are"," partly entered","No sheet is partly entered"],[T.v,"line needs","lines need"," a recount","Every difference has been recounted"]]
     .map(c=>`<li class="${c[0]?"no":""}">${c[0]?fmt(c[0])+" "+(c[0]===1?c[1]:c[2])+c[3]:c[4]}</li>`).join("");
-  $("clTiles").innerHTML=[["Lines counted",fmt(T.c)+" of "+fmt(T.r),""],["First count accuracy",pct(T.m,T.c)||"n/a","ok"],["Accuracy after recounts",pct(T.c-T.v-T.d,T.c)||"n/a","ok"],["System units",fmt(e.tot.units),""],["Net variance units",T.c?sgn(T.nv):"n/a",T.nv?"p2":""],["Absolute variance units",T.c?fmt(T.av):"n/a",T.av?"p1":""]]
+  $("clTiles").innerHTML=[["Lines counted",fmt(T.c)+" of "+fmt(T.r),""],["First count accuracy",pct(T.m,T.c)||"n/a","ok"],["Accuracy after recounts",pct(T.c-T.v-T.d,T.c)||"n/a","ok"],["System units",fmt(e.tot.units),""]].concat(hasVal(e)?[["System value",CevaCost.big(T.sv),""]]:[]).concat([["Net variance units",T.c?sgn(T.nv):"n/a",T.nv?"p2":""],["Absolute variance units",T.c?fmt(T.av):"n/a",T.av?"p1":""]])
     .map(k=>`<div class="${k[2]}"><div class="k">${k[0]}</div><div class="v">${k[1]}</div></div>`).join("");
   $("tClose").innerHTML="<thead><tr><th>Zone</th><th>Sheets</th><th>Locations</th><th>Lines</th><th>Lines counted</th><th>First count accuracy</th><th>Recounts needed</th><th>Variance lines</th><th>System units</th><th>Net units</th><th>Absolute units</th></tr></thead><tbody>"
     +e.zones.map((n,i)=>{const t=totals(L.filter(x=>x.z===i));return t.n?`<tr><td class="n">${esc(n)}</td><td>${t.n}</td><td>${fmt(t.bn)}</td><td>${fmt(t.r)}</td><td>${fmt(t.c)}</td><td>${pct(t.m,t.c)}</td><td>${t.v||""}</td><td class="${t.d?"neg":""}">${t.d||""}</td><td>${fmt(t.su)}</td><td class="${t.nv<0?"neg":t.nv>0?"pos":""}">${t.c?sgn(t.nv):""}</td><td>${t.c?fmt(t.av):""}</td></tr>`:""}).join("")
@@ -701,16 +712,22 @@ function drawSetup(){const F=S.files,P=S.plan,on=planOn();
     .map(k=>`<div class="${F[k[0]]?"ok":""}"><b>${k[1]}</b><span>${F[k[0]]?esc(F[k[0]].name)+" · "+fmt(F[k[0]].rows.length)+" lines":"Not loaded yet. "+k[2]+"."}</span></div>`).join("");
   $("plan").hidden=!P;if(!P)return;
   if(!$("sName").value)$("sName").value="Wall to wall "+new Date().toLocaleString("en-US",{month:"long",year:"numeric"});
-  const t={bins:0,stock:0,rows:0,units:0,sheets:0};on.forEach(z=>{t.bins+=z.bins;t.stock+=z.stock;t.rows+=z.rows;t.units+=z.units;t.sheets+=z.sheets.length});
-  $("planTiles").innerHTML=[["Locations",fmt(t.bins)],["With stock",fmt(t.stock)],["Empty in SAP",fmt(t.bins-t.stock)],["Count lines",fmt(t.rows)],["System units",fmt(t.units)],["Count sheets",fmt(t.sheets)]]
+  const CO=CevaCost.on,t={bins:0,stock:0,rows:0,units:0,sheets:0,val:0,nc:0,nl:0};
+  /* value of each zone from the saved cost list (../assets/cost.js), for the groups that may see cost */
+  if(CO&&P.cv!==CevaCost.version){P.cv=CevaCost.version;P.zones.forEach(z=>{z.val=0;z.nc=0;z.nl=0;z.L.forEach(l=>l.lines.forEach(x=>{z.nl++;const v=CevaCost.ext(x.p,x.q);if(v==null)z.nc++;else z.val+=v}))})}
+  on.forEach(z=>{t.bins+=z.bins;t.stock+=z.stock;t.rows+=z.rows;t.units+=z.units;t.sheets+=z.sheets.length;if(CO){t.val+=z.val;t.nc+=z.nc;t.nl+=z.nl}});
+  $("planTiles").innerHTML=[["Locations",fmt(t.bins)],["With stock",fmt(t.stock)],["Empty in SAP",fmt(t.bins-t.stock)],["Count lines",fmt(t.rows)],["System units",fmt(t.units)],["Count sheets",fmt(t.sheets)]].concat(CO?[["System value",CevaCost.big(t.val)]]:[])
     .map(k=>`<div><div class="k">${k[0]}</div><div class="v">${k[1]}</div></div>`).join("");
   const N=[];if(P.extra)N.push(cnt(P.extra,"location")+" in the stock export "+(P.extra===1?"is":"are")+" not in the storage bin export and "+(P.extra===1?"was":"were")+" added.");
   if(F.stock.zero)N.push(cnt(F.stock.zero,"stock line")+" with no quantity "+(F.stock.zero===1?"was":"were")+" left out.");
+  N.push(CO?"Value uses the cost list saved in the tools"+(CevaCost.meta&&CevaCost.meta.file?" ("+CevaCost.meta.file+(CevaCost.meta.at?", loaded "+stamp(CevaCost.meta.at):"")+")":"")+". "+(t.nc?cnt(t.nc,"stock line")+" of "+fmt(t.nl)+" "+(t.nc===1?"has":"have")+" no unit cost and count as no value.":"Every stock line has a unit cost.")+" The value of each sheet is fixed when the count starts."
+    :"No cost list can be read from this account, so this count would carry no value. Load the cost file on the Data upload page and give your group “Inventory cost” on the Access page before starting.");
+  const first=on.length&&on[0].sheets.length?sheetName(on[0],on[0].sheets[0],0):"";
   $("planNotes").innerHTML=N.length?`<p class="hint" style="margin:0">${esc(N.join(" "))}</p>`:"";
-  $("tPlan").innerHTML="<thead><tr><th class='t' style='width:5em'>Count it</th><th class='t'>Zone</th><th>Locations</th><th>With stock</th><th>Empty in SAP</th><th>Count lines</th><th>System units</th><th>Count sheets</th></tr></thead><tbody>"
-    +P.zones.map(z=>`<tr><td class="t"><input type="checkbox" data-zone="${esc(z.id)}"${S.off.has(z.id)?"":" checked"} aria-label="Count ${esc(z.name)}"></td><td class="t n">${esc(z.name)}</td><td>${fmt(z.bins)}</td><td>${fmt(z.stock)}</td><td>${fmt(z.bins-z.stock)}</td><td>${fmt(z.rows)}</td><td>${fmt(z.units)}</td><td>${z.sheets.length}</td></tr>`).join("")+"</tbody>";
+  $("tPlan").innerHTML="<thead><tr><th class='t' style='width:5em'>Count it</th><th class='t'>Zone</th><th>Locations</th><th>With stock</th><th>Empty in SAP</th><th>Count lines</th><th>System units</th>"+(CO?"<th>System value</th>":"")+"<th>Count sheets</th><th class='t'>Sheet names</th></tr></thead><tbody>"
+    +P.zones.map(z=>`<tr><td class="t"><input type="checkbox" data-zone="${esc(z.id)}"${S.off.has(z.id)?"":" checked"} aria-label="Count ${esc(z.name)}"></td><td class="t n">${esc(z.name)}</td><td>${fmt(z.bins)}</td><td>${fmt(z.stock)}</td><td>${fmt(z.bins-z.stock)}</td><td>${fmt(z.rows)}</td><td>${fmt(z.units)}</td>${CO?`<td>${CevaCost.big(z.val)}</td>`:""}<td>${z.sheets.length}</td><td class="t note">${z.sheets.length?esc(sheetName(z,z.sheets[0],0)+(z.sheets.length>1?" to "+sheetName(z,z.sheets[z.sheets.length-1],z.sheets.length-1):"")):""}</td></tr>`).join("")+"</tbody>";
   const blocked=(S.evs||[]).some(e=>e.st!=="closed");
-  $("planText").textContent=blocked?"Close or delete the count that is open before starting a new one.":"Starting saves "+cnt(t.sheets,"count sheet")+" and freezes the system quantities.";
+  $("planText").textContent=blocked?"Close or delete the count that is open before starting a new one.":"Starting saves "+cnt(t.sheets,"count sheet")+(first?", named by location ("+first+" and on),":"")+" and freezes the system quantities.";
   $("bStart").disabled=!!S.busy||blocked||!on.length}
 
 /* ---------- non location counts: sheets set aside from the count ---------- */
@@ -817,9 +834,9 @@ function drawA2(e,L){const a=S.a2&&S.a2.id===S.evId?S.a2:null;if(!a){getA2();}
     .map(k=>`<div class="${k[3]}"><div class="k">${k[0]}</div><div class="v">${S.aRows||k[0]==="A2 lines"?k[1]:"…"}</div><div class="k" style="margin-top:.5em;text-transform:none;letter-spacing:0;font-weight:600">${S.aRows||k[0]==="A2 lines"?esc(k[2]):"&nbsp;"}</div></div>`).join("");
   $("a2Seg").innerHTML=A2SEG.map(v=>`<button type="button" data-s="${v[0]}" aria-pressed="${S.aSeg===v[0]}">${v[1]}</button>`).join("");
   const F=a2Pick();
-  $("tA2").innerHTML="<thead><tr><th class='t'>Location</th><th class='t'>Type</th><th class='t'>Part number</th><th class='t'>Description</th><th>A2 quantity</th>"+(CO?"<th>Unit cost</th><th>A2 value</th>":"")+"<th>Other stock here</th><th>Counted</th><th>Can be released</th><th class='t'>Result</th><th class='t'>What the count shows</th><th class='t'>Received</th><th>Days</th><th>Sheet</th></tr></thead><tbody>"
+  $("tA2").innerHTML="<thead><tr><th class='t'>Location</th><th class='t'>Type</th><th class='t'>Part number</th><th class='t'>Description</th><th>A2 quantity</th>"+(CO?"<th>Unit cost</th><th>A2 value</th>":"")+"<th>Other stock here</th><th>Counted</th><th>Can be released</th><th class='t'>Result</th><th class='t'>What the count shows</th><th class='t'>Received</th><th>Days</th><th class='t'>Sheet</th></tr></thead><tbody>"
     +(F.length?F.slice(0,MAX_SHOW).map(o=>{const lb=A2LAB[o.cls],w0=o.where[0],sid=w0?w0.sid:o.sid,no=w0?w0.no:o.no,ag=ageOf(o.g);
-      return `<tr class="${sid?"click":""}" data-id="${sid}"><td class="t n">${esc(o.b)}</td><td class="t">${esc(o.t)}</td><td class="t n">${esc(o.p)}</td><td class="t note">${esc(o.d)}</td><td class="n">${fmt(o.a)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(o.p))}</td><td>${CevaCost.money(CevaCost.ext(o.p,o.a))}</td>`:""}<td>${o.oq?fmt(o.oq):""}</td><td>${o.fin==null?"":fmt(o.fin)}</td><td class="${o.cov?"pos n":""}">${o.cov?fmt(o.cov):""}</td><td class="t"><span class="pill ${lb[0]}" title="${esc(lb[2])}">${lb[1]}</span></td><td class="t" style="white-space:normal;min-width:18em;color:var(--muted)">${esc(o.why)}</td><td class="t">${dayTxt(o.g)}</td><td>${ag==null?"":fmt(ag)}</td><td>${no?p3(no):""}</td></tr>`}).join("")
+      return `<tr class="${sid?"click":""}" data-id="${sid}"><td class="t n">${esc(o.b)}</td><td class="t">${esc(o.t)}</td><td class="t n">${esc(o.p)}</td><td class="t note">${esc(o.d)}</td><td class="n">${fmt(o.a)}</td>${CO?`<td>${CevaCost.money(CevaCost.of(o.p))}</td><td>${CevaCost.money(CevaCost.ext(o.p,o.a))}</td>`:""}<td>${o.oq?fmt(o.oq):""}</td><td>${o.fin==null?"":fmt(o.fin)}</td><td class="${o.cov?"pos n":""}">${o.cov?fmt(o.cov):""}</td><td class="t"><span class="pill ${lb[0]}" title="${esc(lb[2])}">${lb[1]}</span></td><td class="t" style="white-space:normal;min-width:18em;color:var(--muted)">${esc(o.why)}</td><td class="t">${dayTxt(o.g)}</td><td>${ag==null?"":fmt(ag)}</td><td class="t">${no?esc(nmOf(e,no)):""}</td></tr>`}).join("")
       +(F.length>MAX_SHOW?`<tr><td colspan="${CO?15:13}" class="t" style="color:var(--muted)">Showing the first ${MAX_SHOW}. The Excel export has all ${fmt(F.length)}.</td></tr>`:"")
       :`<tr><td colspan="${CO?15:13}" class="t" style="color:var(--muted)">${!S.aRows?"Reading the count sheets…":!d.rows.length?"The stock export has no A2 stock.":S.aSeg==="opp"?"No opportunity yet. They show as counts are finished and recounts confirmed.":"Nothing here."}</td></tr>`)+"</tbody>"}
 $("a2Seg").addEventListener("click",e=>{const b=e.target.closest("button[data-s]");if(!b)return;S.aSeg=b.dataset.s;render()});
@@ -832,7 +849,7 @@ $("tA2").addEventListener("click",e=>{const r=e.target.closest("tr[data-id]");if
 $("a2Xls").addEventListener("click",()=>{const e=ev(),d=S.a2&&S.a2.d,R=S.aRows;if(!e||!d||!R)return;
   const wb=XLSX.utils.book_new(),add=(name,aoa,cols)=>{const ws=XLSX.utils.aoa_to_sheet(aoa);ws["!cols"]=cols.map(c=>({wch:c}));XLSX.utils.book_append_sheet(wb,ws,name)};
   const head=["Result","Storage bin","Storage type","Part number","Description","A2 quantity","Other stock in the location","SAP quantity now","Counted","Can be released","What the count shows","Counted over at","Suggested step","Handling units","Goods receipt date","Days since receipt","Count sheet"].concat(CevaCost.on?["Unit cost","A2 value","Value that can be released"]:[]);
-  const row=o=>[A2LAB[o.cls][1],o.b,o.t,o.p,o.d,o.a,o.oq,o.cur,o.fin==null?"":o.fin,o.cov||"",o.why,o.where.map(w=>w.b+" (+"+w.q+")").join(", "),A2LAB[o.cls][2],o.h||"",o.g,ageOf(o.g)==null?"":ageOf(o.g),(o.where[0]?o.where[0].no:o.no)||""].concat(CevaCost.on?[CevaCost.of(o.p)??"",CevaCost.ext(o.p,o.a)??"",o.cov?CevaCost.ext(o.p,o.cov)??"":""]:[]);
+  const row=o=>[A2LAB[o.cls][1],o.b,o.t,o.p,o.d,o.a,o.oq,o.cur,o.fin==null?"":o.fin,o.cov||"",o.why,o.where.map(w=>w.b+" (+"+w.q+")").join(", "),A2LAB[o.cls][2],o.h||"",o.g,ageOf(o.g)==null?"":ageOf(o.g),(n=>n?nmOf(e,n):"")(o.where[0]?o.where[0].no:o.no)].concat(CevaCost.on?[CevaCost.of(o.p)??"",CevaCost.ext(o.p,o.a)??"",o.cov?CevaCost.ext(o.p,o.cov)??"":""]:[]);
   const w=[20,14,8,16,40,11,12,11,9,12,60,36,50,9,13,9,8,12,14,22];
   add("Summary",[["CEVA Logistics · A2 stock to make available"],[e.name],[],["Stock export",d.file],["Loaded",stamp(d.at),d.byName||""],[],["Result","Lines","A2 units","Units that can be released"]]
     .concat(A2ORD.map(k=>{const L=R.filter(o=>o.cls===k);return [A2LAB[k][1],L.length,r3(L.reduce((s,o)=>s+o.a,0)),r3(L.reduce((s,o)=>s+o.cov,0))]}))
@@ -844,7 +861,7 @@ $("a2Xls").addEventListener("click",()=>{const e=ev(),d=S.a2&&S.a2.d,R=S.aRows;i
 function sheetHtml(e,x,sh,re){const R=rowsOf(sh).filter(r=>!re||r.st==="recount");if(re&&!R.length)return "";
   const cell=r=>`<td class="b">${esc(r.b)}</td><td>${esc(r.t)}</td><td class="b">${esc(r.p)||"&nbsp;"}${r.d?`<small>${esc(r.d)}</small>`:""}</td>`;
   return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
-    <h1>${re?"Recount sheet":"Wall to wall count sheet"} · ${p3(x.no)}</h1><div class="band"></div>
+    <h1>${re?"Recount sheet":"Wall to wall count sheet"} · ${esc(nameOf(x))}</h1><div class="band"></div>
     <dl><div><dt>Count</dt><dd>${esc(e.name)}</dd></div><div><dt>Zone</dt><dd>${esc(e.zones[x.z])}</dd></div><div><dt>Locations</dt><dd>${esc(span(x))}</dd></div><div><dt>Sheet</dt><dd>${x.no} of ${e.tot.sheets} · ${re?"Recount":"First count"}</dd></div>
       <div><dt>Assigned to</dt><dd>${esc(x.who)||"&nbsp;"}</dd></div><div><dt>${re?"Lines to recount":"Lines"}</dt><dd>${R.length}</dd></div><div><dt>Count date</dt><dd>&nbsp;</dd></div><div><dt>Start and end time</dt><dd>&nbsp;</dd></div></dl>
     <table><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>${re?"Recount":"Physical count"}</th>${re?"":"<th>Recount</th>"}<th>Notes</th></tr></thead><tbody>`
@@ -855,7 +872,7 @@ function sheetHtml(e,x,sh,re){const R=rowsOf(sh).filter(r=>!re||r.st==="recount"
 async function showSheets(L,re){const e=ev();if(!e)return;if(!L.length){toast(re?"No line on these sheets needs a recount.":"There are no sheets to print.");return}
   toast("Getting "+cnt(L.length,"sheet")+" ready…",true);
   try{const A=await getSheets(L.map(x=>x.id));if($("eDlg").open)$("eDlg").close();
-    $("shTitle").textContent=(re?"Recount sheet":"Count sheet")+(L.length===1?" "+p3(L[0].no):"s: "+L.length);
+    $("shTitle").textContent=(re?"Recount sheet":"Count sheet")+(L.length===1?" "+nameOf(L[0]):"s: "+L.length);
     $("shBody").innerHTML=L.map((x,i)=>sheetHtml(e,x,A[i],re)).join("");S.shown={ids:L.map(x=>x.id),re:!!re};$("sheet").hidden=false;$("sheet").scrollTop=0;$("toast").hidden=true}
   catch(er){toast("The sheets could not be read. "+refused(er))}}
 $("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML="";S.shown=null});
@@ -924,7 +941,7 @@ $("aOk").addEventListener("click",async()=>{const o=S.ask,v=str($("aInp").value,
 $("aInp").addEventListener("keydown",e=>{if(e.key==="Enter"){e.preventDefault();$("aOk").click()}});
 const evRef=()=>S.fb.Fs.doc(S.fb.fs,COL,S.evId);
 $("bAssign").addEventListener("click",()=>{const e=ev(),P=picked(e,sheetList(e));if(!P.length||!S.canEdit||!isOpen(e))return;
-  ask({title:"Assign "+cnt(P.length,"sheet"),text:(P.length===1?sheetNo(P[0])+", "+span(P[0]):p3(P[0].no)+" to "+p3(P[P.length-1].no)+" as listed")+". Type the counter or team. Leave it empty to clear the name.",label:"Counter or team",ok:"Assign",
+  ask({title:"Assign "+cnt(P.length,"sheet"),text:(P.length===1?sheetNo(P[0])+", "+span(P[0]):nameOf(P[0])+" to "+nameOf(P[P.length-1])+" as listed")+". Type the counter or team. Leave it empty to clear the name.",label:"Counter or team",ok:"Assign",
     value:P.every(x=>x.who===P[0].who)?P[0].who:"",list:[...new Set(sheetList(e).map(x=>x.who).filter(Boolean))].sort(),
     run:async v=>{const who=v.slice(0,40),u={};P.forEach(x=>{if((x.who||"")!==who)u["sh."+x.id+".who"]=who});
       if(Object.keys(u).length){u.u=Date.now();await S.fb.Fs.updateDoc(evRef(),u)}S.sel.clear();toast(who?cnt(P.length,"sheet")+" assigned to "+who+".":"Name cleared on "+cnt(P.length,"sheet")+".")}})});
@@ -962,15 +979,15 @@ $("xlsBtn").addEventListener("click",async()=>{const e=ev();if(!e)return;const L
   const acc=(a,b)=>b?Math.round(a/b*1000)/1000:"",label={open:"Not counted",match:"Match",recount:"Recount needed",cleared:"Recount matches",var:"Confirmed variance"};
   add("Summary",[["CEVA Logistics · Wall to wall inventory"],[e.name],[],["Status",e.st==="closed"?"Closed":"Open"],["Started",stamp(e.at),e.byName||""],["Closed",e.closed&&e.st==="closed"?stamp(e.closed.at):"",e.closed&&e.st==="closed"?e.closed.byName||"":""],["Closing note",e.closed&&e.st==="closed"?e.closed.note||"":""],
     ["Storage bin export",e.files&&e.files.bins||""],["Stock export",e.files&&e.files.stock||""],[],["Count sheets",T.n],["Sheets complete",T.n3],["Locations",T.bn],["Locations counted",T.bd],["Count lines",T.r],["Lines counted",T.c],
-    ["Lines matching on the first count",T.m],["First count accuracy",acc(T.m,T.c)],["Lines needing a recount",T.v],["Confirmed variance lines",T.d],["Accuracy after recounts",acc(T.c-T.v-T.d,T.c)],["System units",e.tot.units],["Net variance units",T.nv],["Absolute variance units",T.av]],[36,28,24]);
+    ["Lines matching on the first count",T.m],["First count accuracy",acc(T.m,T.c)],["Lines needing a recount",T.v],["Confirmed variance lines",T.d],["Accuracy after recounts",acc(T.c-T.v-T.d,T.c)],["System units",e.tot.units],["Net variance units",T.nv],["Absolute variance units",T.av]].concat(hasVal(e)?[["System value at the start",T.sv],["System value on complete sheets",T.svd],["Lines with no unit cost at the start",e.tot.nc||0]]:[]),[36,28,24]);
   add("By zone",[["Zone","Sheets","Sheets complete","Locations","Locations counted","Lines","Lines counted","First count matches","Recounts needed","Variance lines","System units","Net variance units","Absolute variance units"]]
     .concat(e.zones.map((n,i)=>{const t=totals(L.filter(x=>x.z===i));return [n,t.n,t.n3,t.bn,t.bd,t.r,t.c,t.m,t.v,t.d,t.su,t.nv,t.av]})),[30,9,15,11,17,9,14,19,16,14,14,18,22]);
-  add("Count sheets",[["Sheet","Zone","From","To","Locations","Lines","Status","Lines counted","Recounts needed","Variance lines","Assigned to","Counted by","Recounted by","Printed","Last saved","Saved by"]]
-    .concat(L.map((x,i)=>[x.no,e.zones[x.z],x.f,x.t,x.bn,x.r,statusOf(x)[1],x.c,x.v,x.d,x.who||"",A[i].who1,A[i].who2,x.pr?stamp(x.pr):"",x.u?stamp(x.u):"",A[i].byName])),[7,30,14,14,10,7,24,13,15,13,20,20,20,16,16,20]);
+  add("Count sheets",[["Sheet","Zone","From","To","Locations","Lines","Status","Lines counted","Recounts needed","Variance lines","Assigned to","Counted by","Recounted by","Printed","Last saved","Saved by"].concat(hasVal(e)?["System value"]:[])]
+    .concat(L.map((x,i)=>[nameOf(x),e.zones[x.z],x.f,x.t,x.bn,x.r,statusOf(x)[1],x.c,x.v,x.d,x.who||"",A[i].who1,A[i].who2,x.pr?stamp(x.pr):"",x.u?stamp(x.u):"",A[i].byName].concat(hasVal(e)?[x.sv||0]:[]))),[14,30,14,14,10,7,24,13,15,13,20,20,20,16,16,20,14]);
   const head=["Sheet","Zone","Storage bin","Storage type","Part number","Description","Handling units in SAP","System quantity","Count","Recount","Final quantity","Difference","Result","Note"].concat(CevaCost.on?["Unit cost","System value","Value of the difference"]:[]),all=[],vr=[];
-  L.forEach((x,i)=>rowsOf(A[i]).forEach(r=>{const row=[x.no,e.zones[x.z],r.b,r.t,r.p,r.d||(r.f||(r.e&&r.p)?"Found, not in SAP at this location":r.e?"Empty in SAP":""),r.hus||"",r.sys,r.c1==null?"":r.c1,r.c2==null?"":r.c2,r.fin==null?"":r.fin,r.diff==null?"":r.diff,label[r.st],r.n].concat(CevaCost.on?[CevaCost.of(r.p)??"",CevaCost.ext(r.p,r.sys)??"",r.diff==null?"":CevaCost.ext(r.p,r.diff)??""]:[]);
+  L.forEach((x,i)=>rowsOf(A[i]).forEach(r=>{const row=[nameOf(x),e.zones[x.z],r.b,r.t,r.p,r.d||(r.f||(r.e&&r.p)?"Found, not in SAP at this location":r.e?"Empty in SAP":""),r.hus||"",r.sys,r.c1==null?"":r.c1,r.c2==null?"":r.c2,r.fin==null?"":r.fin,r.diff==null?"":r.diff,label[r.st],r.n].concat(CevaCost.on?[CevaCost.of(r.p)??"",CevaCost.ext(r.p,r.sys)??"",r.diff==null?"":CevaCost.ext(r.p,r.diff)??""]:[]);
     all.push(row);if(r.st==="recount"||r.st==="var")vr.push(row)}));
-  vr.sort((a,b)=>Math.abs(b[11])-Math.abs(a[11]));const w=[7,26,14,8,16,40,10,10,9,9,9,11,20,36];
+  vr.sort((a,b)=>Math.abs(b[11])-Math.abs(a[11]));const w=[14,26,14,8,16,40,10,10,9,9,9,11,20,36];
   add("Variances",[head].concat(vr),w);add("All lines",[head].concat(all),w);
   XLSX.writeFile(wb,"CEVA "+e.name.replace(/[^\w .-]+/g,"").trim()+".xlsx");
   toast("Exported the summary, the zones, "+cnt(L.length,"sheet")+", "+cnt(vr.length,"variance line")+" and all "+fmt(all.length)+" lines.")});
