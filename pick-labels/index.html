@@ -5,10 +5,11 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
-<title>Pick Task Labels</title>
+<title>Pick Task Labels and Pick Sheet</title>
 <style>
 /* Same visual system as the hosted CEVA tools (dark navy, card panels, CEVA red accent, system type). Dark only.
-   Layout: header, load bar, saved part numbers, filters, counts, then the pick list beside a live preview of the label.
+   Layout: header, load bar, saved part numbers, filters, counts, the pick and audit sheet of the chosen pull, then the pick
+   list beside a live preview of the label.
    The label itself is black on white, sized in inches, for a 4 inch thermal printer. */
 :root{--bg:#0a1626;--card:#122A47;--row:#0e2038;--line:#1f3d61;--line-light:#2a4a73;--fg:#e7eef7;--muted:#93a8c4;--faint:#6f87a6;
   --accent:#e2231a;--good:#2fbf71;--warn:#e8a33d;--info:#3d9fe8;--radius:10px;
@@ -118,14 +119,14 @@ td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
 <div class="wrap" id="app" hidden>
   <header>
     <div class="brand"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics">
-      <div><h1>Pick task labels</h1><div class="sub">Lenovo Whitsett · one label for each pick task of the day's pulls, with the Microsoft part number</div></div></div>
+      <div><h1>Pick task labels</h1><div class="sub">Lenovo Whitsett · one label for each pick task of the day's pulls, and a pick and audit sheet for each pull</div></div></div>
     <div style="display:flex;flex-wrap:wrap;gap:.6rem;align-items:center"><span class="who" id="who"></span><a class="btn" href="../">All tools</a><button type="button" class="btn" id="signOut">Sign out</button></div>
   </header>
 
-  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the day's Pulls export together with the SAP warehouse task export. The Pulls export says which pulls to label. The task export has the pick lines: warehouse order, location, handling unit, part number and units.</span> The pull and task files are read in this browser only and are not saved.</p>
+  <div class="devbar" style="border-style:solid;border-color:var(--line-light)"><p><span id="src">Load the day's Pulls export together with the SAP warehouse task export. The Pulls export says which pulls to label. The task export has the pick lines: warehouse order, location, handling unit, part number and units. Add the SAP stock export and the pick sheet lists the handling units and pieces that should be in each pick location.</span> The pull, task and stock files are read in this browser only and are not saved.</p>
     <label class="btn primary" for="file">Load files<input type="file" id="file" accept=".xlsx,.xls,.csv" multiple></label></div>
 
-  <div class="panel pnbar" id="pnbar"><span id="pnNote">Reading the saved customer part numbers…</span><br><span id="kitNote"></span></div>
+  <div class="panel pnbar" id="pnbar"><span id="pnNote">Reading the saved customer part numbers…</span><br><span id="kitNote"></span><br><span id="stockNote"></span></div>
 
   <section class="panel ctl" aria-label="Filters">
     <div class="fld"><label for="scope">Label</label><select class="inp" id="scope"><option value="pulls">Pulls in the Pulls export</option><option value="all">Every pick in the task export</option></select></div>
@@ -138,12 +139,19 @@ td:nth-child(3){white-space:normal}td.nw{white-space:nowrap}
 
   <dl class="stats" id="stats"></dl>
 
+  <details class="panel" open style="margin-bottom:1rem">
+    <summary class="cap" id="spvCap" style="cursor:pointer">Pick and audit sheet, Letter landscape</summary>
+    <div id="spv" style="display:grid;gap:1rem;max-width:1000px;margin-top:.7rem"></div>
+  </details>
+
   <div class="main">
     <section class="panel">
       <div class="acts" style="margin-bottom:.8rem">
         <button type="button" class="btn primary" id="print">Print</button>
         <button type="button" class="btn" id="selAll">Tick all shown</button>
         <button type="button" class="btn" id="selNone">Untick all</button>
+        <button type="button" class="btn" id="sheetBtn">Print the pick sheet only</button>
+        <label class="chk"><input type="checkbox" id="withSheet"> Pick sheet with the labels</label>
         <label class="chk"><input type="checkbox" id="asPdf"> Save a PDF instead</label>
         <label class="chk"><input type="checkbox" id="kitColor"> Station band in color (color printer)</label>
       </div>
@@ -190,6 +198,7 @@ let tt;const toast=(m,keep)=>{const t=$("toast");t.textContent=m;t.hidden=false;
           {k,wo,task,p,d,q,bin,hu,doc,pull,st,cd,ct}
    PULLS  the day's pulls from the Pulls export, by document: {pull,type,cd,ct,items,pick}. The Pulls export has one line per
           pull and no part numbers, so it only says which pulls to label. Everything printed on a label comes from LINES.
+   STOCK  location to the handling units and pieces in it, from the SAP stock export, for the audit part of the pick sheet.
    CPN    Lenovo part number to customer (Microsoft) part number, from the report the Part number lookup tool keeps in the
           shared database (partsmeta/current + partsdata). Nothing else here is saved to the database. */
 let LINES=[],PULLS=new Map(),CPN=new Map(),PNSTATE="wait",PNMETA=null,PNLOCAL="";
@@ -230,7 +239,7 @@ function reportRows(ws){
 }
 function setCpn(rows){CPN=new Map();for(const a of rows||[]){if(!Array.isArray(a)||!a[0])continue;const c=String(a[2]||"").trim();if(!filler(c))CPN.set(String(a[0]).trim().toUpperCase(),c)}}
 
-/* One file: the Pulls export, a warehouse task export, or the customer part number report. Columns are found by heading. */
+/* One file: the Pulls export, a warehouse task export, the stock export, or the customer part number report. Columns are found by heading. */
 function parse(buf){
   const wb=XLSX.read(buf,{type:"array",dense:true});
   for(const n of wb.SheetNames){
@@ -246,6 +255,13 @@ function parse(buf){
       for(let i=1;i<a.length;i++){const r=a[i],doc=g(r,"Document");if(!doc)continue;
         m.set(doc,{pull:g(r,"Pull ID"),type:g(r,"Document Type Description"),cd:dISO(r[c("Created On")]),ct:tHMS(r[c("Created At")]),items:Number(r[c("Number of Items")])||0,pick:g(r,"Picking Status")})}
       return {kind:"pulls",pulls:m};
+    }
+    if(c("Storage Bin")>=0&&c("Product")>=0&&c("Quantity")>=0&&c("Warehouse Order")<0&&c("Warehouse Task")<0){       // the stock export: what is in each location
+      const a=XLSX.utils.sheet_to_json(ws,{header:1,raw:true,defval:""}),g=(r,k)=>{const i=c(k);return i<0?"":String(r[i]==null?"":r[i]).trim()},m=new Map();
+      for(let i=1;i<a.length;i++){const r=a[i],b=g(r,"Storage Bin").toUpperCase(),p=g(r,"Product");if(!b||!p)continue;const hu=g(r,"Handling Unit"),q=Number(r[c("Quantity")])||0;
+        if(!m.has(b))m.set(b,[]);const l=m.get(b),y=l.find(x=>x.hu===hu&&x.p===p);if(y)y.q+=q;else l.push({hu:hu,p:p,q:q})}
+      for(const l of m.values())l.sort((x,y)=>x.hu.localeCompare(y.hu,"en",{numeric:true}));
+      return {kind:"stock",stock:m};
     }
     const iBin=c("Source Storage Bin")>=0?c("Source Storage Bin"):c("Storage Bin");
     if(c("Product")<0||iBin<0||(c("Warehouse Order")<0&&c("Warehouse Task")<0))continue;
@@ -270,7 +286,7 @@ function parse(buf){
 }
 
 /* The labels to show: each pick line with the pull it belongs to, the Microsoft part number, and its page of the pages for
-   the same warehouse order (in location order). */
+   the whole pull, in location order. The pick sheet lists the pull in the same order, so its line number is the label's page. */
 /* A pick line belongs to a pull in the Pulls export when the document number matches, or the pull ID does. */
 let BYID=new Map();
 function pullOf(l){return PULLS.get(l.doc)||(l.pull?BYID.get(l.pull.toUpperCase()):null)||null}
@@ -284,8 +300,8 @@ function labels(){
     if(fresh&&!DONE[g.k])e.sel=true;
     out.push(g);
   }
-  out.sort((a,b)=>a.grp.localeCompare(b.grp,"en",{numeric:true})||a.wo.localeCompare(b.wo,"en",{numeric:true})||a.bin.localeCompare(b.bin,"en",{numeric:true})||(a.task<b.task?-1:a.task>b.task?1:0));
-  const n=new Map(),pk=g=>g.wo||g.grp||g.k;
+  out.sort((a,b)=>a.grp.localeCompare(b.grp,"en",{numeric:true})||a.bin.localeCompare(b.bin,"en",{numeric:true})||(a.task<b.task?-1:a.task>b.task?1:0));
+  const n=new Map(),pk=g=>g.grp||"-";
   for(const g of out)n.set(pk(g),(n.get(pk(g))||0)+1);
   const at=new Map();for(const g of out){const k=pk(g),i=(at.get(k)||0)+1;at.set(k,i);g.page=i;g.pages=n.get(k)}
   return out;
@@ -419,7 +435,7 @@ function draw(){
     ||'<tr><td colspan="9" style="color:var(--muted);padding:1.4rem .6rem">'+(LINES.length?"Nothing to show with these filters.":PULLS.size?"The Pulls export is loaded. Now load the SAP warehouse task export for the same day. It has the pick lines that go on the labels.":"Nothing to show yet. Load the day's Pulls export and the SAP warehouse task export.")+"</td></tr>";
   $("more").textContent=SHOWN.length>CAP?"Showing the first "+CAP+" of "+fmt(SHOWN.length)+". Narrow the list with the filters to see the rest. Tick all shown still ticks every one.":"";
   const pdf=usePdf();
-  $("print").textContent=(pdf?"Save":"Print")+" pick task labels ("+fmt(sel.length)+")";$("print").disabled=!sel.length;
+  $("print").textContent=(pdf?"Save":"Print")+" pick task labels ("+fmt(sel.length)+")"+($("withSheet").checked?" and the pick sheet":"");$("print").disabled=!sel.length;
   /* Pulls in the Pulls export that the task export has no pick lines for. */
   let miss=[];if(PULLS.size&&LINES.length){const have=new Set();for(const l of LINES){const P=pullOf(l);if(P)have.add(P)}for(const [doc,P] of PULLS)if(!have.has(P))miss.push(P.pull||doc)}
   const notes=[];
@@ -433,8 +449,8 @@ function draw(){
   $("pnNote").innerHTML=pnText();
   const noK=KitZones.size()?SHOWN.filter(g=>!KitZones.of(g.p)).length:0;
   $("kitNote").innerHTML=KitZones.note(KIT,true)+(noK?" "+plural(noK,"label shown has","labels shown have")+" a part number with no station in the list and "+(noK===1?"prints":"print")+" without one.":"");
-  $("how").innerHTML=["Load the day's Pulls export and the SAP warehouse task export together, in one go.","The Microsoft part number is filled in from the saved customer part number report. It only needs loading again when Lenovo sends a newer one.","Press <b>"+(pdf?"Save":"Print")+"</b>."+(pdf?" Each label is one page of a PDF at the label's real size. Print it at actual size.":" Pick the ZD421, paper size 4 x 6 in, margins none, scale 100.")+" Printed pick tasks are left out next time."].map(x=>"<li>"+x+"</li>").join("");
-  preview();
+  $("how").innerHTML=["Load the day's Pulls export, the SAP warehouse task export and the SAP stock export together, in one go.","The Microsoft part number is filled in from the saved customer part number report. It only needs loading again when Lenovo sends a newer one.","Press <b>"+(pdf?"Save":"Print")+"</b>."+(pdf?" The labels are one PDF at the label's real size and the pick sheet a second PDF on Letter paper. Print both at actual size.":" The labels print first: pick the ZD421, paper size 4 x 6 in, margins none, scale 100. The pick sheet follows as a second print: pick the office printer, Letter, landscape.")+" Printed pick tasks are left out next time.","The pick sheet has every pick of the pull in location order. Its line number is the page number on the label."].map(x=>"<li>"+x+"</li>").join("");
+  preview();sheetPreview();
 }
 function usePdf(){return $("asPdf").checked}
 function preview(){const g=SHOWN.find(x=>x.k===ACTIVE);$("pv").innerHTML=g?svg(pickLabel(g,wSvg)):'<p class="note">Pick a line to see its label.</p>'}
@@ -444,7 +460,8 @@ function save(){
   if(usePdf()){
     let buf;try{buf=makePdf(labs)}catch(err){toast("The labels could not be built. "+(err&&err.message||""));return}
     deliver("CEVA pick task labels 4x6 "+today()+" ("+labs.length+").pdf",buf);
-  }else printLabels(labs);
+    if($("withSheet").checked)setTimeout(saveSheet,400);
+  }else{if($("withSheet").checked)NEXT=saveSheet;printLabels(labs)}
   for(const g of sel){DONE[g.k]={d:today()};JUST.add(g.k)}
   LS.set("printed",DONE);draw();
 }
@@ -456,11 +473,15 @@ function printLabels(labs){
   toast("Sent "+plural(labs.length,"label","labels")+" to the print window. Pick the ZD421, margins none, scale 100.");
   setTimeout(()=>window.print(),150);
 }
-window.addEventListener("afterprint",()=>{$("printArea").innerHTML=""});
+/* When the pick sheet goes with the labels it is a second print job, started once the label print window has closed. */
+let NEXT=null;
+window.addEventListener("afterprint",()=>{$("printArea").innerHTML="";if(NEXT){const f=NEXT;NEXT=null;setTimeout(f,600)}});
 function deliver(name,buf){const u=URL.createObjectURL(new Blob([buf],{type:"application/pdf"})),a=document.createElement("a");a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),6e4);toast("Saved "+name+". Open it and print at actual size.")}
 
+$("sheetBtn").addEventListener("click",saveSheet);
+$("withSheet").addEventListener("change",()=>{CFG.sheet=$("withSheet").checked;LS.set("cfg",CFG);draw()});
 $("rows").addEventListener("click",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr)return;
-  if(ev.target.closest("input")){if(ACTIVE!==tr.dataset.k){ACTIVE=tr.dataset.k;document.querySelectorAll("#rows tr.on").forEach(x=>x.classList.remove("on"));tr.classList.add("on");preview()}return}
+  if(ev.target.closest("input")){if(ACTIVE!==tr.dataset.k){ACTIVE=tr.dataset.k;document.querySelectorAll("#rows tr.on").forEach(x=>x.classList.remove("on"));tr.classList.add("on");preview();sheetPreview()}return}
   ACTIVE=tr.dataset.k;draw()});
 $("rows").addEventListener("change",ev=>{const tr=ev.target.closest("tr[data-k]");if(!tr||ev.target.dataset.f!=="sel")return;
   const g=SHOWN.find(x=>x.k===tr.dataset.k);if(!g)return;g.e.sel=ev.target.checked;ACTIVE=g.k;draw()});
@@ -471,15 +492,16 @@ $("print").addEventListener("click",save);
 $("forget").addEventListener("click",()=>{for(const k in DONE)delete DONE[k];JUST.clear();LS.set("printed",DONE);toast("The printed list is cleared.");draw()});
 
 /* The Pulls export, the task export and the customer part number report can be loaded together or one at a time. */
-$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.target.value="";if(!fl.length)return;let ok=0,bad="",pn=null,kit=null;
+$("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.target.value="";if(!fl.length)return;let ok=0,bad="",pn=null,kit=null,got=false;
   toast("Reading "+plural(fl.length,"file","files")+"…",true);await new Promise(r=>setTimeout(r,30));
   for(const f of fl){let r=null,u8=null;
     try{u8=new Uint8Array(await f.arrayBuffer());r=parse(u8)}catch(_){bad=f.name+" could not be read. Save it as .xlsx and try again.";continue}
     if(r&&r.kind==="kit"){let k=null;try{k=KitZones.fromWorkbook(XLSX,u8)}catch(_){}
       if(!k||!k.parts){bad=f.name+" has an Assigned Color column, but no part number in it has a station color filled in.";continue}
       kit={k:k,name:f.name};continue}
-    if(!r){bad=f.name+" is not a Pulls export, a warehouse task export, the customer part number report or the kitting parts list.";continue}
+    if(!r){bad=f.name+" is not a Pulls export, a warehouse task export, a stock export, the customer part number report or the kitting parts list.";continue}
     ok++;
+    if(r.kind==="stock"){ok--;got=true;STOCK=r.stock;STOCKNAME=f.name.replace(/\.xlsx?$/i,"");continue}
     if(r.kind==="pn")pn={rows:r.rows,name:f.name};
     else if(r.kind==="pulls"){PULLS=r.pulls;BYID=new Map();for(const P of PULLS.values())if(P.pull)BYID.set(P.pull.toUpperCase(),P);NOTE.pulls=f.name+": "+plural(PULLS.size,"pull","pulls")+"."}
     else if(!r.lines.length){ok--;bad=f.name+" is a warehouse task export, but it has no pick tasks in it (stock removal lines with a product and a source bin). Pull it from SAP with the pick tasks included.";continue}
@@ -487,7 +509,7 @@ $("file").addEventListener("change",async ev=>{const fl=[...ev.target.files];ev.
   }
   $("toast").hidden=true;if(bad)toast(bad);
   if(kit)await takeKit(kit.k,kit.name);
-  if(!ok)return;
+  if(!ok){if(got){if(!bad)toast("Loaded the stock export: "+plural(STOCK.size,"location","locations")+". The pick sheet now lists what should be in each pick location.");draw()}return}
   E.clear();ACTIVE=null;JUST.clear();
   if(PULLS.size)$("scope").value=LINES.length&&!LINES.some(pullOf)?"all":"pulls";
   if(NOTE.pulls||NOTE.lines)$("src").textContent="Showing "+[NOTE.pulls,NOTE.lines].filter(Boolean).join(" ")+(PULLS.size&&!LINES.length?" Load the warehouse task export too: it has the pick lines.":"");
@@ -515,9 +537,114 @@ async function takeKit(k,name){
 window.__pickKit=function(st){KIT=st;draw()};
 /* Called by the sign-in code below when the saved report arrives or cannot be read. */
 window.__pickParts=function(state,rows,meta){PNSTATE=state;PNMETA=meta||null;if(state==="ok"){setCpn(rows);PNLOCAL=""}else if(!PNLOCAL)setCpn([]);fillPulls();draw()};
-window.__pick={makePdf:makePdf,parse:parse,pickLabel:pickLabel};
+/* ---------- pick and audit sheet ----------
+   One Letter page set (landscape) for each pull, with every pick line of the pull in one walk order (by location), the same
+   order and numbering as the labels: line 3 is the label that says PAGE 3 OF 26. Each pick has the part number and the
+   handling unit as barcodes, a box to write the location the material was actually taken from, and what the stock export
+   says is in that location (each handling unit with its pieces) with a Counted box, so the picker audits the location
+   while picking. STOCK: location to [{hu,p,q}] from the SAP stock export, read in this browser only. */
+let STOCK=new Map(),STOCKNAME="";
+const SW=11,SH=8.5,SM=.4,STOP=1.42,SBOT=7.3,SRH=.8,SAL=.19,SMAX=8;
+const SCOL=[["LINE",.35],["LOCATION",1.55],["LENOVO PART NUMBER",2.6],["HANDLING UNIT TO PICK",1.75],["UNITS",.55],["PICKED",.6],["IN THIS LOCATION: HANDLING UNIT / PIECES / COUNTED",2.25],["INITIALS",.55]];
+const SX=(()=>{const a=[SM];for(const c of SCOL)a.push(+(a[a.length-1]+c[1]).toFixed(3));return a})();
+const binStock=b=>STOCK.get(String(b||"").toUpperCase())||[];
+function sheetPages(lines){
+  const grp=new Map();for(const g of lines){if(!grp.has(g.grp))grp.set(g.grp,[]);grp.get(g.grp).push(g)}
+  const out=[],sum=a=>a.reduce((n,g)=>n+g.q,0);
+  for(const [id,ls] of grp){
+    const pages=[],f=ls[0];let o,y;
+    const cap=(x,yy,s,a,pt)=>o.push({t:"s",x:x,y:yy,s:s,pt:pt||6.5,b:true,a:a});
+    const head=()=>{o=[];pages.push(o);y=STOP;o.push({t:"r",x:SM,y:y,w:SW-2*SM,h:.24});
+      SCOL.forEach((c,i)=>o.push({t:"s",x:i===4?SX[i+1]-.07:SX[i]+.07,y:y+.16,s:c[0],pt:i===6?6:7,b:true,c:true,a:i===4?"r":"",mw:c[1]-.1}));y+=.24};
+    head();
+    for(const g of ls){
+      const st=binStock(g.bin),show=st.slice(0,SMAX),more=st.length-show.length;
+      const n=show.length+(more>0?1:0)+(st.length>1?1:0),h=Math.max(SRH,.1+Math.max(n,1)*SAL+.06);
+      if(y+h>SBOT+.001)head();
+      const b=y+h,kz=KitZones.of(g.p);
+      o.push({t:"s",x:(SX[0]+SX[1])/2,y:y+.3,s:String(g.page),pt:12,b:true,a:"c",mw:.3});
+      o.push({t:"s",x:SX[1]+.07,y:y+.28,s:g.bin||"-",pt:15,b:true,mw:1.42});
+      o.push({t:"o",x:SX[1]+.07,y:y+.37,w:1.41,h:.4});cap(SX[1]+.11,y+.46,"ACTUAL LOCATION PICKED FROM",null,5);
+      o.push({t:"s",x:SX[2]+.07,y:y+.21,s:g.p||"-",pt:12,b:true,mw:2.46});
+      if(g.p)o.push({t:"b",x:SX[2]+.12,y:y+.27,w:2.36,h:.25,v:g.p});
+      o.push({t:"s",x:SX[2]+.07,y:y+.64,s:String(g.d||"").slice(0,54),pt:7.5,mw:2.46});
+      o.push({t:"s",x:SX[2]+.07,y:y+.77,s:"MICROSOFT PN "+(g.cpn||"-")+(kz?"     STATION "+kz.n+" "+String(kz.color).toUpperCase():""),pt:7,b:true,mw:2.46});
+      o.push({t:"s",x:SX[3]+.07,y:y+.21,s:g.hu||"NO HANDLING UNIT",pt:g.hu?12:8,b:true,mw:1.6});
+      if(g.hu)o.push({t:"b",x:SX[3]+.12,y:y+.27,w:1.51,h:.25,v:g.hu});
+      if(g.task)o.push({t:"s",x:SX[3]+.07,y:y+.64,s:"TASK "+g.task,pt:6.5,mw:1.6});
+      if(g.wo)o.push({t:"s",x:SX[3]+.07,y:y+.77,s:"ORDER "+g.wo,pt:6.5,mw:1.6});
+      o.push({t:"s",x:SX[5]-.07,y:y+.3,s:fmt(g.q),pt:14,b:true,a:"r",mw:.44});
+      /* what should be in the location */
+      const ax=SX[6],x2=ax+1.2,x3=ax+1.6;let ay=y+.1;
+      if(!STOCK.size)o.push({t:"s",x:ax+.07,y:y+.22,s:"No stock export loaded",pt:7});
+      else if(!st.length)o.push({t:"s",x:ax+.07,y:y+.22,s:"Nothing in the stock export",pt:7});
+      else{
+        for(const s of show){const mine=g.hu&&s.hu===g.hu;
+          o.push({t:"s",x:ax+.07,y:ay+.13,s:(s.hu||"NO HU")+(s.p&&s.p!==g.p?"  "+s.p:""),pt:mine?8.5:8,b:mine,mw:1.08});
+          o.push({t:"s",x:x3-.06,y:ay+.13,s:fmt(s.q),pt:8.5,b:true,a:"r",mw:.34});
+          ay+=SAL;o.push({t:"l",x1:ax,y1:ay,x2:SX[7],y2:ay})}
+        if(more>0){const r=st.slice(SMAX);o.push({t:"s",x:ax+.07,y:ay+.13,s:"+ "+plural(more,"more HU","more HUs"),pt:7.5,mw:1.08});o.push({t:"s",x:x3-.06,y:ay+.13,s:fmt(r.reduce((a,s)=>a+s.q,0)),pt:8.5,b:true,a:"r",mw:.34});ay+=SAL;o.push({t:"l",x1:ax,y1:ay,x2:SX[7],y2:ay})}
+        if(st.length>1){o.push({t:"s",x:ax+.07,y:ay+.13,s:"TOTAL  "+plural(st.length,"HU","HUs"),pt:7.5,b:true,mw:1.08});o.push({t:"s",x:x3-.06,y:ay+.13,s:fmt(st.reduce((a,s)=>a+s.q,0)),pt:8.5,b:true,a:"r",mw:.34})}
+        o.push({t:"l",x1:x2,y1:y,x2:x2,y2:b});o.push({t:"l",x1:x3,y1:y,x2:x3,y2:b});
+      }
+      o.push({t:"l",x1:SM,y1:b,x2:SW-SM,y2:b});
+      for(const x of SX)o.push({t:"l",x1:x,y1:y,x2:x,y2:b});
+      y=b;
+    }
+    const wos=new Set(ls.map(g=>g.wo).filter(Boolean)).size,code=f.pull||f.doc||"";
+    pages.forEach((p,i)=>{o=p;
+      o.push({t:"i",x:SM,y:.36,w:.42*LR,h:.42});
+      o.push({t:"s",x:2.05,y:.63,s:"PICK AND AUDIT SHEET",pt:17,b:true});
+      o.push({t:"s",x:2.05,y:.8,s:"LENOVO WHITSETT",pt:8,b:true});
+      cap(5.05,.46,f.pull||!f.doc?"PULL ID":"DOCUMENT");o.push({t:"s",x:5.05,y:.8,s:code||"-",pt:24,b:true,mw:1.95});
+      if(code)o.push({t:"b",x:7.15,y:.36,w:2.25,h:.44,v:code});
+      o.push({t:"s",x:SW-SM,y:.5,s:"SHEET "+(i+1)+" OF "+pages.length,pt:10,b:true,a:"r"});
+      o.push({t:"s",x:SW-SM,y:.66,s:"PRINTED "+mdy(today()),pt:7.5,a:"r"});
+      [["DOCUMENT",f.doc||"-"],["PULL TYPE",f.type||"-"],["CREATED ON",f.cd?mdy(f.cd)+(f.ct?" "+f.ct.slice(0,5):""):"-"],["PICK LINES",fmt(ls.length)+" IN "+plural(wos,"ORDER","ORDERS")],["TOTAL UNITS",fmt(sum(ls))],["LOCATION STOCK FROM",STOCKNAME||"NOT LOADED"]]
+        .forEach((c,j)=>{const x=SM+j*1.7;cap(x,1.02,c[0]);o.push({t:"s",x:x,y:1.23,s:c[1],pt:11,b:true,mw:1.6})});
+      o.push({t:"r",x:SM,y:1.32,w:SW-2*SM,h:.035});
+      let x=SM;for(const c of [["PICKED BY",3],["DATE",1.3],["START TIME",1.2],["FINISH TIME",1.2],["CEVA QC INITIALS",1.75],["LENOVO QC INITIALS",1.75]]){o.push({t:"o",x:x,y:7.42,w:c[1],h:.48});cap(x+.07,7.54,c[0]);x+=c[1]}
+      o.push({t:"s",x:SM,y:8.06,s:"At each pick: scan, write the location you actually took the material from, count each handling unit in the location before you pick and write it under Counted, then write the units picked. Put the label with the same line number on the pick.",pt:7.5,mw:SW-2*SM});
+    });
+    for(const p of pages)out.push({W:SW,H:SH,o:p,grp:id});
+  }
+  return out;
+}
+function sheetPdf(pages){
+  const doc=new window.jspdf.jsPDF({unit:"in",format:"letter",orientation:"landscape"});
+  pages.forEach((p,i)=>{if(i)doc.addPage("letter","landscape");pdfPage(doc,p)});
+  return doc.output("arraybuffer");
+}
+const sheetName=pages=>{const n=new Set(pages.map(p=>p.grp)).size;return "CEVA pick and audit sheet "+today()+" ("+plural(n,"pull","pulls")+").pdf"};
+/* The whole pull goes on the sheet: every pick line of each pull that has a ticked label, whatever the filters hide. */
+function sheetLines(grps){return labels().filter(g=>grps.has(g.grp))}
+/* The sheet goes to the office printer on Letter paper, as its own print job after the labels, or into a PDF. */
+function printSheet(pages){
+  $("pgsize").textContent="@page{size:11in 8.5in;margin:0}@media print{.pg{width:11in}.pg svg{width:11in}}";
+  $("printArea").innerHTML='<svg width="0" height="0" style="position:absolute"><defs><image id="plogo" href="'+LOGO+'" width="1" height="1" preserveAspectRatio="none"/></defs></svg>'
+    +pages.map(p=>'<div class="pg" style="height:8.48in">'+svg(p,true)+"</div>").join("");
+  toast("Sent the pick sheet ("+plural(pages.length,"page","pages")+") to the print window. Pick the office printer, Letter, landscape, margins none, scale 100.");
+  setTimeout(()=>window.print(),150);
+}
+function saveSheet(){
+  const grps=new Set(shown().filter(g=>g.e.sel).map(g=>g.grp));if(!grps.size)return;
+  let pages,buf;try{pages=sheetPages(sheetLines(grps));if(usePdf())buf=sheetPdf(pages)}catch(err){toast("The pick sheet could not be built. "+(err&&err.message||""));return}
+  if(usePdf())return deliver(sheetName(pages),buf);
+  printSheet(pages);
+}
+function sheetPreview(){
+  const g=SHOWN.find(x=>x.k===ACTIVE),grps=new Set(SHOWN.filter(x=>x.e.sel).map(x=>x.grp));
+  $("sheetBtn").textContent=(usePdf()?"Save":"Print")+" the pick sheet only ("+plural(grps.size,"pull","pulls")+")";$("sheetBtn").disabled=!grps.size;
+  $("stockNote").innerHTML=STOCK.size?"<b>Location stock:</b> "+fmt(STOCK.size)+" locations from "+esc(STOCKNAME)+". The pick sheet lists the handling units and pieces in each pick location.":"<b>No stock export loaded.</b> Load the SAP stock export with the other files and the pick sheet lists the handling units and pieces that should be in each pick location.";
+  if(!g){$("spv").innerHTML='<p class="note">Pick a line to see the pick sheet of its pull.</p>';$("spvCap").textContent="Pick and audit sheet, Letter landscape";return}
+  const pages=sheetPages(sheetLines(new Set([g.grp])));
+  $("spvCap").textContent="Pick and audit sheet for "+(g.grp||"picks with no pull")+", Letter landscape, "+plural(pages.length,"page","pages")+". The whole pull is on the sheet. One sheet for each pull with a ticked label.";
+  $("spv").innerHTML=pages.map(p=>svg(p)).join("");
+}
 
-$("asPdf").checked=!!CFG.asPdf;$("kitColor").checked=!!CFG.kitColor;KitZones.setColor(CFG.kitColor);
+window.__pick={makePdf:makePdf,parse:parse,pickLabel:pickLabel,sheetPages:sheetPages,sheetPdf:sheetPdf};
+
+$("asPdf").checked=!!CFG.asPdf;$("withSheet").checked=CFG.sheet!==false;$("kitColor").checked=!!CFG.kitColor;KitZones.setColor(CFG.kitColor);
 setFrom();fillPulls();draw();
 })();
 </script>
