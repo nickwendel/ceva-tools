@@ -942,7 +942,7 @@ function coverHtml(e,b){const t=totals(b.L),nb=booksOf(e);
     +b.L.map((x,k)=>`<tr><td>${k+1}</td><td class="b">${esc(nameOf(x))}</td><td>${esc(span(x))}</td><td>${x.r}</td><td class="w2"></td><td class="w2"></td><td class="w"></td><td class="w"></td></tr>`).join("")
     +`</tbody></table><ol class="how"><li>Control hands the whole book to one counter or team and fills in “Handed out” on this cover and on each sheet.</li><li>The counter initials each sheet with the date and time when its count is completed.</li><li>The book comes back complete. Control checks every sheet is here, initials “Returned to control” and enters the counts.</li><li>The next wave is handed out when the books of this wave are back.</li></ol></section>`}
 function sheetHtml(e,x,sh,re){const bk=bookOf(e,x.id);const R=rowsOf(sh).filter(r=>!re||r.st==="recount");if(re&&!R.length)return "";
-  const cell=r=>`<td class="b">${esc(r.b)}</td><td>${esc(r.t)}</td><td class="b">${esc(r.p)||"&nbsp;"}${r.d?`<small>${esc(r.d)}</small>`:""}</td>`;
+  const cell=r=>`<td class="b">${esc(r.b)}</td><td>${esc(r.t)}</td><td class="b">${esc(r.p)||(r.e?'<small style="margin:0;font-weight:400">Empty location: count it, write 0 or what is found</small>':"&nbsp;")}${r.d?`<small>${esc(r.d)}</small>`:""}</td>`;
   const nx=re?0:2;
   return `<section class="sh one"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
     <h1>${re?"Recount sheet":"Wall to wall count sheet"} · ${esc(nameOf(x))}</h1><div class="band"></div>
