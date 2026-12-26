@@ -243,6 +243,13 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
 .sh th{background:#021D49;color:#fff;font:700 8pt/1.2 Arial;text-transform:uppercase;letter-spacing:.3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .sh td.w{width:1.05in}.sh td.nt{width:1.9in}.sh td.b{font-weight:700;white-space:nowrap}.sh td small{display:block;color:#444;font-size:8pt;font-weight:400}
 .sh tr{page-break-inside:avoid}
+/* A count sheet prints on one page: its rows share the height left on the page (--rh, set per sheet), one line of text each. */
+.sh.one{box-sizing:content-box;width:7.8in;max-width:none;padding:.3in .35in}.sh.one .sh-top img{height:.32in}.sh.one .sh-top img.c{height:.38in}.sh.one h1{margin-top:.1in;font-size:15pt}.sh.one .band{margin:.05in 0 .09in}
+.sh.one dl{gap:.04in .2in;margin-bottom:.08in}.sh.one dd{font-size:9.5pt}.sh.one .ctl{margin-bottom:.08in}
+.sh.one table{table-layout:fixed}.sh.one tbody tr{height:var(--rh)}
+.sh.one td{padding:0 .07in;font-size:9pt;line-height:1.05;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.sh.one th{padding:.04in .07in}
+.sh.one td small{display:inline;margin-left:.08in;font-size:7.5pt}
+.sh.one .sign{margin-top:.3in;gap:.25in}.sh.one .foot{margin-top:.07in;font-size:7pt;line-height:1.25}
 .sh .ctl{display:grid;grid-template-columns:1.25fr 1fr 1fr 1fr;border:1.5px solid #000;margin:0 0 .12in;page-break-inside:avoid}
 .sh .ctl>div{padding:.05in .08in .07in;border-left:1px solid #000}.sh .ctl>div:first-child{border-left:0}
 .sh .ctl b{display:block;font:700 7.5pt/1.2 Arial;text-transform:uppercase;letter-spacing:.4px;margin-bottom:.05in}
@@ -255,11 +262,11 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
 .sh .sign div{border-top:1px solid #000;padding-top:3px;font:8pt Arial;color:#444}
 .sh .foot{margin-top:.15in;font:8pt Arial;color:#666}
 @media print{
-  @page{size:letter portrait;margin:.35in}
+  @page{size:letter portrait;margin:.3in .35in}
   body{background:#fff!important}
   body>*:not(#sheet){display:none!important}
   #sheet{position:static;overflow:visible}#sheet .bar{display:none}
-  .sh{padding:0;max-width:none}
+  .sh{padding:0;max-width:none}.sh.one{padding:0}
 }
 </style>
 </head>
@@ -346,7 +353,7 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
   <div class="panels" id="vBooks" style="margin-top:1.2em" hidden>
     <section class="b-panel"><header class="p-head"><h2>Count books</h2><span class="p-count" id="cBooks"></span><span class="p-page" id="bkHint"></span></header>
       <div class="p-body">
-        <p class="hint" style="margin-top:0">A book is the count sheets of one aisle, printed and handed out together with a cover page. A long aisle is split into books A, B, C. Books are spread over waves so that the books out at the same time are not next to each other: print and hand out one wave, and start the next when its books come back. Every cover and every sheet has a box for initials, date and time when it is handed out, completed, returned and entered.</p>
+        <p class="hint" style="margin-top:0">A book is a run of about ten count sheets in walking order, printed and handed out together with a cover page. Every count sheet prints on one page, so a book is about ten pages of counts. Books are spread over waves so that the books out at the same time are not next to each other: print and hand out one wave, and start the next when its books come back. Every cover and every sheet has a box for initials, date and time when it is handed out, completed, returned and entered.</p>
         <div class="tools" style="margin-top:0">
           <select class="inp sel" id="bkMax" aria-label="Sheets per book"></select>
           <select class="inp sel" id="bkW" aria-label="Waves"></select>
@@ -440,11 +447,11 @@ dialog.wide{width:min(1080px,calc(100% - 24px))}
         <div id="plan" hidden>
           <div class="setrow">
             <div class="fld"><label for="sName">Name of the count</label><input class="inp" id="sName" maxlength="60" autocomplete="off"></div>
-            <div class="fld" style="max-width:16em"><label for="sSize">Lines per count sheet</label><select class="inp" id="sSize"><option value="25">About 25 (one page)</option><option value="40" selected>About 40</option><option value="60">About 60</option><option value="100">About 100</option></select></div>
+            <div class="fld" style="max-width:16em"><label for="sSize">Lines per count sheet</label><select class="inp" id="sSize"><option value="25">About 25, roomy lines</option><option value="30" selected>About 30</option><option value="40">About 40, tight lines</option></select></div>
           </div>
           <div class="ag" id="planTiles"></div>
           <div id="planNotes"></div>
-          <p class="hint" style="margin-top:.6em">A zone is one aisle. Each count sheet is named after the locations on it: aisle, then the first and last bay, so <b>01-02/05</b> is aisle 01, bays 02 to 05, and <b>01-06</b> is bay 06 alone. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. These and aisles 50 and up are not physical locations, so they start unticked; tick one to count it anyway. A zone can also be removed after the count has started, from Count sheets.</p>
+          <p class="hint" style="margin-top:.6em">A zone is one aisle. Each count sheet is named after the locations on it: aisle, then the first and last bay, so <b>01-02/05</b> is aisle 01, bays 02 to 05, and <b>01-06</b> is bay 06 alone. Every sheet prints on one page; a bay too long for one page is cut by level, such as <b>06-01-A/C</b>. Locations that are not in an aisle (docks, staging, system locations) are grouped by SAP storage type and listed as “Other”. These and aisles 50 and up are not physical locations, so they start unticked; tick one to count it anyway. A zone can also be removed after the count has started, from Count sheets.</p>
           <div class="scroll"><table id="tPlan"></table></div>
           <div class="co-bar"><p id="planText"></p><button type="button" class="btn primary" id="bStart">Start the count</button></div>
         </div>
@@ -533,18 +540,19 @@ const nameOf=x=>x.nm||p3(x.no),sheetNo=x=>x.nm?x.nm:"Sheet "+p3(x.no);
 const NM=new WeakMap(),nmOf=(e,no)=>{let m=NM.get(e.sh);if(!m){m=new Map();Object.values(e.sh).forEach(x=>m.set(x.no,nameOf(x)));NM.set(e.sh,m)}return m.get(no)||p3(no)};
 /* what a tile on the board shows: the bays, since the row already names the aisle */
 const tileTxt=x=>x.nm?x.nm.slice(x.nm.indexOf("-")+1):x.no;
-/* Count books. A book is the sheets of one zone, in walking order, printed and handed out together; a zone with more sheets than
-   the book size is split evenly into books A, B, C. Books are dealt out over the waves in order, so two books of the same wave
-   are always a full round apart. Nothing is saved per book: they are worked out from the sheets, and only the two settings
+/* Count books. A book is a run of count sheets in walking order, printed and handed out together: about ten sheets, so about
+   ten pages of counts plus its cover, whatever the length of the aisles. The sheets are shared out evenly, so every book is the
+   same size give or take one. Books are numbered in walking order and dealt out over the waves in turn, so two books of the same
+   wave are always a full round apart. Nothing is saved per book: they are worked out from the sheets, and only the two settings
    (bk = {m: sheets per book, w: waves}) are kept on the count document, changed by full access. */
-const BK={m:8,w:3},bkSet=e=>({m:+(e.bk&&e.bk.m)||BK.m,w:+(e.bk&&e.bk.w)||BK.w});
+const BK={m:10,w:3},bkSet=e=>({m:+(e.bk&&e.bk.m)||BK.m,w:+(e.bk&&e.bk.w)||BK.w});
 const zoneCode=n=>{const m=/^Aisle (.+)$/.exec(n)||/^Other, type (.+)$/.exec(n);return m?m[1]:n};
 const BKC=new WeakMap();
 function booksOf(e){let c=BKC.get(e.sh);const set=bkSet(e),key=set.m+"|"+set.w;if(c&&c.key===key)return c;
-  const byZ=new Map(),B=[],of=new Map();sheetList(e).forEach(x=>{if(!byZ.has(x.z))byZ.set(x.z,[]);byZ.get(x.z).push(x)});
-  [...byZ.keys()].sort((a,b)=>a-b).forEach(z=>{const l=byZ.get(z),n=Math.ceil(l.length/set.m),per=Math.ceil(l.length/n);
-    for(let i=0;i*per<l.length;i++)B.push({z,name:zoneCode(e.zones[z]||"")+(n>1?"-"+String.fromCharCode(65+i):""),L:l.slice(i*per,(i+1)*per)})});
-  B.forEach((b,i)=>{b.i=i;b.w=i%set.w+1;b.L.forEach((x,k)=>of.set(x.id,{b,k:k+1}))});
+  const L=sheetList(e),n=Math.ceil(L.length/set.m),base=n?Math.floor(L.length/n):0,extra=n?L.length%n:0,B=[],of=new Map();
+  for(let i=0,at=0;i<n;i++){const k=base+(i<extra?1:0),l=L.slice(at,at+k);at+=k;const zs=[...new Set(l.map(x=>x.z))];
+    B.push({i,name:String(i+1).padStart(2,"0"),w:i%set.w+1,L:l,z:l[0].z,zs,zn:zs.length===1?e.zones[zs[0]]:zoneCode(e.zones[zs[0]])+" to "+zoneCode(e.zones[zs[zs.length-1]])});
+    l.forEach((x,j)=>of.set(x.id,{b:B[i],k:j+1}))}
   c={key,B,of,set};BKC.set(e.sh,c);return c}
 const bookOf=(e,id)=>booksOf(e).of.get(id)||null;
 function bookStat(b){const n=b.L.length,done=b.L.filter(x=>x.s===3).length,out=b.L.filter(x=>x.pr||x.s).length,re=b.L.reduce((a,x)=>a+(x.v||0),0);
@@ -612,7 +620,7 @@ async function takeFiles(list){const out=[];
   if(S.plan){S.off.clear();S.plan.zones.forEach(z=>{if(!z.rack||(/^A\d+$/.test(z.id)&&+z.id.slice(1)>=50))S.off.add(z.id)})}
   render();toast(out.join(" "),9000)}
 function buildPlan(){const F=S.files;if(!F.bins||!F.stock){S.plan=null;return}
-  const size=+$("sSize").value||40,L=new Map();let extra=0;
+  const size=+$("sSize").value||30,L=new Map();let extra=0;
   for(const r of F.bins.rows)if(!L.has(r.b))L.set(r.b,{b:r.b,t:r.t,blk:r.blk,lines:new Map()});
   for(const r of F.stock.rows){let l=L.get(r.b);if(!l){l={b:r.b,t:r.t,blk:false,lines:new Map()};L.set(r.b,l);extra++}
     let x=l.lines.get(r.p);if(!x){x={p:r.p,d:r.d,q:0,hs:new Set(),n:0};l.lines.set(r.p,x)}x.q=r3(x.q+r.q);if(r.h)x.hs.add(r.h);x.n+=r.n}
@@ -624,14 +632,23 @@ function buildPlan(){const F=S.files;if(!F.bins||!F.stock){S.plan=null;return}
   const zones=[...Z.values()].sort((a,b)=>a.k<b.k?-1:a.k>b.k?1:0);
   for(const z of zones){z.L.sort(z.rack?(a,b)=>a.bay-b.bay||(a.lv<b.lv?-1:a.lv>b.lv?1:0)||a.pos-b.pos:(a,b)=>a.b<b.b?-1:1);
     z.bins=z.L.length;z.stock=0;z.rows=0;z.units=0;z.sheets=[];let cur=null,g=[],gk=null;
-    const flush=()=>{if(!g.length)return;const n=g.reduce((a,l)=>a+Math.max(1,l.lines.size),0);if(cur&&cur.rows+n>size){z.sheets.push(cur);cur=null}
+    /* A bay stays on one sheet. A bay with more lines than a sheet holds is cut between locations into sheets of its own, so
+       that every sheet still prints on one page. */
+    const flush=()=>{if(!g.length)return;const n=g.reduce((a,l)=>a+Math.max(1,l.lines.size),0);
+      if(n>size&&g.length>1){if(cur){z.sheets.push(cur);cur=null}let part={L:[],rows:0};
+        for(const l of g){const k=Math.max(1,l.lines.size);if(part.rows&&part.rows+k>size){z.sheets.push(part);part={L:[],rows:0}}part.L.push(l);part.rows+=k}
+        z.sheets.push(part);g=[];return}
+      if(cur&&cur.rows+n>size){z.sheets.push(cur);cur=null}
       if(!cur)cur={L:[],rows:0};cur.L.push(...g);cur.rows+=n;g=[]};
     for(const l of z.L){const k=z.rack?l.bay:l.b;if(k!==gk){flush();gk=k}g.push(l);
       if(l.lines.size)z.stock++;z.rows+=Math.max(1,l.lines.size);l.lines.forEach(x=>z.units+=x.q)}
     flush();if(cur)z.sheets.push(cur);z.units=r3(z.units)}
   S.plan={zones,extra,size}}
 function sheetName(z,s,si){if(!z.rack)return (z.id.slice(1)||"NONE")+"-"+String(si+1).padStart(2,"0");
-  const a=z.id.slice(1),f=s.L[0].bs,t=s.L[s.L.length-1].bs;return a+"-"+f+(t===f?"":"/"+t)}
+  const a=z.id.slice(1),f=s.L[0].bs,t=s.L[s.L.length-1].bs;
+  /* part of a bay that was cut: the levels are added, 06-01-A/C */
+  if(t===f&&z.sheets.some(o=>o!==s&&o.L.some(l=>l.bs===f))){const lf=s.L[0].lv,lt=s.L[s.L.length-1].lv;return a+"-"+f+"-"+lf+(lt===lf?"":"/"+lt)}
+  return a+"-"+f+(t===f?"":"/"+t)}
 const planOn=()=>S.plan?S.plan.zones.filter(z=>!S.off.has(z.id)):[];
 async function startCount(){const P=S.plan,on=planOn(),name=str($("sName").value,60),cur=ev();
   if(!S.isFull||!P||S.busy)return;
@@ -706,18 +723,18 @@ function filtered(e,L){const q=norm(S.fQ);return L.filter(x=>(S.fZone===""||x.z=
   &&(!q||norm(sheetNo(x)+" "+x.no+" "+x.f+" "+x.t+" "+(x.who||"")+" "+e.zones[x.z]+" book "+((bookOf(e,x.id)||{b:{}}).b.name||"")).includes(q)))}
 const picked=(e,L)=>{const F=filtered(e,L),P=F.filter(x=>S.sel.has(x.id));return P.length?P:F};
 function drawBooks(e){const {B,set}=booksOf(e),ed=S.isFull&&isOpen(e),V=hasVal(e);
-  if(!$("bkMax").options.length){$("bkMax").innerHTML=[4,6,8,10,12,15].map(n=>`<option value="${n}">Up to ${n} sheets in a book</option>`).join("");
+  if(!$("bkMax").options.length){$("bkMax").innerHTML=[5,8,10,12,15,20].map(n=>`<option value="${n}">About ${n} pages of counts in a book</option>`).join("");
     $("bkW").innerHTML=[1,2,3,4,5,6].map(n=>`<option value="${n}">${n===1?"One wave, everything at once":n+" waves"}</option>`).join("")}
   $("bkMax").value=set.m;$("bkW").value=set.w;$("bkMax").disabled=$("bkW").disabled=!ed;
   $("cBooks").textContent=cnt(B.length,"book");$("bkHint").textContent=ed?"Changing the book size or the waves renames the books, so set them before the first print":"The book size and the waves are set by someone with full access";
   const W=[];for(let w=1;w<=set.w;w++)W.push(B.filter(b=>b.w===w));
   const nextW=W.findIndex(l=>l.some(b=>b.L.some(x=>!x.pr&&!x.s)));
   $("bkNext").hidden=!(S.canEdit&&nextW>=0);if(nextW>=0){$("bkNext").textContent="Print the next wave ("+(nextW+1)+")";$("bkNext").dataset.w=nextW+1}
-  $("tBooks").innerHTML=`<thead><tr><th class="t">Book</th><th class="t">Zone</th><th class="t">Sheets</th><th>Sheets</th><th>Locations</th><th>Lines</th>${V?"<th>System value</th>":""}<th class="t">Status</th><th class="t">Assigned to</th><th class="t">Printed</th><th></th></tr></thead><tbody>`
+  $("tBooks").innerHTML=`<thead><tr><th class="t">Book</th><th class="t">Zone</th><th class="t">Sheets</th><th>Pages of counts</th><th>Locations</th><th>Lines</th>${V?"<th>System value</th>":""}<th class="t">Status</th><th class="t">Assigned to</th><th class="t">Printed</th><th></th></tr></thead><tbody>`
     +W.map((l,i)=>{if(!l.length)return "";const t=totals(l.flatMap(b=>b.L)),done=l.filter(b=>b.L.every(x=>x.s===3)).length;
       return `<tr class="wave"><td class="t" colspan="3">Wave ${i+1} · ${cnt(l.length,"book")} · ${done} complete</td><td>${t.n}</td><td>${fmt(t.bn)}</td><td>${fmt(t.r)}</td>${V?`<td>${CevaCost.big(t.sv)}</td>`:""}<td colspan="3"></td><td>${S.canEdit?`<button type="button" class="btn" data-wave="${i+1}">Print wave ${i+1}</button>`:""}</td></tr>`
       +l.map(b=>{const t=totals(b.L),st=bookStat(b),who=[...new Set(b.L.map(x=>x.who).filter(Boolean))],pr=Math.min(...b.L.map(x=>x.pr||Infinity));
-        return `<tr><td class="t n">${esc(b.name)}</td><td class="t">${esc(e.zones[b.z])}</td><td class="t">${esc(nameOf(b.L[0]))}${b.L.length>1?" to "+esc(nameOf(b.L[b.L.length-1])):""}</td><td>${t.n}</td><td>${fmt(t.bn)}</td><td>${fmt(t.r)}</td>${V?`<td>${CevaCost.big(t.sv)}</td>`:""}<td class="t"><span class="pill ${st[0]}">${st[1]}</span></td><td class="t">${esc(who.join(", "))}</td><td class="t">${isFinite(pr)?stamp(pr):""}</td><td>${S.canEdit?`<button type="button" class="btn ghost" data-book="${b.i}">Print book</button>`:""}</td></tr>`}).join("")}).join("")+"</tbody>"}
+        return `<tr><td class="t n">${esc(b.name)}</td><td class="t">${esc(b.zn)}</td><td class="t">${esc(nameOf(b.L[0]))}${b.L.length>1?" to "+esc(nameOf(b.L[b.L.length-1])):""}</td><td>${t.n}</td><td>${fmt(t.bn)}</td><td>${fmt(t.r)}</td>${V?`<td>${CevaCost.big(t.sv)}</td>`:""}<td class="t"><span class="pill ${st[0]}">${st[1]}</span></td><td class="t">${esc(who.join(", "))}</td><td class="t">${isFinite(pr)?stamp(pr):""}</td><td>${S.canEdit?`<button type="button" class="btn ghost" data-book="${b.i}">Print book</button>`:""}</td></tr>`}).join("")}).join("")+"</tbody>"}
 function printBooks(bs){const L=bs.flatMap(b=>b.L);if(L.length)showSheets(L,false,true)}
 $("tBooks").addEventListener("click",ev2=>{const e=ev();if(!e||!S.canEdit)return;const {B}=booksOf(e),b=ev2.target.closest("button[data-book]"),w=ev2.target.closest("button[data-wave]");
   if(b)printBooks([B[+b.dataset.book]]);else if(w)printBooks(B.filter(x=>x.w===+w.dataset.wave))});
@@ -917,31 +934,37 @@ const ctlBox=(what)=>{const ln=(...a)=>"<span>"+a.map(t=>t+"<i></i>").join("")+"
   return `<div class="ctl"><div><b>Handed out</b>${ln("By","To")}${ln("Date","Time")}</div><div><b>${what} completed</b>${ln("Initials")}${ln("Date","Time")}</div><div><b>Returned to control</b>${ln("Initials")}${ln("Date","Time")}</div><div><b>Entered in the tool</b>${ln("Initials")}${ln("Date","Time")}</div></div>`};
 function coverHtml(e,b){const t=totals(b.L),nb=booksOf(e);
   return `<section class="sh cover"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
-    <h1>Count book · ${esc(b.name)}</h1><div class="band"></div>
-    <dl><div><dt>Count</dt><dd>${esc(e.name)}</dd></div><div><dt>Zone</dt><dd>${esc(e.zones[b.z])}</dd></div><div><dt>Wave</dt><dd>${b.w} of ${nb.set.w}</dd></div><div><dt>Book</dt><dd>${b.i+1} of ${nb.B.length}</dd></div>
-      <div><dt>Sheets</dt><dd>${b.L.length}</dd></div><div><dt>Locations</dt><dd>${fmt(t.bn)}</dd></div><div><dt>Lines</dt><dd>${fmt(t.r)}</dd></div><div><dt>Counter or team</dt><dd>${esc([...new Set(b.L.map(x=>x.who).filter(Boolean))].join(", "))||"&nbsp;"}</dd></div></dl>
+    <h1>Count book ${esc(b.name)} · ${esc(nameOf(b.L[0]))}${b.L.length>1?" to "+esc(nameOf(b.L[b.L.length-1])):""}</h1><div class="band"></div>
+    <dl><div><dt>Count</dt><dd>${esc(e.name)}</dd></div><div><dt>Zone</dt><dd>${esc(b.zn)}</dd></div><div><dt>Wave</dt><dd>${b.w} of ${nb.set.w}</dd></div><div><dt>Book</dt><dd>${b.i+1} of ${nb.B.length}</dd></div>
+      <div><dt>Pages of counts</dt><dd>${b.L.length}</dd></div><div><dt>Locations</dt><dd>${fmt(t.bn)}</dd></div><div><dt>Lines</dt><dd>${fmt(t.r)}</dd></div><div><dt>Counter or team</dt><dd>${esc([...new Set(b.L.map(x=>x.who).filter(Boolean))].join(", "))||"&nbsp;"}</dd></div></dl>
     ${ctlBox("Book")}
     <table><thead><tr><th>No.</th><th>Sheet</th><th>Locations</th><th>Lines</th><th>Counted by</th><th>Completed, date and time</th><th>Returned, initials</th><th>Entered, initials</th></tr></thead><tbody>`
     +b.L.map((x,k)=>`<tr><td>${k+1}</td><td class="b">${esc(nameOf(x))}</td><td>${esc(span(x))}</td><td>${x.r}</td><td class="w2"></td><td class="w2"></td><td class="w"></td><td class="w"></td></tr>`).join("")
     +`</tbody></table><ol class="how"><li>Control hands the whole book to one counter or team and fills in “Handed out” on this cover and on each sheet.</li><li>The counter initials each sheet with the date and time when its count is completed.</li><li>The book comes back complete. Control checks every sheet is here, initials “Returned to control” and enters the counts.</li><li>The next wave is handed out when the books of this wave are back.</li></ol></section>`}
 function sheetHtml(e,x,sh,re){const bk=bookOf(e,x.id);const R=rowsOf(sh).filter(r=>!re||r.st==="recount");if(re&&!R.length)return "";
   const cell=r=>`<td class="b">${esc(r.b)}</td><td>${esc(r.t)}</td><td class="b">${esc(r.p)||"&nbsp;"}${r.d?`<small>${esc(r.d)}</small>`:""}</td>`;
-  return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
+  const nx=re?0:2;
+  return `<section class="sh one"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
     <h1>${re?"Recount sheet":"Wall to wall count sheet"} · ${esc(nameOf(x))}</h1><div class="band"></div>
     <dl><div><dt>Count</dt><dd>${esc(e.name)}</dd></div><div><dt>Zone</dt><dd>${esc(e.zones[x.z])}</dd></div><div><dt>Locations</dt><dd>${esc(span(x))}</dd></div><div><dt>Sheet</dt><dd>${x.no} of ${e.tot.sheets} · ${re?"Recount":"First count"}</dd></div>
       <div><dt>Assigned to</dt><dd>${esc(x.who)||"&nbsp;"}</dd></div><div><dt>${re?"Lines to recount":"Lines"}</dt><dd>${R.length}</dd></div><div><dt>Book</dt><dd>${bk?esc(bk.b.name)+" · sheet "+bk.k+" of "+bk.b.L.length:"&nbsp;"}</dd></div><div><dt>Wave</dt><dd>${bk?bk.b.w+" of "+booksOf(e).set.w:"&nbsp;"}</dd></div></dl>
     ${ctlBox(re?"Recount":"Count")}
-    <table><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>${re?"Recount":"Physical count"}</th>${re?"":"<th>Recount</th>"}<th>Notes</th></tr></thead><tbody>`
+    <table><colgroup><col style="width:1.05in"><col style="width:.5in"><col><col style="width:.95in">${re?"":'<col style="width:.95in">'}<col style="width:1.45in"></colgroup><thead><tr><th>Storage bin</th><th>Type</th><th>Part number</th><th>${re?"Recount":"Physical count"}</th>${re?"":"<th>Recount</th>"}<th>Notes</th></tr></thead><tbody>`
     +R.map(r=>`<tr>${cell(r)}<td class="w"></td>${re?"":'<td class="w"></td>'}<td class="nt"></td></tr>`).join("")
-    +(re?"":`<tr><td>&nbsp;</td><td></td><td><small>Anything else found</small></td><td class="w"></td><td class="w"></td><td class="nt"></td></tr>`.repeat(3))
+    +(re?"":`<tr><td>&nbsp;</td><td></td><td><small style="margin:0">Anything else found</small></td><td class="w"></td><td class="w"></td><td class="nt"></td></tr>`.repeat(nx))
     +`</tbody></table><div class="sign"><div>Counted by</div><div>Date and time</div><div>Checked by</div></div>
     <div class="foot">${re?"Recount of the lines whose first count did not match the system quantity. ":""}Blind count: write what is physically there. A location with no part number listed should be empty: write 0, or the part number and quantity found. Anything in a location that is not listed goes on an “Anything else found” line with its storage bin. System quantities are compared in the Wall to wall inventory tool.</div></section>`}
+/* One page per count sheet. On screen a sheet is laid out at the printed width, so what is measured here is what prints: the
+   count lines share the height a Letter page has left after the header, the box and the signatures, between tight and roomy. */
+function fitSheets(){const PAGE=(11-.6)*96;document.querySelectorAll("#shBody .sh.one").forEach(sec=>{const tb=sec.querySelector("tbody"),n=tb.rows.length;if(!n)return;
+  sec.style.setProperty("--rh","0px");const cs=getComputedStyle(sec),inner=sec.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),fixed=inner-tb.offsetHeight;
+  sec.style.setProperty("--rh",Math.max(0,Math.min(30,Math.floor((PAGE-fixed-10)/n*10)/10))+"px");sec.dataset.fit=sec.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom)<=PAGE?"1":"0"})}
 async function showSheets(L,re,books){const e=ev();if(!e)return;if(!L.length){toast(re?"No line on these sheets needs a recount.":"There are no sheets to print.");return}
   toast("Getting "+cnt(L.length,"sheet")+" ready…",true);
   try{const A=await getSheets(L.map(x=>x.id));if($("eDlg").open)$("eDlg").close();
     $("shTitle").textContent=(re?"Recount sheet":"Count sheet")+(L.length===1?" "+nameOf(L[0]):"s: "+L.length);
     let last=null;$("shBody").innerHTML=L.map((x,i)=>{const bk=books?bookOf(e,x.id):null,cover=bk&&bk.b!==last?coverHtml(e,bk.b):"";if(bk)last=bk.b;return cover+sheetHtml(e,x,A[i],re)}).join("");
-    if(books){const nb=new Set(L.map(x=>(bookOf(e,x.id)||{}).b)).size;$("shTitle").textContent=cnt(nb,"count book")+": "+cnt(L.length,"sheet")}S.shown={ids:L.map(x=>x.id),re:!!re};$("sheet").hidden=false;$("sheet").scrollTop=0;$("toast").hidden=true}
+    if(books){const nb=new Set(L.map(x=>(bookOf(e,x.id)||{}).b)).size;$("shTitle").textContent=cnt(nb,"count book")+": "+cnt(L.length,"sheet")}S.shown={ids:L.map(x=>x.id),re:!!re};$("sheet").hidden=false;$("sheet").scrollTop=0;fitSheets();$("toast").hidden=true}
   catch(er){toast("The sheets could not be read. "+refused(er))}}
 $("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML="";S.shown=null});
 $("shPrint").addEventListener("click",async()=>{const e=ev(),sw=S.shown;window.print();
