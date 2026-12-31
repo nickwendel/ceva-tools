@@ -20,7 +20,7 @@ rules_version = '2';
 //   company  ceva | partner (NCI/Grief) → which side of the inbound tool the person is on
 //   role     the old way (viewer, user, supervisor, admin). It only counts while the account has no
 //            group, so people keep their access until an admin places them in a group.
-// Tool keys: dock, inbound, transactions, release, differences, putaway, picking, moves, consolidation, invview, cyclecount, countreq, parts, tracker,
+// Tool keys: dock, inbound, transactions, release, differences, putaway, picking, moves, consolidation, invview, cyclecount, countreq, loccount, parts, tracker,
 // training, rewards, overtime, w2w, w2wctl (the wall to wall count control in CEVA Ops: CEVA White Collar and admins only), postchg (posting change value in CEVA Ops: CEVA White Collar and admins only), cost (no page of its own: who sees unit cost and value in the inventory tools), inflow (the Inbound flow page: inbdays and inbmeta), labels (no data of its own, the level only opens the page), picklabels (no data of its own; it reads the part number report; both label tools share kitzones), data. Loading a SAP export writes data for several tools at once, so it follows the
 // level on 'data' (the Data upload page), not the level on each tool.
 // Anyone who signs in without a roles document sees nothing.
@@ -383,7 +383,9 @@ service cloud.firestore {
     // location and per product for each of the last 120 days; each task export load adds to it. Groups with view on the tool read;
     // groups with edit on Data upload load; full access removes them.
     match /invview/{docId} {
-      allow read: if canView('invview') || canEdit('data');
+      allow read: if canView('invview') || canEdit('data')
+        // the Location count tool lists every location and compares what was found with the stock
+        || (canView('loccount') && docId in ['bins', 'stock']);
       allow create, update: if canEdit('data')
         && docId in ['bins', 'stock', 'picks']
         && request.resource.data.by == request.auth.uid
@@ -506,6 +508,23 @@ service cloud.firestore {
         && request.resource.data.d is bytes && request.resource.data.d.size() <= 800000
         && request.resource.data.size() <= 4;
       allow delete: if canFull('cyclecount') || (canEdit('data') && docId != 'current');
+    }
+
+    // ───────── Location count ─────────
+
+    // loccount/{zone} holds what was found in the locations of one aisle: bins is a map of
+    // storage bin -> {t: when, w: who entered it, f: the part numbers and quantities found,
+    // s: the system part numbers and quantities of that bin when it was entered}. Groups with view
+    // read; groups with edit enter and clear locations; full access removes an aisle's document
+    // to start over.
+    match /loccount/{zoneId} {
+      allow read: if canView('loccount');
+      allow create, update: if canEdit('loccount')
+        && request.resource.data.bins is map
+        && request.resource.data.upAt is number
+        && request.resource.data.upBy == request.auth.uid
+        && request.resource.data.size() <= 3;
+      allow delete: if canFull('loccount');
     }
 
     // ───────── Cycle count requests ─────────
@@ -889,7 +908,7 @@ service cloud.firestore {
     // published rules are the ones in the repository: a refused read means an older file is published.
     // Change the id here and RULES_VERSION in assets/access.js together, every time this file changes.
     match /rulesver/{ver} {
-      allow get: if known() && ver == 'r2026-12-18a';
+      allow get: if known() && ver == 'r2026-12-31a';
       allow list, write: if false;
     }
 
