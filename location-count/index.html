@@ -267,12 +267,28 @@ td.wrap{white-space:normal}td small{display:block;color:var(--faint);font-size:.
 .ln.fr{grid-template-columns:1fr 9em}
 #dRows{display:flex;flex-direction:column;gap:.45em}
 #dRes td,#dRes th{padding:.4em .5em}
-.sh td.lb{width:1.75in;font:700 13pt/1.2 Arial;vertical-align:top}.sh td.lb small{font-weight:400;margin-top:.04in}.sh td.lb .em{margin-top:.1in;font:400 9pt Arial}.sh td.lb .bx{margin-left:0}
-.sh td.lb.one{font-size:11pt}.sh td.lb.one .em{display:inline-block;margin:0 0 0 .12in}
-.sh td.wr{padding:0 .08in .06in;vertical-align:top}.sh td.wq{width:1.2in}.sh td.wn{width:1.7in}
-.sh .wl{height:.3in;border-bottom:1px solid #999}
-.sh dl .sg dd{border-bottom:1px solid #000;height:.26in}
-.sh thead{display:table-header-group}
+.sh dl .sg dd{border-bottom:1px solid #000;height:.24in}
+.sh.lc{padding-top:.3in}
+.sh.lc .sh-top img{height:.3in}.sh.lc .sh-top img.c{height:.36in}
+.sh.lc h1{margin:0;font-size:14pt;text-align:center}
+.sh.lc .band{margin:.05in 0 .08in}
+.sh.lc dl{grid-template-columns:1.5fr 1.3fr 1fr 1fr;margin:0 0 .06in}
+.sh.lc dd{font-size:9.5pt}
+.sh.lc .foot{margin:0 0 .07in;font-size:7.5pt;color:#333}
+.sh.lc .run{display:flex;justify-content:space-between;align-items:baseline;gap:1rem;font:9pt Arial;color:#000;margin:0 0 .06in;padding-bottom:.04in;border-bottom:2px solid #021D49}
+.sh.lc .run b{font:700 11pt Arial;color:#FF0000;text-transform:uppercase}
+.sh.lc table{table-layout:fixed}
+.sh.lc th{padding:.03in .05in;font-size:7pt;height:.22in}
+.sh.lc td{height:var(--rh);padding:0 .05in;vertical-align:middle;overflow:hidden}
+.sh.lc th:nth-child(1),.sh.lc th:nth-child(6){width:1.02in}.sh.lc th:nth-child(2),.sh.lc th:nth-child(7){width:.42in}.sh.lc th:nth-child(4),.sh.lc th:nth-child(9){width:.72in}
+.sh.lc td.lb{font:700 10.5pt/1 Arial;white-space:nowrap;width:auto}
+.sh.lc td.eb{text-align:center}.sh.lc td.eb .bx{margin:0;vertical-align:middle;width:.15in;height:.15in}
+.sh.lc td.wr{padding:0 .05in;vertical-align:top}
+.sh.lc .wl{height:.3in;border-bottom:1px solid #bbb}.sh.lc .wl:last-child{border-bottom:0}
+.sh.lc th.gap,.sh.lc td.gap{width:.12in;padding:0;border:0;background:#fff}
+.sh.lc td.x{border:0}
+.sh.lc tbody tr{height:var(--rh)}
+@media print{.sh.lc{padding-top:0}}
 </style>
 </head>
 <body>
@@ -344,7 +360,7 @@ td.wrap{white-space:normal}td small{display:block;color:var(--faint);font-size:.
   <div id="noData" class="empty" style="margin-top:1em" hidden></div>
   <section class="b-panel" id="v_aisles" style="margin-top:1em" hidden><header class="p-head"><h2>Aisles</h2><span class="p-count" id="cA"></span><span class="p-page">Select an aisle to see its locations</span></header>
     <div class="p-body"><div class="prbar" id="prBar" hidden><span id="prN"></span>
-        <label>Lines per location <select class="inp" id="prLines" aria-label="Lines to write on per location"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+        <label>Lines per location <select class="inp" id="prLines" aria-label="Lines to write on per location"><option selected>1</option><option>2</option><option>3</option><option>4</option></select></label>
         <label><input type="checkbox" class="okbox" id="prSkip">Leave out locations already entered</label>
         <button type="button" class="btn primary" id="prGo">Count sheets</button></div>
       <div class="scroll"><table id="tA"></table></div></div></section>
@@ -556,19 +572,27 @@ $("dClear").addEventListener("click",async()=>{const b=S.cur,btn=$("dClear");if(
   catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
 
 /* ---------- count sheets: the locations and nothing else ---------- */
-function sheetHtml(z,L,n){const wl='<div class="wl"></div>'.repeat(n);
-  return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
-    <h1>Location count sheet · ${esc(z.name)}</h1><div class="band"></div>
-    <dl><div><dt>Locations</dt><dd>${nf(L.length)}</dd></div><div><dt>From</dt><dd>${esc(L[0].b)}</dd></div><div><dt>To</dt><dd>${esc(L[L.length-1].b)}</dd></div><div><dt>Printed</dt><dd>${mdy(Date.now())}</dd></div>
-      <div class="sg"><dt>Counted by</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Date and time</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Checked by</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Entered by</dt><dd>&nbsp;</dd></div></dl>
-    <table><thead><tr><th>Location</th><th>Part number found</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>`
-    +L.map(l=>`<tr><td class="lb${n<2?" one":""}">${esc(l.b)}${l.blk?"<small>Blocked in SAP</small>":""}<div class="em"><span class="bx"></span>Empty</div></td><td class="wr">${wl}</td><td class="wr wq">${wl}</td><td class="wr wn">${wl}</td></tr>`).join("")
-    +`</tbody></table>
-    <div class="foot">Locations only: go to each location and write down every part number in it and its quantity, one part number per line. Tick Empty when nothing is there. Use the Notes column when a location needs more lines. What is written is entered in the Location count tool and compared with the system there.</div></section>`}
-function showSheets(ids){const n=Math.min(4,Math.max(1,+$("prLines").value||2)),skip=$("prSkip").checked,H=[];let tot=0;
-  for(const id of ids){const z=S.zById.get(id);if(!z)continue;const L=skip?z.L.filter(l=>!entryOf(l.b)):z.L;if(!L.length)continue;tot+=L.length;H.push(sheetHtml(z,L,n))}
+/* A sheet page holds two columns of locations, read down the left column and then down the right, so as many locations as
+   is reasonable fit on a page and the walk order is kept. Every row has a fixed height (one write-on line of 0.3 in per part
+   number), so the number of rows that fit is known: the first page of an aisle carries the heading, the others only a title
+   line. The page is US Letter portrait with 0.35 in margins (10.3 in of height). */
+const LINE_IN=.3,FIRST_IN=8.55,NEXT_IN=9.55;
+function sheetPages(L,n){const h=LINE_IN*n,P=[];let i=0;
+  while(i<L.length){const rows=Math.max(1,Math.floor((P.length?NEXT_IN:FIRST_IN)/h));P.push(L.slice(i,i+rows*2));i+=rows*2}return P}
+function sheetHtml(z,L,n){const P=sheetPages(L,n),blk=L.some(l=>l.blk),wl=n>1?'<div class="wl"></div>'.repeat(n):"";
+  const cell=l=>l?`<td class="lb">${esc(l.b)}${l.blk?"*":""}</td><td class="eb"><span class="bx"></span></td><td class="wr">${wl}</td><td class="wr wq">${wl}</td>`:'<td class="lb x"></td><td class="eb x"></td><td class="wr x"></td><td class="wr wq x"></td>';
+  const head='<th>Location</th><th>Empty</th><th>Part number found</th><th>Qty</th>';
+  return P.map((G,pi)=>{const half=Math.ceil(G.length/2);
+    return `<section class="sh lc">`+(pi?`<div class="run"><b>Location count sheet · ${esc(z.name)}</b><span>${esc(G[0].b)} to ${esc(G[G.length-1].b)} · Page ${pi+1} of ${P.length}</span></div>`
+      :`<div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><h1>Location count sheet · ${esc(z.name)}</h1><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div><div class="band"></div>
+      <dl><div><dt>Locations</dt><dd>${nf(L.length)}, ${esc(L[0].b)} to ${esc(L[L.length-1].b)}</dd></div><div><dt>Printed</dt><dd>${mdy(Date.now())} · Page 1 of ${P.length}</dd></div><div class="sg"><dt>Counted by</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Date and time</dt><dd>&nbsp;</dd></div></dl>
+      <div class="foot">Write down every part number in each location and its quantity${n>1?", one part number per line":""}. Tick Empty when nothing is there. Read down the left column, then the right.${n>1?"":" If a location holds more than one part number, write the others in the margin or on the back with the location."}${blk?" * Blocked in SAP.":""}</div>`)
+      +`<table style="--rh:${(LINE_IN*n).toFixed(2)}in"><thead><tr>${head}<th class="gap"></th>${head}</tr></thead><tbody>`
+      +Array.from({length:half},(_,r)=>`<tr>${cell(G[r])}<td class="gap"></td>${cell(G[r+half])}</tr>`).join("")+`</tbody></table></section>`}).join("")}
+function showSheets(ids){const n=Math.min(4,Math.max(1,+$("prLines").value||1)),skip=$("prSkip").checked,H=[];let tot=0,pages=0;
+  for(const id of ids){const z=S.zById.get(id);if(!z)continue;const L=skip?z.L.filter(l=>!entryOf(l.b)):z.L;if(!L.length)continue;tot+=L.length;pages+=sheetPages(L,n).length;H.push(sheetHtml(z,L,n))}
   if(!H.length){toast(skip?"Every location in the ticked aisles is already entered.":"Tick at least one aisle to print.");return}
-  $("shTitle").textContent="Count sheets: "+cnt(H.length,"aisle")+", "+cnt(tot,"location");$("shBody").innerHTML=H.join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
+  $("shTitle").textContent="Count sheets: "+cnt(H.length,"aisle")+", "+cnt(tot,"location")+", "+cnt(pages,"page");$("shBody").innerHTML=H.join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
 $("prGo").addEventListener("click",()=>{if(S.canEdit)showSheets(S.zones.filter(z=>S.ticked.has(z.id)).map(z=>z.id))});
 $("prOne").addEventListener("click",()=>{if(S.canEdit)showSheets([S.zone])});
 $("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML=""});
