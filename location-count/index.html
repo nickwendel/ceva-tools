@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<title>Location Count</title>
+<link rel="icon" href="../assets/ceva-logo.svg" type="image/svg+xml">
+<style>
+/* Visual system shared with the other CEVA tools (matched to the Whitsett KPI dashboard): dark navy, card panels, CEVA red accent, system type.
+   Layout: header, KPI tiles, section tabs, filters, then card panels. Dark only. */
+:root{
+  --bg:#0a1626; --card:#122A47; --row:#0e2038; --line:#1f3d61; --line-light:#2a4a73;
+  --fg:#e7eef7; --muted:#93a8c4; --faint:#5f7796;
+  --accent:#e2231a; --good:#2fbf71; --warn:#e8a33d; --bad:#e2231a; --info:#3d9fe8; --purple:#a78bfa;
+  --s1:#e7eef7; --s2:#3d9fe8; --s3:#2fbf71; --s4:#5f7796; --s5:#a78bfa; --s6:#4fd0e0; --s7:#3a5273;
+  --radius:10px;
+  --f:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+body{min-height:100%;margin:0;color:var(--fg);font-family:var(--f);font-size:13.5px;line-height:1.45;-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1200px 600px at 10% -10%,#123156 0%,var(--bg) 55%) fixed,var(--bg)}
+[hidden]{display:none!important}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--info);outline-offset:2px}
+::-webkit-scrollbar{height:8px;width:8px}
+::-webkit-scrollbar-thumb{background:var(--line-light);border-radius:4px}
+.gut{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.btn{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;min-height:2.6rem;padding:0 .95rem;font:600 13px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:.45rem;white-space:nowrap;position:relative;transition:filter .15s,border-color .15s}
+.btn:hover{border-color:var(--accent);filter:brightness(1.08)}
+.btn.primary{background:var(--accent);border-color:transparent;color:#fff}
+.btn.ghost{background:transparent;color:var(--muted)}
+.btn.ghost:hover{color:var(--fg)}
+.btn:disabled,.btn.busy{opacity:.45;cursor:default;filter:none}
+.btn input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+.btn:focus-within{outline:2px solid var(--info);outline-offset:2px}
+.inp{width:100%;min-height:2.6rem;background:var(--bg);color:var(--fg);border:1px solid var(--line-light);border-radius:8px;padding:.5rem .75rem;font-size:14px;outline:none}
+.inp:focus{border-color:var(--accent)}
+.fld{display:flex;flex-direction:column;gap:.35rem;min-width:0}
+.fld>label{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.err{color:#f97066;font-weight:600;font-size:12px}
+
+/* sign-in gate */
+.gate{min-height:100vh;display:flex;align-items:center;justify-content:center;padding-block:2rem}
+.gate-card{width:100%;max-width:400px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:2.2rem 2.2rem 2rem;box-shadow:0 8px 40px rgba(0,0,0,.55);display:flex;flex-direction:column}
+.gate-head{display:flex;flex-direction:column;align-items:center;text-align:center;gap:.5rem;margin-bottom:1.4rem}
+.gate-head img{height:2.3rem;width:auto;display:block}
+.gate-site{font-size:12px;color:var(--faint);letter-spacing:.02em}
+.gate-body{display:flex;flex-direction:column;gap:.9rem}
+.gate-title{margin:0;font:700 20px/1.2 var(--f)}
+.gate-p{margin:0;color:var(--muted);line-height:1.5;font-size:12.5px}
+.gate-p b{color:var(--fg)}
+.gate form{display:flex;flex-direction:column;gap:.85rem}
+.gate .btn{width:100%;min-height:2.75rem;font-size:14px}
+.gate .btn.ghost{min-height:2.4rem;font-size:12.5px}
+.gate-alt{border-top:1px solid var(--line);padding-top:.85rem}
+
+/* app */
+.app{max-width:1500px;margin:0 auto;padding-bottom:3rem;font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:1.2em 1.6em;flex-wrap:wrap;padding-block:1.4em 1.1em;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:.9em;min-width:0}
+.logo-plate{height:2.6em;display:flex;align-items:center;flex:none}
+.logo-plate img{height:100%;width:auto;max-width:12em;object-fit:contain;display:block}
+.b-title{margin:0;font:700 1.35em/1.15 var(--f);letter-spacing:.2px}
+.status-line{display:flex;flex-wrap:wrap;align-items:center;gap:.3em 1em;margin-top:.45em;font-size:.85em;color:var(--faint)}
+.status-line b{color:var(--muted);font-weight:600}
+.dot{width:.6em;height:.6em;border-radius:50%;background:var(--warn);display:inline-block;margin-right:.4em}
+.dot.ok{background:var(--good)}.dot.bad{background:var(--bad)}
+.controls{display:flex;gap:.6em;align-items:center;flex-wrap:wrap}
+.b-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:.7em;margin:1.2em 0 0;padding:0}
+.b-stats>div{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);padding:1.1em 1.2em 1em;position:relative;overflow:hidden;margin:0}
+.b-stats>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--kpi,var(--line-light))}
+.b-stats>div:nth-child(1){--kpi:var(--accent)}.b-stats>div:nth-child(2){--kpi:var(--info)}.b-stats>div:nth-child(3){--kpi:var(--purple)}
+.b-stats>div:nth-child(5){--kpi:var(--good)}
+.b-stats dd{font-size:1.8em}
+.b-stats>div.warn{--kpi:var(--warn)}.b-stats>div.hot{--kpi:var(--bad)}
+.b-stats dt{font:700 .75em/1.2 var(--f);letter-spacing:.6px;text-transform:uppercase;color:var(--faint);white-space:nowrap}
+.b-stats dd{margin:.45em 0 0;font:800 2.1em/1 var(--f);font-variant-numeric:tabular-nums;white-space:nowrap}
+.b-stats .hot dd{color:#ff6b61}.b-stats .warn dd{color:var(--warn)}
+.bar{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1.2em 0 1em}
+.tab{background:transparent;border:1px solid var(--line-light);color:var(--muted);border-radius:2rem;min-height:2.3rem;padding:0 .9rem;font:600 13px/1 var(--f);cursor:pointer}
+.tab:hover{color:var(--fg)}
+.tab[aria-pressed="true"]{background:var(--accent);border-color:transparent;color:#fff}
+.msg{border:1px solid rgba(226,35,26,.5);color:#f97066;border-radius:8px;padding:.7rem 1rem;font-weight:600;margin-bottom:1em}
+.panels{display:flex;flex-direction:column;gap:1em}
+.b-panel{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);display:flex;flex-direction:column;min-width:0;padding:1em 1.1em .9em}
+.p-head{display:flex;align-items:baseline;flex-wrap:wrap;gap:.55em;padding-bottom:.6em;border-bottom:1px solid var(--line-light)}
+.p-head h2{margin:0;font:700 1.05em/1.2 var(--f)}
+.p-count{font:700 1.05em/1 var(--f);color:var(--muted);font-variant-numeric:tabular-nums}
+.p-page{margin-left:auto;font:600 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.p-body{padding-top:.7em}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:1em}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+th{font:700 .72em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint);text-align:right;padding:.5em .7em;white-space:nowrap;border-bottom:1px solid var(--line)}
+th.s{cursor:pointer}th.s:hover{color:var(--fg)}
+th:first-child,td:first-child,th.t,td.t{text-align:left}
+td{padding:.5em .7em;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:0}
+td.n{font-weight:700}
+tr.click{cursor:pointer}tr.click:hover td{background:var(--row)}tr.sel td{background:rgba(61,159,232,.14)}
+tr.tot td{font-weight:700;border-top:1px solid var(--line-light)}
+tr.hot td{background:rgba(226,35,26,.1)}
+.meter{display:inline-block;height:.4em;background:var(--info);vertical-align:middle;margin-right:.5em;border-radius:2px;opacity:.7}
+.pill{display:inline-block;padding:.2em .55em;border-radius:5px;font:700 .85em/1 var(--f);background:var(--row);color:var(--muted);border:1px solid var(--line-light)}
+.pill.p1{background:rgba(226,35,26,.16);color:#ff6b61;border-color:rgba(226,35,26,.5)}
+.pill.p2{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.legend{display:flex;flex-wrap:wrap;gap:.5em 1.2em;margin-top:.5em}
+.legend span{display:inline-flex;align-items:center;gap:.4em;font:600 .78em/1 var(--f);color:var(--muted)}
+.legend i{display:inline-block;width:.9em;height:.7em;border-radius:2px}
+svg text{font-family:var(--f);font-size:11px;fill:var(--muted)}svg .tl{fill:var(--fg);font-weight:700;paint-order:stroke;stroke:var(--card);stroke-width:3px;stroke-linejoin:round}
+.empty{border:1px dashed var(--line-light);border-radius:var(--radius);padding:1.2em;color:var(--muted);display:flex;flex-direction:column;gap:.35em}
+.empty strong{font:700 1.05em/1.2 var(--f);color:var(--fg)}
+.empty span{line-height:1.5;max-width:75ch}
+.ag{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:.6em;margin-bottom:.8em}
+.ag>div{background:var(--row);border:1px solid var(--line);border-radius:8px;padding:.7em .9em;position:relative;overflow:hidden}
+.ag>div::before{content:"";position:absolute;top:0;left:0;width:3px;height:100%;background:var(--line-light)}
+.ag>div.ok::before{background:var(--good)}.ag>div.p2::before{background:var(--warn)}.ag>div.p1::before{background:var(--bad)}
+.ag .k{font:700 .72em/1.2 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.ag .v{font:800 1.7em/1 var(--f);font-variant-numeric:tabular-nums;margin-top:.3em}
+.ag .b{height:.35em;background:var(--line);border-radius:2px;margin-top:.55em;overflow:hidden}.ag .b i{display:block;height:100%;background:var(--muted)}
+.note{color:var(--faint);font-size:.88em;line-height:1.5;max-width:120ch;margin-top:1.2em;border-top:1px solid var(--line);padding-top:1em}
+.drop{outline:2px dashed var(--info);outline-offset:-6px}
+.views{display:flex;gap:.4em;flex-wrap:wrap}
+.view{background:var(--card);border:1px solid var(--line-light);color:var(--muted);border-radius:8px;min-height:2.6rem;padding:0 1rem;font:700 13.5px/1 var(--f);cursor:pointer;display:inline-flex;align-items:center;gap:.5em}
+.view:hover{color:var(--fg)}
+.view[aria-selected="true"]{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.view .n{font:700 .85em/1 var(--f);background:var(--row);color:var(--fg);border-radius:1rem;padding:.25em .55em;font-variant-numeric:tabular-nums}
+.view[aria-selected="true"] .n{background:var(--bg)}
+.navrow{display:flex;flex-wrap:wrap;gap:.7em 1em;align-items:center;justify-content:space-between;margin-top:1.2em}
+.range{display:flex;flex-wrap:wrap;gap:.5em;align-items:center}
+.segm{display:flex;background:var(--card);border:1px solid var(--line-light);border-radius:8px;padding:3px;gap:2px}
+.segm button{background:transparent;border:0;border-radius:6px;min-height:2.1rem;padding:0 .8rem;font:600 13px/1 var(--f);color:var(--muted);cursor:pointer}
+.segm button:hover{color:var(--fg)}
+.segm button[aria-pressed="true"]{background:var(--accent);color:#fff}
+.dayinp{background:var(--card);border:1px solid var(--line-light);border-radius:8px;min-height:2.5rem;padding:0 .6rem;font:600 13px/1 var(--f);color:var(--fg)}
+.dayinp.on{border-color:var(--accent)}
+.grid4{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,460px),1fr));gap:1em}
+.trbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;justify-content:space-between}
+.cap{display:flex;flex-wrap:wrap;gap:.3em 1.3em;margin-top:.5em;font:600 .82em/1.35 var(--f);color:var(--muted)}
+.cap b{color:var(--fg)}
+.cap i{display:inline-block;width:1.5em;height:0;border-top:2px dashed var(--warn);vertical-align:middle;margin-right:.45em}
+.cap i.t{border-top:3px solid var(--accent)}
+.cap i.c{border-top:2px dotted var(--info)}
+.linkbtn{background:none;border:0;padding:0;color:var(--info);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline}
+.toast{position:fixed;left:50%;bottom:calc(1.2rem + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;background:var(--card);color:var(--fg);border:1px solid var(--line-light);padding:.75rem 1.1rem;border-radius:8px;font:600 13px/1.35 var(--f);box-shadow:0 8px 24px rgba(0,0,0,.45);max-width:calc(100% - 32px)}
+/* cycle count requests */
+.tools{display:flex;flex-wrap:wrap;gap:.6em;align-items:center;margin:1em 0 .8em}
+.tools .inp{max-width:20rem;min-height:2.4rem}
+.tools select.inp{max-width:14rem;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:.4em}
+select.inp{appearance:auto}
+#tReq td{white-space:normal;text-align:left;vertical-align:top}
+#tReq th{text-align:left}
+#tReq td.c,#tReq th.c{text-align:center;white-space:nowrap}
+#tReq td.what{min-width:12em;max-width:22em}
+#tReq td.what b{display:block;font-weight:700}
+#tReq td.what span,#tReq td.who span{display:block;color:var(--muted);font-size:.9em;margin-top:.15em}
+#tReq td.res{min-width:10em}
+tr.done td{opacity:.6}
+td.late{color:#ff6b61;font-weight:700}td.soon{color:var(--warn);font-weight:700}
+.good{color:var(--good);font-weight:700}.bad{color:#ff6b61;font-weight:700}.wait{color:var(--faint)}
+.pill.st-rq{color:var(--fg)}
+.pill.st-sc{background:rgba(61,159,232,.16);color:var(--info);border-color:rgba(61,159,232,.5)}
+.pill.st-cn{background:rgba(232,163,61,.16);color:var(--warn);border-color:rgba(232,163,61,.5)}
+.pill.st-cl{background:rgba(47,191,113,.14);color:var(--good);border-color:rgba(47,191,113,.45)}
+.pill.st-ca{color:var(--faint)}
+.pri-Urgent{color:#ff6b61;font-weight:700}.pri-High{color:var(--warn);font-weight:700}
+dialog{background:var(--card);color:var(--fg);border:1px solid var(--line-light);border-radius:14px;padding:0;width:min(720px,calc(100% - 32px));max-height:calc(100% - 32px);box-shadow:0 12px 48px rgba(0,0,0,.6)}
+dialog.sm{width:min(520px,calc(100% - 32px))}
+dialog::backdrop{background:rgba(5,12,24,.7)}
+.dlg{padding:1.4rem 1.5rem 1.3rem;display:flex;flex-direction:column;gap:.9rem}
+.dlg h2{margin:0;font:700 1.15em/1.25 var(--f);display:flex;flex-wrap:wrap;gap:.6em;align-items:center}
+.dlg h3{margin:.3em 0 0;font:700 .78em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.dlg textarea.inp{min-height:4.2rem;resize:vertical;font-family:var(--f)}
+.dlg .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));gap:.8em}
+.dlg .row{display:flex;gap:.6em;justify-content:flex-end;flex-wrap:wrap}
+.dlg .segm{flex-wrap:wrap}
+.dlg .who{font-size:.85em;color:var(--faint)}
+.dlg .hist{border-top:1px solid var(--line);padding-top:.7em;display:flex;flex-direction:column;gap:.4em;max-height:9em;overflow:auto}
+.dlg .hist div{font-size:.9em}.dlg .hist b{color:var(--muted);font-weight:600;margin-right:.5em}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));gap:.7em 1em;margin:0}
+.facts div{min-width:0}
+.facts dt{font:600 10.5px/1 var(--f);letter-spacing:.5px;text-transform:uppercase;color:var(--faint)}
+.facts dd{margin:.3em 0 0;font-weight:600;overflow-wrap:anywhere;white-space:pre-line}
+.facts .wide{grid-column:1/-1}
+.ln{display:grid;grid-template-columns:1fr 1fr auto;gap:.5em;align-items:center}
+.ln .btn{min-height:2.6rem;padding:0 .7rem}
+.ln.loc{grid-template-columns:1fr auto}
+.rng{display:grid;grid-template-columns:1fr 1fr auto;gap:.5em;align-items:center;margin-top:.5em}
+#dLines tr.fr td{border-bottom:0;padding-top:.2em;padding-bottom:.2em}
+#dLines tr.fo td{text-align:left;white-space:normal}
+#dLines tr.fo div{display:flex;flex-wrap:wrap;gap:.4em 1.4em;align-items:center}
+#nLines{display:flex;flex-direction:column;gap:.45em;max-height:17em;overflow:auto;padding-right:2px}
+#dLines td,#dLines th{text-align:right;white-space:nowrap}
+#dLines td.t,#dLines th.t{text-align:left}
+#dLines{table-layout:fixed}
+#dLines th:first-child{width:34%}
+#dLines td,#dLines th{padding:.35em .4em;overflow-wrap:anywhere}
+#dLines td.t{white-space:normal}
+#dLines .inp{width:100%;max-width:6.5em;min-width:0;min-height:2.1rem;padding:.25rem .45rem;text-align:right;-moz-appearance:textfield}
+#dLines .inp.xb{max-width:none;text-align:left}
+#dLines .inp::-webkit-outer-spin-button,#dLines .inp::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+#dLines small{display:block;color:var(--faint);font-size:.82em;font-weight:600}#dLines small.w{color:var(--warn)}
+#dLines tr.lh td{text-align:left;white-space:normal;background:var(--row);border-top:1px solid var(--line-light);padding:.5em .6em}
+#dLines tr.lh div{display:flex;flex-wrap:wrap;gap:.3em 1em;justify-content:space-between;align-items:center}
+#dLines .oks{display:flex;flex-wrap:wrap;gap:.3em 1em}
+#dLines .okl{display:inline-flex;align-items:center;gap:.4em;font:600 .85em/1 var(--f);color:var(--muted);white-space:nowrap}
+#dLines tr.xr td{border-bottom:0}
+.warnc{color:var(--warn);font-weight:700}
+@media(max-width:560px){.dlg{padding:1.1rem .8rem 1rem}#dLines td,#dLines th{padding:.3em .2em}#dLines th{white-space:normal;font-size:.62em;letter-spacing:0}#dLines th:first-child{width:30%}#dLines .inp{padding:.25rem .3rem}}
+.dlg .row .btn{min-height:2.4rem;padding:0 .8rem}
+.tag{font:600 .78em/1 var(--f);color:var(--faint)}
+.tag.w{color:var(--warn)}
+.dup{border:1px solid rgba(232,163,61,.5);color:var(--warn);border-radius:8px;padding:.6rem .8rem;font-weight:600;font-size:12.5px;line-height:1.5;white-space:pre-line}
+#nMsg{min-height:5.2rem}
+.cust{height:1.7em;width:auto;border-radius:3px;display:block;flex:none}
+#dLines input[type=checkbox],.okbox{width:1.25rem;height:1.25rem;accent-color:var(--good);cursor:pointer}
+#dLines input[type=checkbox]:disabled{cursor:default;opacity:.55}
+td.okc span{display:block;white-space:nowrap}td.okc .all{color:var(--good);font-weight:700}
+/* count sheet: a white page shown over the tool, and the only thing that prints */
+#sheet{position:fixed;inset:0;z-index:50;overflow:auto;background:#fff;color:#000;font:12px/1.35 Arial,Helvetica,sans-serif;color-scheme:light}
+#sheet .bar{position:sticky;top:0;display:flex;gap:.6rem;align-items:center;padding:.6rem 1rem;background:#021D49;color:#fff;z-index:1}
+#sheet .bar span{margin-right:auto;font-weight:700}
+#sheet .bar .btn{background:#fff;color:#021D49;border-color:#fff}#sheet .bar .btn.primary{background:#e2231a;color:#fff;border-color:#e2231a}
+.sh{max-width:10.2in;margin:0 auto;padding:.35in .4in .5in;page-break-after:always;break-after:page}
+.sh:last-child{page-break-after:auto;break-after:auto}
+.sh-top{display:flex;justify-content:space-between;align-items:center;gap:1rem}
+.sh-top img{height:.42in;width:auto}.sh-top img.c{height:.5in}
+.sh h1{margin:.18in 0 0;font:700 17pt/1.1 Arial,Helvetica,sans-serif;color:#FF0000;text-transform:uppercase;letter-spacing:.3px}
+.sh .band{height:4px;margin:.07in 0 .14in;background:linear-gradient(90deg,#FF0000 0 66.6%,#021D49 66.6%)}
+.sh dl{display:grid;grid-template-columns:repeat(4,1fr);gap:.06in .2in;margin:0 0 .12in}
+.sh dt{font:700 7.5pt/1.2 Arial;text-transform:uppercase;color:#666;letter-spacing:.4px}.sh dd{margin:1px 0 0;font-weight:700;font-size:10.5pt;overflow-wrap:anywhere}
+.sh dl .wide{grid-column:1/-1}.sh dl .wide dd{font-weight:400;white-space:pre-line}
+.sh h2{margin:.16in 0 .05in;font:700 11pt/1.2 Arial;color:#021D49;display:flex;justify-content:space-between;gap:1rem;align-items:baseline;page-break-after:avoid}
+.sh h2 small{font:400 9pt Arial;color:#000;white-space:nowrap}
+.sh table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.sh th,.sh td{border:1px solid #666;padding:.07in .08in;text-align:left;color:#000;font:10pt/1.25 Arial;white-space:normal;background:#fff}
+.sh th{background:#021D49;color:#fff;font:700 8pt/1.2 Arial;text-transform:uppercase;letter-spacing:.3px;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+.sh td.w{width:1.05in}.sh td.nt{width:1.9in}.sh td.b{font-weight:700;white-space:nowrap}.sh td small{display:block;color:#444;font-size:8pt}
+.sh tr{page-break-inside:avoid}
+.sh td.lb{width:1.75in;font:700 13pt/1.2 Arial;vertical-align:top}.sh td.lb small{font-weight:400;margin-top:.04in}.sh td.lb .em{margin-top:.12in;font:400 9pt Arial}.sh td.lb .bx{margin-left:0}
+.sh td.wr{padding:0 .08in .06in;vertical-align:top}.sh td.wq{width:1.2in}.sh td.wn{width:1.7in}
+.sh .wl{height:.3in;border-bottom:1px solid #999}
+.sh tbody tr:last-child td{border-bottom:1px solid #666}
+.sh .bx{display:inline-block;width:.16in;height:.16in;border:1.5px solid #000;vertical-align:-.03in;margin:0 .05in 0 .18in}
+.sh .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:.3in;margin-top:.35in;page-break-inside:avoid}
+.sh .sign div{border-top:1px solid #000;padding-top:3px;font:8pt Arial;color:#444}
+.sh .foot{margin-top:.15in;font:8pt Arial;color:#666}
+@media print{
+  @page{size:letter portrait;margin:.35in}
+  body{background:#fff!important}
+  body>*:not(#sheet){display:none!important}
+  #sheet{position:static;overflow:visible}#sheet .bar{display:none}
+  .sh{padding:0;max-width:none}
+}
+
+/* location count */
+.pb{display:inline-block;width:9em;height:.5em;background:var(--line);border-radius:3px;overflow:hidden;vertical-align:middle;margin-right:.6em}.pb i{display:block;height:100%;background:var(--good)}
+tr.grp td{text-align:left;background:var(--row);color:var(--faint);font:700 .75em/1 var(--f);letter-spacing:.5px;text-transform:uppercase;padding:.8em .7em}
+th.c,td.c{text-align:center}
+td.wrap{white-space:normal}td small{display:block;color:var(--faint);font-size:.85em;font-weight:600}
+.prbar{display:flex;flex-wrap:wrap;gap:.6em 1em;align-items:center;margin:0 0 .9em;color:var(--muted);font-weight:600}
+.prbar select.inp{width:auto;min-height:2.4rem}.prbar label{display:inline-flex;align-items:center;gap:.45em}
+.ln.fr{grid-template-columns:1fr 9em}
+#dRows{display:flex;flex-direction:column;gap:.45em}
+#dRes td,#dRes th{padding:.4em .5em}
+.sh td.lb{width:1.75in;font:700 13pt/1.2 Arial;vertical-align:top}.sh td.lb small{font-weight:400;margin-top:.04in}.sh td.lb .em{margin-top:.1in;font:400 9pt Arial}.sh td.lb .bx{margin-left:0}
+.sh td.lb.one{font-size:11pt}.sh td.lb.one .em{display:inline-block;margin:0 0 0 .12in}
+.sh td.wr{padding:0 .08in .06in;vertical-align:top}.sh td.wq{width:1.2in}.sh td.wn{width:1.7in}
+.sh .wl{height:.3in;border-bottom:1px solid #999}
+.sh dl .sg dd{border-bottom:1px solid #000;height:.26in}
+.sh thead{display:table-header-group}
+</style>
+</head>
+<body>
+<noscript><p style="padding:1rem">This tool needs JavaScript turned on.</p></noscript>
+
+<!-- SIGN-IN GATE -->
+<section id="gate" class="gate gut" aria-label="Sign in">
+  <div class="gate-card">
+    <div class="gate-head"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"><div class="gate-site">Location count</div></div>
+    <div class="gate-body">
+      <h1 class="gate-title">Sign in</h1>
+      <p class="gate-p" id="gateWait">Connecting…</p>
+      <p class="gate-p" id="gateSetup" hidden>This tool isn’t connected to its database yet. Add the Firebase web config to <code>location-count/firebase-config.js</code> in the repository.</p>
+      <form id="gateLogin" novalidate hidden>
+        <p class="gate-p">Sign in with the same account you use on the other CEVA tools.</p>
+        <div class="fld"><label for="lEmail">Email</label><input class="inp" id="lEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="lPass">Password</label><input class="inp" id="lPass" type="password" autocomplete="current-password"></div>
+        <div class="err" id="lErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="lGo">Sign in</button>
+        <button class="btn ghost" type="button" id="lForgot">Forgot password? Email me a reset link</button>
+        <div class="gate-alt"><button class="btn" type="button" id="lRequest">New here? Request access</button></div>
+      </form>
+      <form id="gateRequest" novalidate hidden>
+        <p class="gate-p">Tell us who you are and create a password. An admin approves requests, and you’re let in automatically once approved.</p>
+        <div class="fld"><label for="qName">Your name</label><input class="inp" id="qName" maxlength="40" autocomplete="name"></div>
+        <div class="fld"><label for="qEmail">Work email</label><input class="inp" id="qEmail" type="email" autocomplete="username" inputmode="email"></div>
+        <div class="fld"><label for="qPass">Create a password (8+ characters)</label><input class="inp" id="qPass" type="password" autocomplete="new-password" minlength="8"></div>
+        <div class="fld"><label for="qNote">Role or site (optional)</label><input class="inp" id="qNote" maxlength="120" autocomplete="off"></div>
+        <div class="err" id="qErr" role="alert" hidden></div>
+        <button class="btn primary" type="submit" id="qGo">Send request</button>
+        <button class="btn ghost" type="button" id="qBack">Back to sign in</button>
+      </form>
+      <div id="gateDenied" hidden>
+        <p class="gate-p" id="dPending" hidden><b>Request sent.</b> Signed in as <b id="dEmailP"></b>, waiting for an admin to approve. Keep this page open or come back later; it opens on its own once approved.</p>
+        <div id="dNone" hidden>
+          <p class="gate-p">Signed in as <b id="dEmail"></b>, but this account hasn’t been added to the tools yet. Ask for access and an admin will approve it.</p>
+          <form id="dRequest" novalidate style="margin-top:.7rem">
+            <div class="fld"><label for="dName">Your name</label><input class="inp" id="dName" maxlength="40" autocomplete="name"></div>
+            <div class="fld"><label for="dNote">Role or site (optional)</label><input class="inp" id="dNote" maxlength="120" autocomplete="off"></div>
+            <div class="err" id="dReqErr" role="alert" hidden></div>
+            <button class="btn primary" type="submit" id="dReqGo">Request access</button>
+          </form>
+        </div>
+        <button type="button" class="btn ghost" id="dOut" style="margin-top:.7rem">Sign out</button>
+      </div>
+    </div>
+  </div>
+</section>
+
+
+
+<!-- TOOL -->
+<div id="app" class="app gut" hidden>
+  <header class="top">
+    <div class="brand">
+      <div class="logo-plate"><img src="../assets/ceva-logo-whitered.png" alt="CEVA Logistics"></div>
+      <div><h1 class="b-title">Location count</h1><div class="status-line" id="status"></div></div>
+      <img class="cust" src="../assets/lenovo-logo.png" alt="Lenovo">
+    </div>
+    <div class="controls">
+      <button type="button" class="btn" id="resetBtn" hidden>Start over</button>
+      <button type="button" class="btn" id="xlsBtn" hidden>Export Excel</button>
+      <button type="button" class="btn ghost" id="signOut">Sign out</button>
+    </div>
+  </header>
+  <dl class="b-stats" id="stats"></dl>
+  <div class="msg" id="msg" hidden style="margin-top:1em"></div>
+  <div class="navrow"><div class="views" id="views" role="tablist"><button type="button" class="view" data-v="aisles" role="tab">Aisles</button><button type="button" class="view" data-v="locs" role="tab">Locations</button><button type="button" class="view" data-v="issues" role="tab">Issues</button></div></div>
+  <div id="noData" class="empty" style="margin-top:1em" hidden></div>
+  <section class="b-panel" id="v_aisles" style="margin-top:1em" hidden><header class="p-head"><h2>Aisles</h2><span class="p-count" id="cA"></span><span class="p-page">Select an aisle to see its locations</span></header>
+    <div class="p-body"><div class="prbar" id="prBar" hidden><span id="prN"></span>
+        <label>Lines per location <select class="inp" id="prLines" aria-label="Lines to write on per location"><option>1</option><option selected>2</option><option>3</option><option>4</option></select></label>
+        <label><input type="checkbox" class="okbox" id="prSkip">Leave out locations already entered</label>
+        <button type="button" class="btn primary" id="prGo">Count sheets</button></div>
+      <div class="scroll"><table id="tA"></table></div></div></section>
+  <section class="b-panel" id="v_locs" style="margin-top:1em" hidden><header class="p-head"><h2>Locations</h2><span class="p-count" id="cL"></span><span class="p-page" id="lHint"></span></header>
+    <div class="p-body"><div class="tools" style="margin-top:0"><select class="inp" id="zSel" aria-label="Aisle"></select><input class="inp" id="q" type="search" placeholder="Storage bin or part number found" aria-label="Search this aisle. Type a whole storage bin and press Enter to open it"><div class="chips" id="fChips" role="group" aria-label="Filter"></div><button type="button" class="btn" id="prOne" hidden>Count sheet for this aisle</button></div>
+      <div class="scroll"><table id="tL"></table><div id="noL" class="empty" hidden></div></div></div></section>
+  <section class="b-panel" id="v_issues" style="margin-top:1em" hidden><header class="p-head"><h2>Issues</h2><span class="p-count" id="cI"></span><span class="p-page">What was found against the system</span></header>
+    <div class="p-body"><div class="tools" style="margin-top:0"><input class="inp" id="iq" type="search" placeholder="Search storage bin, part number or issue" aria-label="Search the issues"></div>
+      <div class="scroll"><table id="tI"></table><div id="noI" class="empty" hidden></div></div></div></section>
+  <div class="note" id="note"></div>
+</div>
+
+<dialog id="dlg" aria-labelledby="dTitle"><form class="dlg" id="dForm" novalidate>
+  <h2 id="dTitle"></h2>
+  <dl class="facts" id="dFacts"></dl>
+  <div id="dEntry" hidden style="display:flex;flex-direction:column;gap:.7rem">
+    <h3>What was found in the location</h3>
+    <div id="dRows"></div>
+    <div style="display:flex;flex-wrap:wrap;gap:.5em 1.4em;align-items:center"><button type="button" class="linkbtn" id="dMore">Add another part number</button><label class="okl" style="display:inline-flex;align-items:center;gap:.45em;font-weight:600;color:var(--muted)"><input type="checkbox" class="okbox" id="dEmpty">Nothing in the location</label></div>
+    <p class="gate-p" id="dBlind" hidden>The system quantities show once the location is saved.</p>
+  </div>
+  <h3 id="dResH" hidden>Against the system</h3>
+  <div class="scroll" id="dResW" hidden><table id="dRes"></table></div>
+  <div class="err" id="dErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" type="button" id="dClear" hidden style="margin-right:auto">Clear this entry</button><button class="btn ghost" type="button" id="dClose">Close window</button><button class="btn" type="button" id="dSave" hidden>Save</button><button class="btn primary" type="submit" id="dNext" hidden>Save and next location</button></div>
+</form></dialog>
+
+<dialog id="rs" class="sm" aria-labelledby="rTitle"><form method="dialog" class="dlg">
+  <h2 id="rTitle">Start over</h2>
+  <p class="gate-p">This removes every entry, so all locations are to count again. Export the Excel workbook first if you want to keep the results. It cannot be undone.</p>
+  <div class="fld"><label for="rWord">Type CLEAR to confirm</label><input class="inp" id="rWord" maxlength="10" autocomplete="off"></div>
+  <div class="err" id="rErr" role="alert" hidden></div>
+  <div class="row"><button class="btn ghost" value="cancel" type="submit" formnovalidate>Close</button><button class="btn primary" type="button" id="rGo">Remove every entry</button></div>
+</form></dialog>
+<div id="sheet" hidden><div class="bar"><span id="shTitle"></span><button type="button" class="btn primary" id="shPrint">Print</button><button type="button" class="btn" id="shBack">Back to the tool</button></div><div id="shBody"></div></div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script src="firebase-config.js"></script>
+<script src="../assets/access.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script type="module">
+const FB='https://www.gstatic.com/firebasejs/10.14.1/';
+const ROLE_LABEL={viewer:'Viewer',supervisor:'Supervisor',user:'User',admin:'Admin'};
+const S={wh:undefined,whMeta:null,stock:undefined,smeta:null,docs:null,zones:[],zById:new Map(),binZone:new Map(),view:"aisles",zone:"",f:"all",q:"",iq:"",ticked:new Set(),cur:null,
+  fb:null,authUser:null,role:null,level:"",myName:"",canEdit:false,isAdmin:false,pendingReq:null,unsubs:[]};
+const $=id=>document.getElementById(id),p2=n=>String(n).padStart(2,"0");
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const str=(v,n)=>typeof v==="string"?v.trim().slice(0,n||200):"";
+const norm=s=>String(s==null?"":s).toLowerCase().replace(/\s+/g," ").trim();
+const up=s=>String(s==null?"":s).trim().toUpperCase();
+const todayIso=()=>{const d=new Date();return d.getFullYear()+"-"+p2(d.getMonth()+1)+"-"+p2(d.getDate())};
+const when=ms=>ms?new Date(ms).toLocaleString("en-US",{month:"numeric",day:"numeric",year:"numeric",hour:"numeric",minute:"2-digit"}):"";
+const mdy=ms=>{if(!ms)return "";const d=new Date(ms);return p2(d.getMonth()+1)+"/"+p2(d.getDate())+"/"+d.getFullYear()};
+const r3=n=>Math.round(n*1000)/1000;
+const nf=n=>(+n||0).toLocaleString("en-US",{maximumFractionDigits:3});
+const sgn=n=>(n>0?"+":n<0?"−":"")+nf(Math.abs(n));
+const cnt=(n,w)=>nf(n)+" "+w+(n===1?"":"s");
+let toastT;function toast(t,keep){const e=$("toast");e.textContent=t;e.hidden=false;clearTimeout(toastT);if(!keep)toastT=setTimeout(()=>e.hidden=true,6000)}
+const saveErr=e=>CevaAccess.isQuota(e)?CevaAccess.QUOTA:e&&e.code==="permission-denied"?"Firebase refused the change. Your user group may not be allowed to do this, or the latest security rules have not been published yet.":"Couldn’t save. Check the connection and try again.";
+
+/* ---------- shared data ----------
+   invview/bins    the newest SAP storage bin export (the Inventory view's copy): every warehouse location.
+   invview/stock   the newest SAP stock export: what the system shows in each location.
+   loccount/{zone} what was found, one document per aisle: bins is a map of storage bin -> {t: when, w: who entered it,
+                   f: [[part number, quantity found], ...], s: [[part number, system quantity], ...]}. s is the system side
+                   as it stood when the location was entered, so a later stock export does not change a result.
+   The count sheet lists locations and nothing else. The counter writes down every part number in the location and its
+   quantity; that is typed in here and compared with s. */
+function startData(){
+  const {Fs,fs}=S.fb;
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","bins"),snap=>{const d=snap.exists()?snap.data():null;S.whMeta=d;S.wh=d?indexBins(d):false;plan();render()},()=>{S.wh=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.doc(fs,"invview","stock"),snap=>{const d=snap.exists()?snap.data():null;S.smeta=d;S.stock=d?indexStock(d):false;render()},()=>{S.stock=null;render()}));
+  S.unsubs.push(Fs.onSnapshot(Fs.collection(fs,"loccount"),snap=>{const m=new Map();snap.docs.forEach(x=>{const d=x.data()||{};m.set(x.id,d.bins&&typeof d.bins==="object"?d.bins:{})});S.docs=m;S.loadErr=false;render()},e=>{S.docs=S.docs||new Map();S.loadErr=true;S.quota=CevaAccess.isQuota(e);render()}));
+}
+function stopData(){S.unsubs.forEach(u=>{try{u()}catch(_){}});S.unsubs=[];S.docs=null;S.wh=undefined;S.stock=undefined;S.whMeta=S.smeta=null;S.zones=[];S.zById.clear();S.binZone.clear()}
+/* The stock lines [bin, product index, stock type, HU, quantity, ...] as bin -> (part number -> quantity), part number ->
+   (bin -> quantity) and part number -> description. Stock types and handling units are added together. */
+function indexStock(d){
+  let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.lines)||!Array.isArray(j.prods))return null;
+  const byProd=new Map(),byBin=new Map(),desc=new Map(),add=(m,k,k2,q)=>{let x=m.get(k);if(!x){x=new Map();m.set(k,x)}x.set(k2,r3((x.get(k2)||0)+q))};
+  for(const l of j.lines){const pr=j.prods[l[1]]||["",""],p=up(pr[0]),b=up(l[0]),q=+l[4]||0;if(!p||!b)continue;add(byProd,p,b,q);add(byBin,b,p,q);if(pr[1])desc.set(p,String(pr[1]))}
+  return {byProd,byBin,desc}}
+/* The storage bin export [bin, storage type, HUs, flags, ...] as bin -> {t: storage type, blk}. */
+function indexBins(d){let j=null;try{j=JSON.parse(d.rows)}catch(_){}if(!j||!Array.isArray(j.bins))return null;
+  const m=new Map();for(const r of j.bins){const b=up(r[0]);if(b)m.set(b,{t:String(r[1]||""),blk:!!((r[3]|0)&6)})}return m}
+
+/* ---------- every location, by aisle ----------
+   A rack location is aisle-bay-level and position (06-12-C2, HVP1-02-A2); its zone is the aisle. Anything else (docks,
+   staging, system locations) is grouped by SAP storage type as "Other". Those, and aisles 50 and up, are not physical
+   locations: they are listed last and left out of the totals at the top, but can still be printed and entered. */
+const RACK=/^([A-Z0-9]+)-(\d+)-([A-Z]+)(\d+)$/;
+function plan(){S.zones=[];S.zById.clear();S.binZone.clear();if(!S.wh)return;
+  for(const [b,w] of S.wh){const m=RACK.exec(b);let id,name,k,phys=false;
+    if(m){const n=/^\d+$/.test(m[1]);id="A"+m[1];name=n?"Aisle "+m[1]:m[1];k=n?"0"+m[1].padStart(6,"0"):"1"+m[1];phys=!(n&&+m[1]>=50)}
+    else{id="T"+(w.t||"none");name="Other, type "+(w.t||"none");k="2"+w.t}
+    let z=S.zById.get(id);if(!z){z={id,name,k,phys,rack:!!m,L:[]};S.zById.set(id,z)}
+    z.L.push(m?{b,t:w.t,blk:w.blk,bay:+m[2],lv:m[3],pos:+m[4]}:{b,t:w.t,blk:w.blk});S.binZone.set(b,id)}
+  S.zones=[...S.zById.values()].sort((a,b)=>(b.phys-a.phys)||(a.k<b.k?-1:a.k>b.k?1:0));
+  for(const z of S.zones)z.L.sort(z.rack?(a,b)=>a.bay-b.bay||(a.lv<b.lv?-1:a.lv>b.lv?1:0)||a.pos-b.pos:(a,b)=>a.b<b.b?-1:1);
+  if(!S.zById.has(S.zone))S.zone=S.zones.length?S.zones[0].id:""}
+const entryOf=b=>{const d=S.docs&&S.docs.get(S.binZone.get(b));return d&&d[b]&&typeof d[b]==="object"?d[b]:null};
+const pairs=a=>Array.isArray(a)?a.filter(x=>x&&x.p).map(x=>[String(x.p),+x.q||0]):[];
+/* an entered location against the system: one row per part number on either side */
+function compare(e){const M=new Map();
+  for(const [p,q] of pairs(e.s))M.set(p,{p,sys:q,cnt:0});
+  for(const [p,q] of pairs(e.f)){const x=M.get(p);if(x)x.cnt=r3(x.cnt+q);else M.set(p,{p,sys:0,cnt:q})}
+  return [...M.values()].sort((a,b)=>a.p<b.p?-1:1).map(x=>{x.diff=r3(x.cnt-x.sys);x.issue=!x.diff?"":!x.sys?"Not in the system here":!x.cnt?"Not found in the location":"Quantity differs";return x})}
+const issuesOf=e=>compare(e).filter(x=>x.diff);
+/* where the system does show a part number that was found somewhere it should not be */
+const whereSys=p=>{if(!S.stock||!p)return "";const m=S.stock.byProd.get(p);if(!m||!m.size)return "Not in the stock export at all";const B=[...m.keys()].sort();return "System has it in "+B.slice(0,3).join(", ")+(B.length>3?" and "+(B.length-3)+" more":"")};
+function zoneStat(z){let ent=0,bad=0,iss=0;for(const l of z.L){const e=entryOf(l.b);if(!e)continue;ent++;const n=issuesOf(e).length;if(n){bad++;iss+=n}}return {n:z.L.length,ent,left:z.L.length-ent,bad,iss}}
+
+/* ---------- screen ---------- */
+function render(){
+  if(!S.role)return;
+  const ready=!!S.wh&&!!S.docs,ed=S.canEdit;let last=0;
+  if(S.docs)for(const d of S.docs.values())for(const b in d)if(d[b]&&d[b].t>last)last=d[b].t;
+  $("status").innerHTML=[`<span><span class="dot ${S.docs&&!S.loadErr?"ok":S.loadErr?"bad":""}"></span>${S.loadErr?"Not connected":S.docs?"Live":"Loading…"}</span>`,
+    last?`<span>Last entry <b>${esc(when(last))}</b></span>`:"",
+    `<span>Signed in as <b>${esc(S.myName||(S.authUser&&S.authUser.email)||"")}</b> · ${esc(S.who||ROLE_LABEL[S.role])}</span>`].join("");
+  $("msg").hidden=!S.loadErr;if(S.loadErr)$("msg").textContent=S.quota?CevaAccess.QUOTA:"The counts could not be read. If this tool was just added, the latest security rules may not be published yet, or your user group has no access to it.";
+  const ST=S.zones.map(z=>[z,zoneStat(z)]),T=ST.filter(x=>x[0].phys).reduce((t,x)=>{for(const k in x[1])t[k]+=x[1][k];return t},{n:0,ent:0,left:0,bad:0,iss:0});
+  $("stats").innerHTML=[["Locations",ready?nf(T.n):"–",""],["Entered",ready?nf(T.ent):"–",""],["To count",ready?nf(T.left):"–",""],["Complete",ready&&T.n?Math.floor(T.ent/T.n*100)+"%":"–",""],["Locations with issues",ready?nf(T.bad):"–",T.bad?"hot":""],["Issues",ready?nf(T.iss):"–",T.iss?"warn":""]]
+    .map(t=>`<div class="${t[2]}"><dt>${t[0]}</dt><dd>${t[1]}</dd></div>`).join("");
+  $("views").querySelectorAll("button").forEach(b=>b.setAttribute("aria-selected",b.dataset.v===S.view));
+  $("xlsBtn").hidden=!ed||!ready;$("resetBtn").hidden=!S.isAdmin;
+  for(const v of ["aisles","locs","issues"])$("v_"+v).hidden=S.view!==v||!ready;
+  $("noData").hidden=ready;
+  if(!ready){$("noData").innerHTML=S.wh===undefined||!S.docs?"<strong>Loading…</strong>":S.wh===null?"<strong>The locations could not be read</strong><span>Your user group may not be allowed to read the storage bin export yet. Ask an admin to publish the latest security rules.</span>"
+      :"<strong>No storage bin export is loaded</strong><span>The list of every location comes from the SAP storage bin export. Load it, and the stock export, on the Data upload page.</span>";noteText();return}
+  if(S.view==="aisles")drawAisles(ST);else if(S.view==="locs")drawLocs();else drawIssues();
+  noteText()}
+function noteText(){
+  $("note").textContent="Every warehouse location from the SAP storage bin export, by aisle. Print the count sheets: they list the locations and nothing else. The counter goes to each location and writes down every part number in it and its quantity. Enter what was written here; each location is then compared with the system and the differences show as issues. "
+    +(S.whMeta&&S.whMeta.file?"Locations: "+S.whMeta.file+(S.whMeta.at?", loaded "+mdy(S.whMeta.at):"")+". ":"")
+    +(S.stock?"System stock: "+(S.smeta&&S.smeta.file||"")+(S.smeta&&S.smeta.at?", loaded "+mdy(S.smeta.at):"")+". Each location is compared with the stock export that is loaded when it is entered, so load a fresh one before entering. ":S.stock===false?"No stock export is loaded, so nothing can be entered yet. Load it on the Data upload page. ":"")
+    +"Docks, staging, system locations and aisles 50 and up are listed under Other areas and are not in the totals at the top."}
+const bar=(a,n)=>`<span class="pb"><i style="width:${n?Math.round(a/n*100):0}%"></i></span>`;
+function drawAisles(ST){const ed=S.canEdit;let split=false;
+  $("tA").innerHTML=`<thead><tr>${ed?'<th class="c"><input type="checkbox" class="okbox" id="tickAll" aria-label="Tick every aisle"></th>':""}<th class="t">Aisle</th><th>Locations</th><th>Entered</th><th>To count</th><th>With issues</th><th>Issues</th><th class="t">Progress</th></tr></thead><tbody>`
+    +ST.map(([z,s])=>{let h="";if(!z.phys&&!split){split=true;h=`<tr class="grp"><td colspan="${ed?8:7}">Other areas, not in the totals</td></tr>`}
+      return h+`<tr class="click" data-z="${esc(z.id)}">${ed?`<td class="c"><input type="checkbox" class="okbox" data-tick="${esc(z.id)}"${S.ticked.has(z.id)?" checked":""} aria-label="Tick ${esc(z.name)}"></td>`:""}<td class="t n">${esc(z.name)}</td><td>${nf(s.n)}</td><td>${nf(s.ent)}</td><td>${nf(s.left)}</td><td class="${s.bad?"bad":""}">${nf(s.bad)}</td><td class="${s.iss?"bad":""}">${nf(s.iss)}</td><td class="t">${bar(s.ent,s.n)} ${s.n?Math.floor(s.ent/s.n*100):0}%</td></tr>`}).join("")+"</tbody>";
+  $("cA").textContent=S.zones.length;$("prBar").hidden=!ed;$("prN").textContent=S.ticked.size?cnt(S.ticked.size,"aisle")+" ticked":"Tick the aisles to print"}
+function locRows(){const z=S.zById.get(S.zone);if(!z)return [];const q=up(S.q);
+  return z.L.map(l=>{const e=entryOf(l.b);return {l,e,iss:e?issuesOf(e):[]}}).filter(x=>(S.f==="all"||(S.f==="todo"?!x.e:S.f==="done"?!!x.e:x.iss.length>0))&&(!q||x.l.b.includes(q)||(x.e&&pairs(x.e.f).some(f=>f[0].includes(q)))))}
+function drawLocs(){const z=S.zById.get(S.zone),s=z?zoneStat(z):{n:0,ent:0,left:0,bad:0};
+  $("zSel").innerHTML=S.zones.map(x=>`<option value="${esc(x.id)}"${x.id===S.zone?" selected":""}>${esc(x.name)}</option>`).join("");
+  $("fChips").innerHTML=[["all","All "+nf(s.n)],["todo","To count "+nf(s.left)],["done","Entered "+nf(s.ent)],["bad","With issues "+nf(s.bad)]].map(c=>`<button type="button" class="tab" data-f="${c[0]}" aria-pressed="${S.f===c[0]}">${c[1]}</button>`).join("");
+  const R=locRows();$("cL").textContent=R.length===s.n?nf(s.n):nf(R.length)+" of "+nf(s.n);$("prOne").hidden=!S.canEdit;$("lHint").textContent=S.canEdit?"Select a location to enter what was found":"Select a location to see it";
+  $("tL").hidden=!R.length;$("noL").hidden=!!R.length;if(!R.length){$("noL").innerHTML="<strong>No locations match</strong><span>Clear the search or choose another filter.</span>";return}
+  $("tL").innerHTML=`<thead><tr><th class="t">Location</th><th class="t">Type</th><th class="t">Status</th><th class="t">Found</th><th class="t">Result</th><th class="t">Entered</th></tr></thead><tbody>`
+    +R.map(({l,e,iss})=>{const F=e?pairs(e.f):[];
+      return `<tr class="click" data-b="${esc(l.b)}"><td class="t n">${esc(l.b)}${l.blk?' <span class="tag w">Blocked in SAP</span>':""}</td><td class="t">${esc(l.t)}</td><td class="t">${e?'<span class="pill st-cl">Entered</span>':'<span class="pill">To count</span>'}</td>
+        <td class="t wrap">${e?(F.length?F.map(f=>esc(f[0])+" × "+nf(f[1])).join("<br>"):"Empty"):""}</td><td class="t ${e?(iss.length?"bad":"good"):"wait"}">${e?(iss.length?cnt(iss.length,"issue"):"Matches the system"):""}</td><td class="t">${e?esc(mdy(e.t))+(e.w?" · "+esc(e.w):""):""}</td></tr>`}).join("")+"</tbody>"}
+function allIssues(){const out=[];for(const z of S.zones)for(const l of z.L){const e=entryOf(l.b);if(!e)continue;for(const x of issuesOf(e))out.push({z,b:l.b,e,...x})}return out}
+function drawIssues(){const q=up(S.iq),A=allIssues(),R=A.filter(x=>!q||x.b.includes(q)||x.p.includes(q)||up(x.issue).includes(q));
+  $("cI").textContent=R.length===A.length?nf(A.length):nf(R.length)+" of "+nf(A.length);$("tI").hidden=!R.length;$("noI").hidden=!!R.length;
+  if(!R.length){$("noI").innerHTML=A.length?"<strong>No issues match</strong><span>Clear the search to see them all.</span>":"<strong>No issues yet</strong><span>An issue appears when what was found in a location does not match the system: another quantity, a part number that was not found, or a part number the system does not show there.</span>";return}
+  $("tI").innerHTML=`<thead><tr><th class="t">Location</th><th class="t">Part number</th><th>System</th><th>Found</th><th>Difference</th><th class="t">Issue</th><th class="t">Entered</th></tr></thead><tbody>`
+    +R.slice(0,2000).map(x=>{const w=!x.sys?whereSys(x.p):"",d=S.stock&&S.stock.desc.get(x.p);
+      return `<tr class="click" data-b="${esc(x.b)}"><td class="t n">${esc(x.b)}</td><td class="t wrap"><b>${esc(x.p)}</b>${d?`<small>${esc(d)}</small>`:""}</td><td>${nf(x.sys)}</td><td>${nf(x.cnt)}</td><td class="bad">${sgn(x.diff)}</td><td class="t wrap"><span class="warnc">${x.issue}</span>${w?`<small>${esc(w)}</small>`:""}</td><td class="t">${esc(mdy(x.e.t))}${x.e.w?" · "+esc(x.e.w):""}</td></tr>`}).join("")+"</tbody>"
+    +(R.length>2000?`<tfoot><tr><td class="t" colspan="7">The first 2,000 are shown. The Excel export has every issue.</td></tr></tfoot>`:"")}
+
+/* ---------- one location ---------- */
+const foundRow=(p,q)=>`<div class="ln fr"><input class="inp" data-fp maxlength="40" placeholder="Part number found" aria-label="Part number found" autocomplete="off" value="${esc(p||"")}"><input class="inp" data-fq type="number" step="any" min="0" inputmode="decimal" placeholder="Quantity" aria-label="Quantity found" value="${q==null?"":q}"></div>`;
+function openLoc(b){const zid=S.binZone.get(b),z=S.zById.get(zid);if(!z)return;const l=z.L.find(x=>x.b===b),e=entryOf(b),ed=S.canEdit;S.cur=b;S.dirty=S.sure=false;
+  $("dTitle").innerHTML=`${esc(b)} ${e?'<span class="pill st-cl">Entered</span>':'<span class="pill">To count</span>'}`;
+  $("dFacts").innerHTML=[["Aisle",z.name],["Storage type",l.t||"–"],["Entered",e?when(e.t)+(e.w?" · "+e.w:""):"Not yet"]].concat(l.blk?[["SAP","Blocked"]]:[]).map(f=>`<div><dt>${f[0]}</dt><dd>${esc(f[1])}</dd></div>`).join("");
+  const F=e?pairs(e.f):[];
+  $("dEntry").hidden=!ed;if(ed){$("dRows").innerHTML=(F.length?F.map(f=>foundRow(f[0],f[1])):[]).concat(Array.from({length:Math.max(1,3-F.length)},()=>foundRow())).join("");$("dEmpty").checked=!!e&&!F.length}
+  const C=e?compare(e):[];$("dResH").hidden=$("dResW").hidden=!e;
+  if(e)$("dRes").innerHTML=`<thead><tr><th class="t">Part number</th><th>System</th><th>Found</th><th>Difference</th><th class="t">Issue</th></tr></thead><tbody>`
+    +(C.length?C.map(x=>{const w=x.diff&&!x.sys?whereSys(x.p):"";return `<tr><td class="t wrap"><b>${esc(x.p)}</b></td><td>${nf(x.sys)}</td><td>${nf(x.cnt)}</td><td class="${x.diff?"bad":"good"}">${x.diff?sgn(x.diff):"0"}</td><td class="t wrap">${x.issue?`<span class="warnc">${x.issue}</span>`:"Matches"}${w?`<small>${esc(w)}</small>`:""}</td></tr>`}).join("")
+      :`<tr><td class="t" colspan="5">Empty: nothing was found and the system shows nothing here.</td></tr>`)+"</tbody>";
+  $("dBlind").hidden=!!e||!ed;$("dClear").hidden=!(ed&&e);$("dClear").textContent="Clear this entry";delete $("dClear").dataset.sure;$("dSave").hidden=$("dNext").hidden=!ed;$("dErr").hidden=true;
+  if(!$("dlg").open)$("dlg").showModal();if(ed){const f=$("dRows").querySelector("input");if(f&&!e)f.focus()}}
+$("dMore").addEventListener("click",()=>{$("dRows").insertAdjacentHTML("beforeend",foundRow());const a=$("dRows").querySelectorAll("input[data-fp]");a[a.length-1].focus()});
+$("dlg").addEventListener("input",()=>{S.dirty=true;S.sure=false});$("dlg").addEventListener("change",()=>{S.dirty=true;S.sure=false});
+function holdClose(e){if(S.dirty&&!S.sure&&S.canEdit){e.preventDefault();S.sure=true;$("dErr").textContent="What you typed is not saved yet. Select Save to keep it, or close the window again to discard it.";$("dErr").hidden=false;return}
+  if(e.type==="click")$("dlg").close()}
+$("dClose").addEventListener("click",holdClose);$("dlg").addEventListener("cancel",holdClose);
+function typed(){const found=new Map();let err="";
+  $("dRows").querySelectorAll(".fr").forEach(r=>{const p=up(r.querySelector("[data-fp]").value).slice(0,40),q=r.querySelector("[data-fq]").value.trim();if(!p&&q==="")return;
+    if(!p||q===""||isNaN(+q)||+q<0){err=err||"Give each part number found its quantity.";return}found.set(p,r3((found.get(p)||0)+ +q))});
+  for(const [p,q] of [...found])if(!q)found.delete(p);
+  const empty=$("dEmpty").checked;
+  if(!err&&empty&&found.size)err="The location is ticked empty but also lists part numbers.";
+  if(!err&&!empty&&!found.size)err="Type what was found, or tick Nothing in the location.";
+  return {err,found}}
+async function save(next){const b=S.cur,err=$("dErr"),bad=t=>{err.textContent=t;err.hidden=false};if(!b||!S.canEdit)return;err.hidden=true;
+  const t=typed();if(t.err){bad(t.err);return}
+  if(!S.stock){bad(S.stock===false?"No stock export is loaded, so what was found cannot be compared with the system. Load it on the Data upload page first.":"The stock export could not be read, so what was found cannot be compared with the system.");return}
+  const sys=S.stock.byBin.get(b)||new Map(),zid=S.binZone.get(b),{Fs,fs}=S.fb;
+  const v={t:Date.now(),w:S.myName||"",f:[...t.found].map(([p,q])=>({p,q})),s:[...sys].filter(x=>x[1]).map(([p,q])=>({p,q}))};
+  $("dSave").disabled=$("dNext").disabled=true;
+  try{await Fs.setDoc(Fs.doc(fs,"loccount",zid),{bins:{[b]:v},upAt:v.t,upBy:S.authUser.uid},{merge:true});S.dirty=false;
+    /* show the result now, without waiting for the listener */
+    const d=S.docs.get(zid)||{};d[b]=v;S.docs.set(zid,d);render();
+    const n=issuesOf(v).length;toast(b+" saved. "+(n?cnt(n,"issue")+" against the system.":"Matches the system."));
+    if(next){const z=S.zById.get(zid),i=z.L.findIndex(x=>x.b===b),nx=z.L.slice(i+1).concat(z.L.slice(0,i)).find(x=>!entryOf(x.b));if(nx){openLoc(nx.b);return}toast(b+" saved. Every location in "+z.name+" is entered.");$("dlg").close()}
+    else openLoc(b)}
+  catch(e){bad(saveErr(e))}finally{$("dSave").disabled=$("dNext").disabled=false}}
+$("dForm").addEventListener("submit",e=>{e.preventDefault();save(true)});
+$("dSave").addEventListener("click",()=>save(false));
+$("dClear").addEventListener("click",async()=>{const b=S.cur,btn=$("dClear");if(!b||!S.canEdit)return;
+  if(!btn.dataset.sure){btn.dataset.sure="1";btn.textContent="Select again to clear "+b;return}
+  const zid=S.binZone.get(b),{Fs,fs}=S.fb;
+  try{await Fs.setDoc(Fs.doc(fs,"loccount",zid),{bins:{[b]:Fs.deleteField()},upAt:Date.now(),upBy:S.authUser.uid},{merge:true});const d=S.docs.get(zid);if(d)delete d[b];S.dirty=false;render();openLoc(b);toast(b+" cleared. It is to count again.")}
+  catch(e){$("dErr").textContent=saveErr(e);$("dErr").hidden=false}});
+
+/* ---------- count sheets: the locations and nothing else ---------- */
+function sheetHtml(z,L,n){const wl='<div class="wl"></div>'.repeat(n);
+  return `<section class="sh"><div class="sh-top"><img src="../assets/lenovo-logo.png" alt="Lenovo"><img class="c" src="../assets/ceva-logo.svg" alt="CEVA Logistics"></div>
+    <h1>Location count sheet · ${esc(z.name)}</h1><div class="band"></div>
+    <dl><div><dt>Locations</dt><dd>${nf(L.length)}</dd></div><div><dt>From</dt><dd>${esc(L[0].b)}</dd></div><div><dt>To</dt><dd>${esc(L[L.length-1].b)}</dd></div><div><dt>Printed</dt><dd>${mdy(Date.now())}</dd></div>
+      <div class="sg"><dt>Counted by</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Date and time</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Checked by</dt><dd>&nbsp;</dd></div><div class="sg"><dt>Entered by</dt><dd>&nbsp;</dd></div></dl>
+    <table><thead><tr><th>Location</th><th>Part number found</th><th>Quantity</th><th>Notes</th></tr></thead><tbody>`
+    +L.map(l=>`<tr><td class="lb${n<2?" one":""}">${esc(l.b)}${l.blk?"<small>Blocked in SAP</small>":""}<div class="em"><span class="bx"></span>Empty</div></td><td class="wr">${wl}</td><td class="wr wq">${wl}</td><td class="wr wn">${wl}</td></tr>`).join("")
+    +`</tbody></table>
+    <div class="foot">Locations only: go to each location and write down every part number in it and its quantity, one part number per line. Tick Empty when nothing is there. Use the Notes column when a location needs more lines. What is written is entered in the Location count tool and compared with the system there.</div></section>`}
+function showSheets(ids){const n=Math.min(4,Math.max(1,+$("prLines").value||2)),skip=$("prSkip").checked,H=[];let tot=0;
+  for(const id of ids){const z=S.zById.get(id);if(!z)continue;const L=skip?z.L.filter(l=>!entryOf(l.b)):z.L;if(!L.length)continue;tot+=L.length;H.push(sheetHtml(z,L,n))}
+  if(!H.length){toast(skip?"Every location in the ticked aisles is already entered.":"Tick at least one aisle to print.");return}
+  $("shTitle").textContent="Count sheets: "+cnt(H.length,"aisle")+", "+cnt(tot,"location");$("shBody").innerHTML=H.join("");$("sheet").hidden=false;$("sheet").scrollTop=0}
+$("prGo").addEventListener("click",()=>{if(S.canEdit)showSheets(S.zones.filter(z=>S.ticked.has(z.id)).map(z=>z.id))});
+$("prOne").addEventListener("click",()=>{if(S.canEdit)showSheets([S.zone])});
+$("shBack").addEventListener("click",()=>{$("sheet").hidden=true;$("shBody").innerHTML=""});
+$("shPrint").addEventListener("click",()=>window.print());
+
+/* ---------- Excel export ---------- */
+$("xlsBtn").addEventListener("click",()=>{if(!S.wh||!S.docs)return;
+  const A=[["Location","Aisle","Storage type","In the totals","Status","Entered on","Entered by","Part numbers found","Units found","Issues"]],I=[["Location","Aisle","Part number","Description","System","Found","Difference","Issue","Where the system has it","Entered on","Entered by"]],F=[["Location","Aisle","Part number","Description","Quantity found","System","Entered on","Entered by"]];
+  for(const z of S.zones)for(const l of z.L){const e=entryOf(l.b),C=e?compare(e):[],P=e?pairs(e.f):[];
+    A.push([l.b,z.name,l.t,z.phys?"Yes":"No",e?"Entered":"To count",e?when(e.t):"",e?e.w||"":"",e?P.length:"",e?r3(P.reduce((t,f)=>t+f[1],0)):"",e?C.filter(x=>x.diff).length:""]);
+    for(const x of C){const d=S.stock&&S.stock.desc.get(x.p)||"";if(x.cnt)F.push([l.b,z.name,x.p,d,x.cnt,x.sys,when(e.t),e.w||""]);
+      if(x.diff)I.push([l.b,z.name,x.p,d,x.sys,x.cnt,x.diff,x.issue,!x.sys?whereSys(x.p):"",when(e.t),e.w||""])}}
+  const wb=XLSX.utils.book_new(),add=(rows,name)=>{const ws=XLSX.utils.aoa_to_sheet(rows);ws["!cols"]=rows[0].map(h=>({wch:Math.max(14,h.length+2)}));ws["!autofilter"]={ref:XLSX.utils.encode_range({s:{r:0,c:0},e:{r:rows.length-1,c:rows[0].length-1}})};XLSX.utils.book_append_sheet(wb,ws,name)};
+  add(I,"Issues");add(A,"Locations");add(F,"Found");XLSX.writeFile(wb,"CEVA Location Count "+todayIso()+".xlsx");toast("Excel workbook downloaded")});
+
+/* ---------- start over (full access) ---------- */
+$("resetBtn").addEventListener("click",()=>{if(!S.isAdmin)return;$("rWord").value="";$("rErr").hidden=true;$("rs").showModal()});
+$("rGo").addEventListener("click",async()=>{if(!S.isAdmin)return;const err=$("rErr");err.hidden=true;
+  if(up($("rWord").value)!=="CLEAR"){err.textContent="Type CLEAR to remove every entry.";err.hidden=false;return}
+  const {Fs,fs}=S.fb;$("rGo").disabled=true;
+  try{for(const id of [...S.docs.keys()])await Fs.deleteDoc(Fs.doc(fs,"loccount",id));$("rs").close();toast("Every entry was removed. All locations are to count again.")}
+  catch(e){err.textContent=saveErr(e);err.hidden=false}finally{$("rGo").disabled=false}});
+
+/* ---------- controls ---------- */
+$("views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(b){S.view=b.dataset.v;render()}});
+$("tA").addEventListener("click",e=>{const t=e.target;
+  if(t.id==="tickAll"){S.ticked=new Set(t.checked?S.zones.filter(z=>z.phys).map(z=>z.id):[]);render();return}
+  if(t.dataset.tick){if(t.checked)S.ticked.add(t.dataset.tick);else S.ticked.delete(t.dataset.tick);$("prN").textContent=S.ticked.size?cnt(S.ticked.size,"aisle")+" ticked":"Tick the aisles to print";return}
+  if(t.closest("td.c"))return;const tr=t.closest("tr[data-z]");if(tr){S.zone=tr.dataset.z;S.view="locs";S.f="all";S.q="";$("q").value="";render()}});
+$("zSel").addEventListener("change",e=>{S.zone=e.target.value;render()});
+$("fChips").addEventListener("click",e=>{const b=e.target.closest("button[data-f]");if(b){S.f=b.dataset.f;render()}});
+let qT;$("q").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.q=e.target.value;render()},150)});
+$("iq").addEventListener("input",e=>{clearTimeout(qT);qT=setTimeout(()=>{S.iq=e.target.value;render()},150)});
+/* typing a whole storage bin and pressing Enter opens it, whichever aisle it is in */
+$("q").addEventListener("keydown",e=>{if(e.key!=="Enter")return;const b=up(e.target.value);if(S.binZone.has(b)){S.zone=S.binZone.get(b);S.q="";e.target.value="";render();openLoc(b)}});
+for(const id of ["tL","tI"])$(id).addEventListener("click",e=>{const tr=e.target.closest("tr[data-b]");if(tr)openLoc(tr.dataset.b)});
+
+/* ---------- sign-in gate (same accounts, roles and access requests as the other CEVA tools) ---------- */
+function showGate(mode,waitText){
+  const ready=mode==="ready";$("gate").hidden=ready;$("app").hidden=!ready;
+  $("gateWait").hidden=mode!=="wait";if(waitText)$("gateWait").textContent=waitText;
+  $("gateSetup").hidden=mode!=="setup";$("gateLogin").hidden=mode!=="login";$("gateRequest").hidden=mode!=="request";$("gateDenied").hidden=mode!=="denied";
+  if(mode==="denied")renderDenied();
+}
+function renderDenied(){const em=S.authUser?S.authUser.email||"":"";$("dEmail").textContent=em;$("dEmailP").textContent=em;$("dPending").hidden=!S.myReq;$("dNone").hidden=!!S.myReq}
+function reqErrMsg(c){return c==="auth/email-already-in-use"?"That email already has a login. Go back and sign in, or use Forgot password."
+  :c==="auth/invalid-email"?"That doesn’t look like an email address.":c==="auth/weak-password"?"Use a password of at least 8 characters."
+  :c==="auth/network-request-failed"?"No connection. Check the network and try again.":"Couldn’t send the request. Try again in a moment."}
+function fileRequest(user,name,note){const {Fs,fs}=S.fb;return Fs.setDoc(Fs.doc(fs,"requests",user.uid),{name:str(name,40),email:str(user.email||"",80),company:"ceva",note:str(note,120),at:Date.now()})}
+$("gateLogin").addEventListener("submit",async e=>{e.preventDefault();const email=$("lEmail").value.trim(),pass=$("lPass").value,err=$("lErr");err.hidden=true;
+  if(!email||!pass){err.textContent="Enter your email and password.";err.hidden=false;return}
+  if(!S.fb)return;$("lGo").disabled=true;
+  try{await S.fb.F.signInWithEmailAndPassword(S.fb.auth,email,pass);$("lPass").value=""}
+  catch(x){const c=x&&x.code;err.textContent=c==="auth/too-many-requests"?"Too many tries. Wait a few minutes, then try again.":c==="auth/network-request-failed"?"No connection. Check the network and try again.":"That email and password don’t match an account on this tool.";err.hidden=false}
+  finally{$("lGo").disabled=false}});
+$("lForgot").addEventListener("click",async()=>{const email=$("lEmail").value.trim(),err=$("lErr");err.hidden=true;
+  if(!email){err.textContent="Type your email above first, then select this again.";err.hidden=false;$("lEmail").focus();return}
+  if(!S.fb)return;
+  try{await S.fb.F.sendPasswordResetEmail(S.fb.auth,email);toast("Reset link sent to "+email+". Check spam too; the link expires, so use it soon.")}
+  catch(x){err.textContent="Couldn’t send the reset link. Check the email address and the connection, then try again.";err.hidden=false}});
+$("lRequest").addEventListener("click",()=>{$("qEmail").value=$("lEmail").value;showGate("request");setTimeout(()=>$("qName").focus(),30)});
+$("qBack").addEventListener("click",()=>showGate("login"));
+$("gateRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("qName").value,40),email=$("qEmail").value.trim(),pass=$("qPass").value,note=str($("qNote").value,120),err=$("qErr");err.hidden=true;
+  const bad=!name?"Enter your name so the admin knows who is asking.":!email?"Enter your work email.":pass.length<8?"Use a password of at least 8 characters.":"";
+  if(bad){err.textContent=bad;err.hidden=false;return}
+  if(!S.fb)return;$("qGo").disabled=true;S.pendingReq={name,note};
+  try{await S.fb.F.createUserWithEmailAndPassword(S.fb.auth,email,pass);$("qPass").value=""}
+  catch(x){S.pendingReq=null;err.textContent=reqErrMsg(x&&x.code);err.hidden=false}
+  finally{$("qGo").disabled=false}});
+$("dRequest").addEventListener("submit",async e=>{e.preventDefault();const name=str($("dName").value,40),note=str($("dNote").value,120),err=$("dReqErr");err.hidden=true;
+  if(!name){err.textContent="Enter your name so the admin knows who is asking.";err.hidden=false;return}
+  if(!S.fb||!S.authUser)return;$("dReqGo").disabled=true;
+  try{await fileRequest(S.authUser,name,note);toast("Request sent")}catch(x){err.textContent=reqErrMsg(x&&x.code);err.hidden=false}finally{$("dReqGo").disabled=false}});
+const signOut=()=>{if(S.fb)S.fb.F.signOut(S.fb.auth)};
+$("dOut").addEventListener("click",signOut);$("signOut").addEventListener("click",signOut);
+
+(async function connect(){
+  const cfg=window.FIREBASE_CONFIG;
+  if(!cfg||!cfg.apiKey||/PASTE/i.test(cfg.apiKey+cfg.projectId)){showGate("setup");return}
+  let A,F,Fs;
+  try{[A,F,Fs]=await Promise.all([import(FB+"firebase-app.js"),import(FB+"firebase-auth.js"),import(FB+"firebase-firestore.js")])}
+  catch(_){showGate("wait","Can’t reach Firebase from this network. Ask IT to allow gstatic.com, googleapis.com and firebaseapp.com, then reload.");return}
+  const app=A.initializeApp(cfg),auth=F.getAuth(app);let fs;
+  try{fs=Fs.initializeFirestore(app,{localCache:Fs.persistentLocalCache({tabManager:Fs.persistentMultipleTabManager()})})}catch(_){fs=Fs.getFirestore(app)}
+  S.fb={auth,F,Fs,fs};
+  let roleUnsub=null,reqUnsub=null;
+  F.onAuthStateChanged(auth,user=>{
+    if(roleUnsub){roleUnsub();roleUnsub=null}if(reqUnsub){reqUnsub();reqUnsub=null}
+    stopData();S.authUser=user;S.role=null;S.canEdit=S.isAdmin=false;S.myReq=null;
+    if(!user){showGate("login");return}
+    if(S.pendingReq){const q=S.pendingReq;S.pendingReq=null;fileRequest(user,q.name,q.note).then(()=>toast("Request sent. An admin will approve it."),()=>toast("Signed up, but the request didn’t send. Fill in the form below."))}
+    showGate("wait","Checking access…");
+    reqUnsub=Fs.onSnapshot(Fs.doc(fs,"requests",user.uid),s=>{S.myReq=s.exists();if(!S.role&&!$("gateDenied").hidden)renderDenied()},()=>{});
+    roleUnsub=CevaAccess.watch(Fs,fs,user.uid,"loccount",snap=>{
+      const d=snap.exists()?(snap.data()||{}):{},role=d.role;
+      if(d.noAccess){S.role=null;stopData();showGate("wait",CevaAccess.NO_ACCESS);return}
+      if(!ROLE_LABEL[role]){if(snap.metadata.fromCache){showGate("wait","Waiting for the network…");return}S.role=null;stopData();showGate("denied");return}
+      const canEdit=role==="supervisor"||role==="admin",first=!S.role;
+      S.role=role;S.level=d.level;S.myName=str(d.name,40);S.canEdit=canEdit;S.who=d.groupName+" · "+CevaAccess.LEVEL_LABEL[d.level];S.isAdmin=role==="admin";
+      if(first){startData();showGate("ready")}
+      render();
+    },()=>{S.role=null;stopData();showGate("denied")});
+  });
+})();
+</script>
+</body>
+</html>

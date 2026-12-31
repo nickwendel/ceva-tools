@@ -45,6 +45,7 @@ const TOOLS=[
   {key:"invview",name:"Inventory view",href:"inventory-view/",view:"View the locations, the map and the opportunities",edit:"View, export to Excel, record the empty bin check",full:"View, export, record the empty bin check, remove the loaded data"},
   {key:"cyclecount",name:"Cycle count resolution",href:"cycle-counts/",view:"View first pass accuracy, recounts and how variances end",edit:"View, export to Excel and build the customer workbook",full:"View, export, remove the loaded counts"},
   {key:"countreq",name:"Cycle count requests",href:"count-requests/",view:"Ask for counts and follow the requests from your own group",edit:"See, schedule, record and close every request",full:"Work every request, delete requests, set the reasons"},
+  {key:"loccount",name:"Location count",href:"location-count/",view:"View the locations, what was found and the issues",edit:"Print count sheets, enter what was found, export to Excel",full:"Also remove every entry to start over"},
   {key:"w2w",name:"Wall to wall inventory",href:"wall-to-wall/",view:"View the control center, the sheets and the variances",edit:"Assign and print count sheets, enter counts and recounts",full:"Also set up a count, close, reopen and delete it"},
   {key:"labels",name:"Pallet and box labels",href:"labels/",view:"Load SAP exports and make the labels",edit:"Load SAP exports and make the labels",full:"Load SAP exports and make the labels"},
   {key:"picklabels",name:"Pick task labels",href:"pick-labels/",view:"Load the Pulls and task exports and print the labels",edit:"Load the Pulls and task exports and print the labels",full:"Load the Pulls and task exports and print the labels"},
@@ -61,7 +62,7 @@ const TOOLS=[
 /* The version of firestore.rules this site expects. The rules let an account read rulesver/{this value} and no other id there,
    so the System check page can tell whether the rules published in Firebase are the ones in the repository.
    Change it here and in firestore.rules (match /rulesver) in the same pull request, every time the rules change. */
-const RULES_VERSION="r2026-12-18a";
+const RULES_VERSION="r2026-12-31a";
 const LEVELS=["none","view","edit","full"];
 const LEVEL_LABEL={none:"No access",view:"View",edit:"Edit",full:"Full"};
 const ADMIN="admin",ADMIN_NAME="Admin";

@@ -17,6 +17,7 @@ Operational tools for CEVA sites, served with GitHub Pages.
 | Inventory view | [`inventory-view/`](inventory-view/) | What is in stock right now, from the SAP storage bin and stock exports: a map of every location, how full each aisle and storage type is, and the opportunities in it (empty space, slow stock, blocked locations, handling units to merge). |
 | Cycle count resolution | [`cycle-counts/`](cycle-counts/) | How cycle counts really end, from the SAP physical inventory export: first pass accuracy, recounts and what happened to every variance, by SKU, counter and aisle for any dates. Builds the CEVA workbook to share with the customer. |
 | Cycle count requests | [`count-requests/`](count-requests/) | Ask for a cycle count of a product, a storage bin, or both, with a reason, priority and needed by date. Inventory control schedules, the result fills in from the saved cycle counts, and the request is closed with how it was resolved. |
+| Location count | [`location-count/`](location-count/) | Counts by location. Lists every location of the SAP storage bin export by aisle, prints count sheets with the locations and nothing else, takes what was found in each one, and shows the issues against the SAP stock export: a quantity that differs, a part that was not found, a part the system does not show there. |
 | Wall to wall inventory | [`wall-to-wall/`](wall-to-wall/) | Runs a full physical inventory. Loads its own SAP storage bin and stock snapshots, splits every location into count sheets by aisle, assigns and prints them (the cycle count sheet layout), takes counts and recounts, shows progress in a control center and closes out with the variances and an Excel export. Stands alone: it shares no data with the other tools. |
 | Part number lookup | [`parts/`](parts/) | Search or scan any part number (Lenovo, customer, FRU or manufacturer) and see the part behind it: name, revision, state, the other numbers it goes by and where it is used. Paste a list to look up many at once. Fed by the customer part number report, which someone with edit access loads on the page. |
 | Pick task labels | [`pick-labels/`](pick-labels/) | Prints a 4 x 6 inch label for each pick task of the day's pulls on the Zebra ZD421: warehouse order and pull as barcodes, warehouse task, handling unit, location, Lenovo part number with barcode, Microsoft part number, description and total units. A pick and audit sheet for each pull prints with them: every pick with barcodes, a box for the actual location, and the handling units and pieces that should be in the location. The Microsoft part number comes from the report saved by Part number lookup. |
@@ -612,6 +613,20 @@ A shared queue of requests for cycle counts. Anyone whose user group has access 
 **Export Excel** downloads the requests on screen, one row per location, with the count, the recount and the difference.
 
 **Data.** `ccreq/{id}` is one request, `ccreqcfg/counter` the last number given out and `ccreqcfg/settings` the reasons.
+
+## Location count
+
+**Live page:** `https://nickwendel.github.io/ceva-tools/location-count/`
+
+A count that starts from the location, not from the part number. The counter is given locations and nothing else, writes down what is physically there, and the tool finds the issues.
+
+- **Every location.** The list comes from the newest SAP storage bin export (the Inventory view's copy, loaded on Data upload), grouped by aisle: a rack location is aisle, bay, level and position, such as `06-12-C2`. Docks, staging, system locations and aisles 50 and up are listed last as "Other areas"; they can be printed and entered but are not in the totals at the top.
+- **Count sheets.** Tick aisles on the Aisles view and select **Count sheets**, or print one aisle from the Locations view. A sheet lists each location with an Empty box and 1 to 4 blank lines for part number and quantity. No part numbers and no system quantities are printed. "Leave out locations already entered" prints only what is still to count.
+- **Entering.** Open a location, type each part number found and its quantity, or tick "Nothing in the location". **Save and next location** moves to the next location in the aisle that is still to count; Enter does the same. Typing a whole storage bin in the search box and pressing Enter opens it from any aisle. The system side is not shown until the location is saved.
+- **Issues.** On Save the location is compared with the SAP stock export loaded at that moment (stock types and handling units added together) and that system side is kept with the entry, so a later stock export does not change a result. Each difference is an issue: **Quantity differs**, **Not found in the location** (the system has it, the counter did not write it), **Not in the system here** (written down, but the system does not show it in that location; the bins where the system does have it are named). The Issues view lists them all. Load a fresh stock export before entering.
+- **Excel export:** Issues, Locations (every location with its status) and Found (every part number written down).
+- **Access** (the "Location count" line on the Access page): view sees everything; edit prints sheets, enters and clears a location, exports; full can also **Start over**, which removes every entry.
+- **Storage.** `loccount/{aisle}`: one document per aisle holding a map of storage bin to what was found. The page listens to that collection (one read per aisle that has entries) and to `invview/bins` and `invview/stock`. `firestore.rules` gained the `loccount` block and lets groups with view on this tool read those two exports.
 
 ## Cycle count resolution
 
